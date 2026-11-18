@@ -1,0 +1,438 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1084" width="1600" height="1084" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<title>Linker overview</title>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4A4F57"/></marker>
+  <marker id="arrM" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6E7781"/></marker>
+</defs>
+<style>
+  .title { font-size: 30px; font-weight: 700; fill: #1F2328; }
+  .subtitle { font-size: 16px; fill: #57606A; }
+  .inB { font-size: 14px; font-weight: 700; fill: #1F2328; }
+  .in { font-size: 14px; fill: #1F2328; }
+  .inQ { font-size: 14px; fill: #1F2328; font-style: italic; }
+  .scope { font-size: 12.5px; font-weight: 700; letter-spacing: 0.03em; }
+  .stepT { font-size: 16px; font-weight: 700; fill: #1F2328; }
+  .stepS { font-size: 12.5px; fill: #444C56; }
+  .num { font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+  .cardH { font-size: 11px; font-weight: 700; fill: #6E7781; letter-spacing: 0.06em; }
+  .famL { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; }
+  .cell { font-size: 13px; fill: #1F2328; }
+  .tcell { font-size: 12px; fill: #1F2328; }
+  .cellB { font-size: 13px; font-weight: 700; fill: #1F2328; }
+  .cellQ { font-size: 13px; fill: #1F2328; font-style: italic; }
+  .small { font-size: 11.5px; fill: #444C56; }
+  .smallM { font-size: 11.5px; fill: #6E7781; }
+  .mono { font-size: 11.5px; fill: #1F2328; font-family: Menlo, Consolas, monospace; }
+  .monoB { font-size: 11.5px; fill: #1F2328; font-weight: 700; font-family: Menlo, Consolas, monospace; }
+  .panelT { font-size: 18px; font-weight: 700; fill: #1F2328; }
+  .panelS { font-size: 13px; fill: #6E7781; }
+  .lbl { font-size: 13px; font-weight: 700; fill: #1F2328; }
+  .foot { font-size: 12px; fill: #6E7781; }
+</style>
+<rect x="0" y="0" width="1600" height="1084" fill="#FFFFFF"/>
+<text class="title" x="34" y="46">The linker, followed through one article</text>
+<text class="subtitle" x="34" y="74">Each article gets a set of links (target, role): target = an episode or one of its tornadoes, role = describes or mentions. No link = NIL.</text>
+<rect x="34" y="90" width="522" height="76" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text class="cell" x="50" y="112"><tspan class="inB">Article</tspan><tspan class="in">   published Tuesday, March 16</tspan></text>
+<text class="inQ" x="50" y="133">“Tornado tears through Cave City. The tornado touched down</text>
+<text class="inQ" x="50" y="153">Sunday night, crossed Highway 167 and killed two people.”</text>
+<rect x="568" y="90" width="998" height="76" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<text class="cell" x="584" y="112"><tspan class="inB">Reference set</tspan><tspan class="in">   4,325 episodes (outbreaks, 2010–2025), each with its tornadoes</tspan></text>
+<text class="in" x="584" y="133">each tornado: track (damage polygon, surveyed line or straight line), start time,</text>
+<text class="in" x="584" y="153">rating, deaths, injuries, path length and width</text>
+<line x1="34" y1="190" x2="556" y2="190" stroke="#6E7781" stroke-width="1.4"/>
+<line x1="34" y1="190" x2="34" y2="196" stroke="#6E7781" stroke-width="1.4"/>
+<line x1="556" y1="190" x2="556" y2="196" stroke="#6E7781" stroke-width="1.4"/>
+<text class="scope" x="473" y="184" text-anchor="middle" fill="#6E7781">ONCE PER ARTICLE</text>
+<line x1="568" y1="190" x2="1210" y2="190" stroke="#0E7C86" stroke-width="1.4"/>
+<line x1="568" y1="190" x2="568" y2="196" stroke="#0E7C86" stroke-width="1.4"/>
+<line x1="1210" y1="190" x2="1210" y2="196" stroke="#0E7C86" stroke-width="1.4"/>
+<text class="scope" x="889.0" y="184" text-anchor="middle" fill="#0E7C86">ONCE PER PAIR: ARTICLE × EACH CANDIDATE (ε, τ₁, τ₂, …)</text>
+<line x1="1222" y1="190" x2="1566" y2="190" stroke="#6E7781" stroke-width="1.4"/>
+<line x1="1222" y1="190" x2="1222" y2="196" stroke="#6E7781" stroke-width="1.4"/>
+<line x1="1566" y1="190" x2="1566" y2="196" stroke="#6E7781" stroke-width="1.4"/>
+<text class="scope" x="1394.0" y="184" text-anchor="middle" fill="#6E7781">ONCE PER ARTICLE</text>
+<rect x="34" y="202" width="166" height="80" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.4"/>
+<circle cx="52" cy="224" r="12" fill="#4A4F57"/>
+<text class="num" x="52" y="228" text-anchor="middle">1</text>
+<text class="stepT" x="70" y="230">Blocking</text>
+<text class="stepS" x="46" y="254">candidates near in time,</text>
+<text class="stepS" x="46" y="272">or a date / place named</text>
+<rect x="34" y="294" width="166" height="330" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<rect x="212" y="202" width="166" height="80" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.4"/>
+<circle cx="230" cy="224" r="12" fill="#4A4F57"/>
+<text class="num" x="230" y="228" text-anchor="middle">2</text>
+<text class="stepT" x="248" y="230">Extraction</text>
+<text class="stepS" x="224" y="254">reads the article only:</text>
+<text class="stepS" x="224" y="272">when · where · how bad</text>
+<rect x="212" y="294" width="166" height="330" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<rect x="390" y="202" width="166" height="80" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.4"/>
+<circle cx="408" cy="224" r="12" fill="#4A4F57"/>
+<text class="num" x="408" y="228" text-anchor="middle">3a</text>
+<text class="stepT" x="426" y="230">Lookup</text>
+<text class="stepS" x="402" y="254">every reading of a name;</text>
+<text class="stepS" x="402" y="272">no candidate needed</text>
+<rect x="390" y="294" width="166" height="330" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<rect x="568" y="202" width="206" height="80" rx="10" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.4"/>
+<circle cx="586" cy="224" r="12" fill="#0E7C86"/>
+<text class="num" x="586" y="228" text-anchor="middle">3b</text>
+<text class="stepT" x="604" y="230">Resolve + measure</text>
+<text class="stepS" x="580" y="254">nearest reading to the track;</text>
+<text class="stepS" x="580" y="272">raw distance, crossing, gap</text>
+<rect x="568" y="294" width="206" height="330" rx="10" fill="#EEF6F7" stroke="#9CCBD0" stroke-width="1"/>
+<rect x="786" y="202" width="206" height="80" rx="10" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.4"/>
+<circle cx="804" cy="224" r="12" fill="#0E7C86"/>
+<text class="num" x="804" y="228" text-anchor="middle">4</text>
+<text class="stepT" x="822" y="230">Comparison</text>
+<text class="stepS" x="798" y="254">raw values → a few bins:</text>
+<text class="stepS" x="798" y="272">the comparison vector γ</text>
+<rect x="786" y="294" width="206" height="330" rx="10" fill="#EEF6F7" stroke="#9CCBD0" stroke-width="1"/>
+<rect x="1004" y="202" width="206" height="80" rx="10" fill="#FFFFFF" stroke="#0E7C86" stroke-width="1.4"/>
+<circle cx="1022" cy="224" r="12" fill="#0E7C86"/>
+<text class="num" x="1022" y="228" text-anchor="middle">5</text>
+<text class="stepT" x="1040" y="230">Scoring</text>
+<text class="stepS" x="1016" y="254">weight per bin = log m/u,</text>
+<text class="stepS" x="1016" y="272">added up, + prior</text>
+<rect x="1004" y="294" width="206" height="330" rx="10" fill="#EEF6F7" stroke="#9CCBD0" stroke-width="1"/>
+<rect x="1222" y="202" width="166" height="80" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.4"/>
+<circle cx="1240" cy="224" r="12" fill="#4A4F57"/>
+<text class="num" x="1240" y="228" text-anchor="middle">6</text>
+<text class="stepT" x="1258" y="230">Decision</text>
+<text class="stepS" x="1234" y="254">episode first,</text>
+<text class="stepS" x="1234" y="272">then one tornado?</text>
+<rect x="1222" y="294" width="166" height="330" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<rect x="1400" y="202" width="166" height="80" rx="10" fill="#FFFFFF" stroke="#8C959F" stroke-width="1.4"/>
+<circle cx="1418" cy="224" r="12" fill="#4A4F57"/>
+<text class="num" x="1418" y="228" text-anchor="middle">7</text>
+<text class="stepT" x="1436" y="230">Role + copies</text>
+<text class="stepS" x="1412" y="254">describes or mentions;</text>
+<text class="stepS" x="1412" y="272">copies share links</text>
+<rect x="1400" y="294" width="166" height="330" rx="10" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+<line x1="201" y1="242.0" x2="211" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="379" y1="242.0" x2="389" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="557" y1="242.0" x2="567" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="775" y1="242.0" x2="785" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="993" y1="242.0" x2="1003" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="1211" y1="242.0" x2="1221" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="1389" y1="242.0" x2="1399" y2="242.0" stroke="#4A4F57" stroke-width="1.6" marker-end="url(#arr)"/>
+<line x1="174" y1="166" x2="174" y2="201" stroke="#6E7781" stroke-width="1.2" marker-end="url(#arrM)"/>
+<line x1="295" y1="166" x2="295" y2="201" stroke="#6E7781" stroke-width="1.2" marker-end="url(#arrM)"/>
+<line x1="671" y1="166" x2="671" y2="201" stroke="#6E7781" stroke-width="1.2" marker-end="url(#arrM)"/>
+<text class="cardH" x="46" y="316">CANDIDATES</text>
+<text class="cell" x="46" y="340">published Mar 16:</text>
+<text class="cell" x="46" y="358">keep events dated</text>
+<text class="cellB" x="46" y="376">Mar 2 – Mar 19</text>
+<rect x="48" y="392" width="18" height="18" rx="4" fill="#B23A48" stroke="none" stroke-width="1"/>
+<rect x="72" y="392" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="96" y="392" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="120" y="392" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="144" y="392" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="48" y="416" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="72" y="416" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="96" y="416" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="120" y="416" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="144" y="416" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="48" y="440" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="72" y="440" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="96" y="440" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="120" y="440" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<rect x="144" y="440" width="18" height="18" rx="4" fill="#C9CED4" stroke="none" stroke-width="1"/>
+<text class="cellB" x="46" y="480">15 episodes,</text>
+<text class="cell" x="46" y="498">95 tornadoes</text>
+<text class="small" x="46" y="522">red: ε = Arkansas,</text>
+<text class="small" x="46" y="537">Mar 14, 12 tornadoes</text>
+<text class="smallM" x="46" y="566">also kept: events whose</text>
+<text class="smallM" x="46" y="581">date or place the text</text>
+<text class="smallM" x="46" y="596">states (keys K2, K3)</text>
+<text class="cardH" x="224" y="316">EVIDENCE RECORD</text>
+<rect x="224" y="333" width="3" height="44" rx="1" fill="#2F6DB5" stroke="none" stroke-width="1"/>
+<text class="famL" x="233" y="342" fill="#2F6DB5">TIME</text>
+<text class="cellQ" x="233" y="360">“Sunday night”</text>
+<text class="small" x="233" y="376">→ Mar 14, evening</text>
+<rect x="224" y="395" width="3" height="44" rx="1" fill="#2E8B57" stroke="none" stroke-width="1"/>
+<text class="famL" x="233" y="404" fill="#2E8B57">PLACE</text>
+<text class="cellQ" x="233" y="422">“Cave City”</text>
+<text class="small" x="233" y="438">→ a town name</text>
+<rect x="224" y="457" width="3" height="44" rx="1" fill="#0E7C86" stroke="none" stroke-width="1"/>
+<text class="famL" x="233" y="466" fill="#0E7C86">RELATION</text>
+<text class="cellQ" x="233" y="484">“crossed Highway 167”</text>
+<text class="small" x="233" y="500">→ crossing a road</text>
+<rect x="224" y="519" width="3" height="44" rx="1" fill="#C8752A" stroke="none" stroke-width="1"/>
+<text class="famL" x="233" y="528" fill="#C8752A">FACT</text>
+<text class="cellQ" x="233" y="546">“killed two people”</text>
+<text class="small" x="233" y="562">→ deaths = 2</text>
+<text class="smallM" x="224" y="598">no tornado data used</text>
+<text class="cardH" x="402" y="316">ALL READINGS</text>
+<text class="cellQ" x="402" y="340">“Cave City”</text>
+<text class="cell" x="408" y="360">• Cave City, AR</text>
+<text class="cell" x="408" y="378">• Cave City, KY</text>
+<text class="small" x="402" y="396">k = 2 namesakes</text>
+<text class="cellQ" x="402" y="428">“Highway 167”</text>
+<text class="cell" x="408" y="448">• US-167</text>
+<text class="cell" x="408" y="466">• AR-167, …</text>
+<text class="small" x="402" y="484">every route numbered 167</text>
+<text class="smallM" x="402" y="520">looked up once,</text>
+<text class="smallM" x="402" y="535">cached with the record</text>
+<text class="smallM" x="402" y="566">(dates were already</text>
+<text class="smallM" x="402" y="581">normalised in step 2)</text>
+<text class="cardH" x="580" y="316">RAW VALUES</text>
+<text class="cellB" x="668" y="340" text-anchor="middle">ε</text>
+<line x1="656" y1="346" x2="680" y2="346" stroke="#B23A48" stroke-width="3"/>
+<text class="cellB" x="708" y="340" text-anchor="middle">τ₁</text>
+<line x1="696" y1="346" x2="720" y2="346" stroke="#B23A48" stroke-width="3"/>
+<text class="cellB" x="746" y="340" text-anchor="middle">τ₂</text>
+<line x1="734" y1="346" x2="758" y2="346" stroke="#8C959F" stroke-width="3"/>
+<text class="small" x="580" y="368">lag (days)</text>
+<text class="tcell" x="668" y="368" text-anchor="middle">2</text>
+<text class="tcell" x="708" y="368" text-anchor="middle">2</text>
+<text class="tcell" x="746" y="368" text-anchor="middle">2</text>
+<line x1="578" y1="376" x2="764" y2="376" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="580" y="393">Cave City, km</text>
+<text class="tcell" x="668" y="393" text-anchor="middle">0.5</text>
+<text class="tcell" x="708" y="393" text-anchor="middle">0.5</text>
+<text class="tcell" x="746" y="393" text-anchor="middle">40</text>
+<line x1="578" y1="401" x2="764" y2="401" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="580" y="418">Hwy 167</text>
+<text class="tcell" x="668" y="418" text-anchor="middle">yes</text>
+<text class="tcell" x="708" y="418" text-anchor="middle">yes</text>
+<text class="tcell" x="746" y="418" text-anchor="middle">no</text>
+<line x1="578" y1="426" x2="764" y2="426" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="580" y="443">deaths</text>
+<text class="tcell" x="668" y="443" text-anchor="middle">5</text>
+<text class="tcell" x="708" y="443" text-anchor="middle">2</text>
+<text class="tcell" x="746" y="443" text-anchor="middle">0</text>
+<line x1="578" y1="451" x2="764" y2="451" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="580" y="468">≈ 7 p.m.</text>
+<text class="smallM" x="668" y="468" text-anchor="middle">—</text>
+<text class="tcell" x="708" y="468" text-anchor="middle">6:52</text>
+<text class="tcell" x="746" y="468" text-anchor="middle">4:10</text>
+<line x1="578" y1="476" x2="764" y2="476" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="580" y="508">article: 2 killed, ~7 p.m.</text>
+<text class="small" x="580" y="523">town: nearest reading per</text>
+<text class="small" x="580" y="538">track is Cave City, AR</text>
+<text class="smallM" x="580" y="553">(Cave City, KY ≈ 520 km off)</text>
+<text class="small" x="580" y="568">ε: its 12 tracks together,</text>
+<text class="small" x="580" y="583">deaths summed</text>
+<text class="cardH" x="798" y="316">BINS = VECTOR γ</text>
+<text class="cellB" x="886" y="340" text-anchor="middle">ε</text>
+<line x1="874" y1="346" x2="898" y2="346" stroke="#B23A48" stroke-width="3"/>
+<text class="cellB" x="926" y="340" text-anchor="middle">τ₁</text>
+<line x1="914" y1="346" x2="938" y2="346" stroke="#B23A48" stroke-width="3"/>
+<text class="cellB" x="964" y="340" text-anchor="middle">τ₂</text>
+<line x1="952" y1="346" x2="976" y2="346" stroke="#8C959F" stroke-width="3"/>
+<text class="small" x="798" y="368">lag (days)</text>
+<text class="tcell" x="886" y="368" text-anchor="middle">0–3</text>
+<text class="tcell" x="926" y="368" text-anchor="middle">0–3</text>
+<text class="tcell" x="964" y="368" text-anchor="middle">0–3</text>
+<line x1="796" y1="376" x2="982" y2="376" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="798" y="393">Cave City</text>
+<text class="tcell" x="886" y="393" text-anchor="middle">on</text>
+<text class="tcell" x="926" y="393" text-anchor="middle">on</text>
+<text class="tcell" x="964" y="393" text-anchor="middle">far</text>
+<line x1="796" y1="401" x2="982" y2="401" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="798" y="418">Hwy 167</text>
+<text class="tcell" x="886" y="418" text-anchor="middle">✓</text>
+<text class="tcell" x="926" y="418" text-anchor="middle">✓</text>
+<text class="tcell" x="964" y="418" text-anchor="middle">✗</text>
+<line x1="796" y1="426" x2="982" y2="426" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="798" y="443">deaths</text>
+<text class="tcell" x="886" y="443" text-anchor="middle">≤ sum</text>
+<text class="tcell" x="926" y="443" text-anchor="middle">match</text>
+<text class="tcell" x="964" y="443" text-anchor="middle">contra</text>
+<line x1="796" y1="451" x2="982" y2="451" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="798" y="468">≈ 7 p.m.</text>
+<text class="smallM" x="886" y="468" text-anchor="middle">—</text>
+<text class="tcell" x="926" y="468" text-anchor="middle">✓</text>
+<text class="tcell" x="964" y="468" text-anchor="middle">✗</text>
+<line x1="796" y1="476" x2="982" y2="476" stroke="#D6E6E8" stroke-width="1"/>
+<text class="small" x="798" y="508">a few bins per row,</text>
+<text class="small" x="798" y="523">fixed in advance</text>
+<text class="small" x="798" y="538">article silent → own bin</text>
+<text class="smallM" x="798" y="553">(e.g. deaths not stated)</text>
+<text class="small" x="798" y="568">our data silent → row is</text>
+<text class="small" x="798" y="583">skipped, never a penalty</text>
+<text class="cardH" x="1016" y="316">WEIGHTS, ADDED UP</text>
+<text class="cellB" x="1016" y="340">Episode score</text>
+<text class="smallM" x="1016" y="356">lag · town · road · deaths</text>
+<text class="cellB" x="1016" y="378">ε</text>
+<text class="mono" x="1034" y="378">+1.2 +4.0 +3.0 +1.0</text>
+<text class="monoB" x="1200" y="378" text-anchor="end">+9.2</text>
+<text class="small" x="1016" y="395">u: other episodes in window</text>
+<text class="cellB" x="1016" y="426">Tornado score</text>
+<text class="smallM" x="1016" y="442">town · road · deaths · time</text>
+<text class="cellB" x="1016" y="464">τ₁</text>
+<text class="mono" x="1034" y="464">+2.5 +3.0 +2.0 +1.0</text>
+<text class="monoB" x="1200" y="464" text-anchor="end">+8.5</text>
+<text class="cellB" x="1016" y="484">τ₂</text>
+<text class="mono" x="1034" y="484">−1.5 −1.0 −2.0 −1.0</text>
+<text class="monoB" x="1200" y="484" text-anchor="end">−5.5</text>
+<text class="small" x="1016" y="501">u: siblings in the episode</text>
+<text class="small" x="1016" y="532">same bin, other weight: a town</text>
+<text class="small" x="1016" y="547">on the track is rare among other</text>
+<text class="small" x="1016" y="562">outbreaks, common among siblings</text>
+<text class="smallM" x="1016" y="592">lag drops out inside ε (same</text>
+<text class="smallM" x="1016" y="607">for all); + log prior odds</text>
+<text class="cardH" x="1234" y="316">LINKS</text>
+<rect x="1234" y="346" width="46" height="18" rx="0" fill="#EAEEF2" stroke="none" stroke-width="1"/>
+<text class="smallM" x="1257.0" y="380" text-anchor="middle">no</text>
+<rect x="1280" y="346" width="46" height="18" rx="0" fill="#FBEFD9" stroke="none" stroke-width="1"/>
+<text class="smallM" x="1303.0" y="380" text-anchor="middle">review</text>
+<rect x="1326" y="346" width="50" height="18" rx="0" fill="#DDF1E4" stroke="none" stroke-width="1"/>
+<text class="smallM" x="1351.0" y="380" text-anchor="middle">link</text>
+<line x1="1280" y1="342" x2="1280" y2="368" stroke="#444C56" stroke-width="1"/>
+<line x1="1326" y1="342" x2="1326" y2="368" stroke="#444C56" stroke-width="1"/>
+<path d="M1360,344 l-6,-9 h12 z" fill="#B23A48"/>
+<text class="small" x="1360" y="332" text-anchor="middle">ε +9.2</text>
+<text class="cellB" x="1234" y="404">→ link ε</text>
+<text class="small" x="1234" y="428">then each tornado:</text>
+<text class="small" x="1234" y="443">score ≥ T<tspan dy="4" font-size="0.72em">descend</tspan><tspan dy="-4">&#8203;</tspan></text>
+<rect x="1234" y="454" width="44" height="26" rx="5" fill="#FFFFFF" stroke="#B23A48" stroke-width="2"/>
+<text class="cellB" x="1256" y="472" text-anchor="middle">τ₁</text>
+<text class="small" x="1256" y="496" text-anchor="middle">+8.5</text>
+<rect x="1284" y="454" width="44" height="26" rx="5" fill="#FFFFFF" stroke="#8C959F" stroke-width="1"/>
+<text class="cell" x="1306" y="472" text-anchor="middle">τ₂</text>
+<text class="small" x="1306" y="496" text-anchor="middle">−5.5</text>
+<rect x="1334" y="454" width="44" height="26" rx="5" fill="#FFFFFF" stroke="#8C959F" stroke-width="1"/>
+<text class="cell" x="1356" y="472" text-anchor="middle">…</text>
+<text class="cellB" x="1234" y="522">→ link τ₁, drop ε</text>
+<text class="smallM" x="1234" y="552">none passes → stays at ε</text>
+<text class="smallM" x="1234" y="567">several pass → link each</text>
+<text class="smallM" x="1234" y="582">no episode → NIL</text>
+<text class="smallM" x="1234" y="597">thresholds set on labels</text>
+<text class="cardH" x="1412" y="316">FINAL OUTPUT</text>
+<text class="small" x="1412" y="340">τ₁ in headline, lede</text>
+<text class="small" x="1412" y="355">and most of the text</text>
+<text class="cellB" x="1412" y="376">→ describes</text>
+<text class="smallM" x="1412" y="398">(one passing sentence</text>
+<text class="smallM" x="1412" y="413">would be: mentions)</text>
+<rect x="1414" y="432" width="36" height="46" rx="3" fill="#FFFFFF" stroke="#8C959F" stroke-width="1"/>
+<rect x="1421" y="439" width="36" height="46" rx="3" fill="#FFFFFF" stroke="#8C959F" stroke-width="1"/>
+<rect x="1428" y="446" width="36" height="46" rx="3" fill="#FFFFFF" stroke="#8C959F" stroke-width="1"/>
+<line x1="1434" y1="454" x2="1460" y2="454" stroke="#C9CED4" stroke-width="1.5"/>
+<line x1="1434" y1="461" x2="1460" y2="461" stroke="#C9CED4" stroke-width="1.5"/>
+<line x1="1434" y1="468" x2="1460" y2="468" stroke="#C9CED4" stroke-width="1.5"/>
+<line x1="1434" y1="475" x2="1460" y2="475" stroke="#C9CED4" stroke-width="1.5"/>
+<text class="small" x="1476" y="450">AP copy in</text>
+<text class="small" x="1476" y="465">108 outlets</text>
+<text class="small" x="1412" y="508">copies within ±3 days</text>
+<text class="small" x="1412" y="523">share the same links</text>
+<rect x="1408" y="546" width="150" height="58" rx="7" fill="#FBEFF1" stroke="#B23A48" stroke-width="1.2"/>
+<text class="smallM" x="1483.0" y="568" text-anchor="middle">links of this article</text>
+<text class="cellB" x="1483.0" y="590" text-anchor="middle">(τ₁, describes)</text>
+<rect x="34" y="642" width="522" height="392" rx="12" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<rect x="568" y="642" width="532" height="392" rx="12" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<rect x="1112" y="642" width="454" height="392" rx="12" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.2"/>
+<text class="panelT" x="54" y="674">3a → 3b: one name, many places</text>
+<text class="panelS" x="54" y="694">each name is resolved per candidate, to the reading nearest its track</text>
+<rect x="50" y="708" width="490" height="310" rx="8" fill="#F7F9F7" stroke="none" stroke-width="1"/>
+<line x1="334" y1="710" x2="366" y2="1016" stroke="#B9BEC5" stroke-width="6" stroke-linecap="round"/>
+<line x1="334" y1="710" x2="366" y2="1016" stroke="#FFFFFF" stroke-width="1.5" stroke-dasharray="6 6"/>
+<text class="lbl" x="346" y="730">US-167</text>
+<line x1="130" y1="808" x2="520" y2="722" stroke="#B23A48" stroke-opacity="0.22" stroke-width="14" stroke-linecap="round"/>
+<line x1="130" y1="808" x2="520" y2="722" stroke="#B23A48" stroke-width="2.6" stroke-linecap="round"/>
+<text class="lbl" x="490" y="752">τ₁</text>
+<circle cx="274" cy="774.2461538461539" r="6" fill="#1F2328"/>
+<text class="lbl" x="262" y="760.2461538461539" text-anchor="middle">Cave City, AR</text>
+<circle cx="339.4" cy="761.8" r="9" fill="none" stroke="#0E7C86" stroke-width="2.2"/>
+<line x1="90" y1="988" x2="320" y2="936" stroke="#8C959F" stroke-width="2.6" stroke-dasharray="9 6" stroke-linecap="round"/>
+<text class="lbl" x="96" y="976">τ₂</text>
+<line x1="274" y1="784.2461538461539" x2="274" y2="940.4" stroke="#6E7781" stroke-width="1.2" marker-start="url(#arrM)" marker-end="url(#arrM)"/>
+<text class="small" x="282" y="864.323076923077">40 km</text>
+<text class="small" x="530" y="830" text-anchor="end">Cave City, KY →</text>
+<text class="smallM" x="530" y="845" text-anchor="end">≈ 520 km away,</text>
+<text class="smallM" x="530" y="860" text-anchor="end">not chosen</text>
+<rect x="394" y="922" width="136" height="84" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+<text class="small" x="404" y="942">Cave City → track</text>
+<text class="cell" x="404" y="958">τ₁ 0.5 km   τ₂ 40 km</text>
+<text class="small" x="404" y="978">crossed US-167</text>
+<text class="cell" x="404" y="994">τ₁ ✓   τ₂ ✗</text>
+<line x1="64" y1="1004" x2="104" y2="1004" stroke="#444C56" stroke-width="2"/>
+<text class="smallM" x="110" y="1008">10 km</text>
+<text class="smallM" x="64" y="730">schematic</text>
+<text class="panelT" x="588" y="674">5: where a weight comes from</text>
+<text class="panelS" x="588" y="694">time row, measured: 873 silver articles against every episode in their window</text>
+<rect x="612" y="712" width="12" height="12" rx="2" fill="#B23A48" stroke="none" stroke-width="1"/>
+<text class="small" x="630" y="722">m: correct pairs (silver links)</text>
+<rect x="832" y="712" width="12" height="12" rx="2" fill="#8C959F" stroke="none" stroke-width="1"/>
+<text class="small" x="850" y="722">u: wrong pairs (the other episodes)</text>
+<line x1="628" y1="942.0" x2="1080" y2="942.0" stroke="#B9BEC5" stroke-width="1"/>
+<text class="smallM" x="624" y="946.0" text-anchor="end">0</text>
+<line x1="628" y1="854.8888888888889" x2="1080" y2="854.8888888888889" stroke="#EAEEF2" stroke-width="1"/>
+<text class="smallM" x="624" y="858.8888888888889" text-anchor="end">20%</text>
+<line x1="628" y1="767.7777777777778" x2="1080" y2="767.7777777777778" stroke="#EAEEF2" stroke-width="1"/>
+<text class="smallM" x="624" y="771.7777777777778" text-anchor="end">40%</text>
+<path d="M655.0,942 V763.0666666666667 Q655.0,759.0666666666667 659.0,759.0666666666667 H683.0 Q687.0,759.0666666666667 687.0,763.0666666666667 V942 Z" fill="#B23A48"/>
+<text class="smallM" x="671.0" y="753.0666666666667" text-anchor="middle">42%</text>
+<path d="M689.0,942 V898.0888888888888 Q689.0,894.0888888888888 693.0,894.0888888888888 H717.0 Q721.0,894.0888888888888 721.0,898.0888888888888 V942 Z" fill="#8C959F"/>
+<text class="smallM" x="705.0" y="888.0888888888888" text-anchor="middle">11%</text>
+<text class="small" x="688.0" y="960" text-anchor="middle">0–1 d</text>
+<text class="cellB" x="688.0" y="988" text-anchor="middle">+1.9</text>
+<path d="M767.0,942 V824.0444444444445 Q767.0,820.0444444444445 771.0,820.0444444444445 H795.0 Q799.0,820.0444444444445 799.0,824.0444444444445 V942 Z" fill="#B23A48"/>
+<text class="smallM" x="783.0" y="814.0444444444445" text-anchor="middle">28%</text>
+<path d="M801.0,942 V889.3777777777777 Q801.0,885.3777777777777 805.0,885.3777777777777 H829.0 Q833.0,885.3777777777777 833.0,889.3777777777777 V942 Z" fill="#8C959F"/>
+<text class="smallM" x="817.0" y="879.3777777777777" text-anchor="middle">13%</text>
+<text class="small" x="800.0" y="960" text-anchor="middle">2–3 d</text>
+<text class="cellB" x="800.0" y="988" text-anchor="middle">+1.2</text>
+<path d="M879.0,942 V863.2444444444444 Q879.0,859.2444444444444 883.0,859.2444444444444 H907.0 Q911.0,859.2444444444444 911.0,863.2444444444444 V942 Z" fill="#B23A48"/>
+<text class="smallM" x="895.0" y="853.2444444444444" text-anchor="middle">19%</text>
+<path d="M913.0,942 V837.1111111111111 Q913.0,833.1111111111111 917.0,833.1111111111111 H941.0 Q945.0,833.1111111111111 945.0,837.1111111111111 V942 Z" fill="#8C959F"/>
+<text class="smallM" x="929.0" y="827.1111111111111" text-anchor="middle">25%</text>
+<text class="small" x="912.0" y="960" text-anchor="middle">4–7 d</text>
+<text class="cellB" x="912.0" y="988" text-anchor="middle">−0.3</text>
+<path d="M991.0,942 V902.4444444444445 Q991.0,898.4444444444445 995.0,898.4444444444445 H1019.0 Q1023.0,898.4444444444445 1023.0,902.4444444444445 V942 Z" fill="#B23A48"/>
+<text class="smallM" x="1007.0" y="892.4444444444445" text-anchor="middle">10%</text>
+<path d="M1025.0,942 V793.5555555555555 Q1025.0,789.5555555555555 1029.0,789.5555555555555 H1053.0 Q1057.0,789.5555555555555 1057.0,793.5555555555555 V942 Z" fill="#8C959F"/>
+<text class="smallM" x="1041.0" y="783.5555555555555" text-anchor="middle">35%</text>
+<text class="small" x="1024.0" y="960" text-anchor="middle">8–14 d</text>
+<text class="cellB" x="1024.0" y="988" text-anchor="middle">−1.8</text>
+<text class="smallM" x="588" y="988">weight</text>
+<text class="smallM" x="588" y="1002">log₂ m/u</text>
+<text class="smallM" x="588" y="1022">+1 = twice as likely to be correct. Tornado level: same counting, u from the siblings.</text>
+<text class="panelT" x="1132" y="674">6: two levels, two comparison groups</text>
+<text class="panelS" x="1132" y="694">the same bin weighs differently because the wrong pairs differ</text>
+<text class="lbl" x="1132" y="722">Episode score: right outbreak vs. other outbreaks</text>
+<line x1="1142" y1="770" x2="1542" y2="770" stroke="#B9BEC5" stroke-width="1.5"/>
+<circle cx="1142.0" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1169.5" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1173.5" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1212.6" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1240.1" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1267.6" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1283.2" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1310.7" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1338.2" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1353.8" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1381.3" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1455.9" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1494.9" cy="760" r="6" fill="#C9CED4"/>
+<circle cx="1546.0" cy="746" r="6" fill="#C9CED4"/>
+<circle cx="1424.4" cy="758" r="8" fill="#B23A48"/>
+<text class="lbl" x="1424.3529411764707" y="744" text-anchor="middle">ε</text>
+<path d="M1471.4,772 v10" stroke="#444C56" stroke-width="1.5"/>
+<text class="smallM" x="1471.4117647058824" y="796" text-anchor="middle">published</text>
+<text class="smallM" x="1142" y="788" text-anchor="middle">Mar 2</text>
+<text class="smallM" x="1542" y="788" text-anchor="middle">Mar 19</text>
+<text class="small" x="1132" y="816">u: the 14 other episodes in the window</text>
+<path d="M1424.4,766 L1432,842 M1424.4,766 L1526,842" stroke="#B23A48" stroke-opacity="0.35" stroke-width="1.2" fill="none"/>
+<rect x="1132" y="842" width="414" height="144" rx="8" fill="#FBF7F8" stroke="#B23A48" stroke-width="1.2"/>
+<text class="lbl" x="1144" y="862">Tornado score inside ε: right tornado vs. its siblings</text>
+<line x1="1382" y1="872" x2="1390" y2="982" stroke="#B9BEC5" stroke-width="4"/>
+<line x1="1192" y1="923.0" x2="1252" y2="912.8" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1162" y1="974.0" x2="1227" y2="960.4" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1242" y1="950.2" x2="1282" y2="943.4" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1282" y1="916.2" x2="1364" y2="900.9" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1300" y1="980.8" x2="1372" y2="967.2" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1410" y1="972.3" x2="1482" y2="957.0" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1432" y1="923.0" x2="1524" y2="909.4" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1462" y1="984.2" x2="1532" y2="970.6" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1172" y1="946.8" x2="1212" y2="940.0" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1394" y1="941.7" x2="1432" y2="934.9" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1492" y1="941.7" x2="1536" y2="933.2" stroke="#A9B0B8" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1282" y1="962.1" x2="1462" y2="928.1" stroke="#B23A48" stroke-width="3" stroke-linecap="round"/>
+<text class="lbl" x="1470" y="932.1">τ₁</text>
+<circle cx="1332" cy="951.7" r="5" fill="#1F2328"/>
+<text class="small" x="1324" y="969.6555555555556" text-anchor="middle">Cave City</text>
+<text class="small" x="1132" y="1006">u: the 11 siblings. Some also pass near Cave City, so the town</text>
+<text class="small" x="1132" y="1022">weighs less here; crossing US-167 and the deaths decide.</text>
+<text class="foot" x="34" y="1068">Example made up, except the time weights and counts (silver links and Media Cloud, checked 2026-11-18). Weights after Fellegi &amp; Sunter (1969) and fastLink (Enamorado et al., 2019); u on blocked pairs (Murray, 2016). Maps schematic.</text>
+</svg>
