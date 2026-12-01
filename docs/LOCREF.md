@@ -151,6 +151,8 @@ and weights; members then run with `--network none`, one container per dataset p
    - **transformers 3.1 weights**: its weight host cdn.huggingface.co is gone; the build points
      it at the S3 bucket that still serves the same legacy files for the three models GazPNE2
      loads (`patch_transformers_cdn.py`).
+   - **Debian packages**: the python:3.7 images are Debian 11 (bullseye), which has moved to
+     archive.debian.org; the build reads its packages from there.
    The image also fixes the cache folders (TORCH_HOME, STANZA_RESOURCES_DIR) and pre-downloads
    GazPNE2's Stanza 1.3 models, because members run offline with HOME=/tmp.
 3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the

@@ -22,8 +22,18 @@ ARG BERTWEET_REVISION=b349c1243407b0dcffeabb2337497477286e27ab
 ENV PIP_NO_CACHE_DIR=1 PIP_ROOT_USER_ACTION=ignore GAZPNE2_HOME=/opt/GazPNE2 GAZPNE2_COMMIT=${GAZPNE2_COMMIT} \
     HF_HOME=/opt/models/hf TORCH_HOME=/opt/models/torch STANZA_RESOURCES_DIR=/opt/models/stanza
 
+# Debian 11 (bullseye, the last Debian of the python:3.7 images) has moved to archive.debian.org:
+# deb.debian.org still lists its packages but no longer serves them (404, checked 1 Dec 2026).
+# Its Release files are no longer refreshed, so their validity date is not checked.
 # build-essential: fastBPE and fairseq compile C++/Cython extensions on install.
-RUN apt-get update && apt-get install -y --no-install-recommends git default-jre-headless unzip build-essential \
+RUN rm -f /etc/apt/sources.list.d/*.sources \
+ && printf '%s\n' \
+      'deb http://archive.debian.org/debian bullseye main' \
+      'deb http://archive.debian.org/debian bullseye-updates main' \
+      'deb http://archive.debian.org/debian-security bullseye-security main' \
+      > /etc/apt/sources.list \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends git default-jre-headless unzip build-essential \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone https://github.com/xukehu/GazPNE2.git /opt/GazPNE2 \
  && cd /opt/GazPNE2 && git checkout ${GAZPNE2_COMMIT} \
