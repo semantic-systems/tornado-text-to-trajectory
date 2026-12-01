@@ -341,6 +341,13 @@ def wikipedia_references_keep_their_section() -> None:
     assert (news["pub_date"], news["date_precision"]) == ("2011-04-28", "day")
     assert wikipedia.classify_reference(news) == "news"
     assert wikipedia.parse_cite_date("April 2011") == ("2011-04-01", "month")
+    # A heading followed by an HTML comment is still a heading: its references
+    # are not credited to the section before it.
+    text = ("== Confirmed tornadoes ==\n=== Saloma, Kentucky ===\nHit.<ref>{{cite news|url=https://a.com/1"
+            "|title=Saloma|work=A}}</ref>\n==Non-tornadic effects== <!--keep this title-->\n"
+            "Snow.<ref>{{cite news|url=https://b.com/2|title=Snow|work=B}}</ref>\n")
+    snow = next(r for r in wikipedia.extract_references(text) if r["title"] == "Snow")
+    assert snow["sections"] == "Non-tornadic effects", snow["sections"]
 
 
 def yearly_sections_keep_us_events_only() -> None:
@@ -613,11 +620,16 @@ def silver_links_check_against_storm_events() -> None:
     assert not silver.is_family("2011 Joplin tornado")
     assert silver.family({"a": ev(good), "b": ev(twin), "c": ev(far)}) == ["a", "b"], \
         "a family is the tornadoes that do not conflict"
-    henryville = {"date": "2012-03-02", "rating_rank": 4, "counties": {"clark", "washington"}}
-    assert silver.possible_split(henryville, {"date": "2012-03-02", "rating_rank": 4,
-                                              "counties": {"clark", "scott"}})
-    assert not silver.possible_split(henryville, {"date": "2012-03-02", "rating_rank": 1,
-                                                  "counties": {"clark"}})
+    at = lambda hhmm, lat, lon: (lat, lon, pd.Timestamp(f"2012-03-02 {hhmm}", tz="UTC"))
+    seg = lambda county, b, e: {"county": ("INDIANA", county), "begin": b, "end": e}
+    washington = {"segments": [seg("WASHINGTON", at("19:50", 38.43, -86.19), at("20:08", 38.510, -85.885))]}
+    clark = {"segments": [seg("CLARK", at("20:09", 38.516, -85.868), at("20:25", 38.606, -85.581))]}
+    assert silver.possible_split(washington, clark), "one tornado, its county pieces left unchained"
+    cyclic = {"segments": [seg("WASHINGTON", at("20:09", 38.516, -85.868), at("20:20", 38.6, -85.7))]}
+    assert not silver.possible_split(washington, cyclic), \
+        "a new tornado beside a dying one in the same county is another tornado"
+    later = {"segments": [seg("CLARK", at("20:40", 38.516, -85.868), at("20:50", 38.6, -85.7))]}
+    assert not silver.possible_split(washington, later), "half an hour later is not a continuation"
     late = silver.news_checks(published="2021-12-09", event_date="2011-04-27",
                               text="Ten years after Tuscaloosa", places=["tuscaloosa"], counties=[])
     assert late["timing"] == "retrospective" and late["article_place"] is True, \
@@ -647,6 +659,15 @@ def silver_links_check_against_storm_events() -> None:
                                text="Greenfield, Iowa was hit.", places=["greenfield"], counties=[])
     assert comma["article_place"] is True, "punctuation after a name does not hide it"
     assert silver.names_in_prose(["Brimfield"], "The campground in Brimfield was hit.")
+    assert silver.leads_headline(["Brimfield"], "Brimfield Campground Owner: Victim Refused To Leave",
+                                 "The owner said the camper stayed."), "a headline leads with its town"
+    assert not silver.leads_headline(["Power"], "Power outages spread", "power lines fell"), \
+        "a town that is also a word does not count at a headline's start"
+    lead = silver.news_checks(published="2011-06-02", event_date="2011-06-01",
+                              text="The owner said the camper stayed.", places=[], counties=[],
+                              title="Brimfield Campground Owner: Victim Refused To Leave",
+                              path_towns={"Brimfield"})
+    assert lead["article_place"] is True
     assert not silver.names_in_prose(["Power"], "Power lines fell. The power was out."), \
         "a gazetteer town that is also a word counts only as a proper name"
     links = pd.DataFrame({

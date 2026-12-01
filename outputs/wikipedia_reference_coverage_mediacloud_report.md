@@ -1,12 +1,12 @@
 # Wikipedia reference coverage — Media Cloud
 
-Generated 2026-11-13T18:57:16+00:00 by `scripts/37_wikipedia_reference_coverage.py match`.
+Generated 2026-12-01T14:59:42+00:00 by `scripts/37_wikipedia_reference_coverage.py match`.
 
 > **Question.** Of the news articles English Wikipedia cites about US tornadoes (2010–2025), how many are in our Media Cloud export (491,432 stories from the US national and state & local collections matching `tornado* AND (wind? OR storm? OR rain? OR damage? OR emergency)`, stage 22)? And would our filter keep them? The same question as the LexisNexis report, so the two can be set side by side.
 
 ## Coverage
 
-**4,720 distinct cited articles** (stage 37 `extract`). **In universe:** 3,093 (66%) come from an outlet (domain) with at least one story in our export — a proxy, as for LexisNexis, so in-universe recall is optimistic and overall recall the conservative figure.
+**4,722 distinct cited articles** (stage 37 `extract`). **In universe:** 3,094 (66%) come from an outlet (domain) with at least one story in our export — a proxy, as for LexisNexis, so in-universe recall is optimistic and overall recall the conservative figure.
 
 | tier                                   |   articles | overall             | in universe         |
 |:---------------------------------------|-----------:|:--------------------|:--------------------|
@@ -14,7 +14,7 @@ Generated 2026-11-13T18:57:16+00:00 by `scripts/37_wikipedia_reference_coverage.
 | title_outlet                           |        615 | 13.0% (12.1%–14.0%) | 19.9% (18.5%–21.3%) |
 | title_syndicated                       |        286 | 6.1% (5.4%–6.8%)    | 6.7% (5.8%–7.6%)    |
 | title_fuzzy                            |         99 | 2.1% (1.7%–2.5%)    | 3.2% (2.6%–3.9%)    |
-| **same article** (url or title_outlet) |        817 | 17.3% (16.3%–18.4%) | 25.9% (24.4%–27.4%) |
+| **same article** (url or title_outlet) |        817 | 17.3% (16.2%–18.4%) | 25.9% (24.3%–27.4%) |
 | **strong** (+ title_syndicated)        |        977 | 20.7% (19.6%–21.9%) | 28.8% (27.2%–30.4%) |
 
 `url`: the citation's URL, normalised (scheme, `www`, tracking parameters and fragment removed), is a story's URL. `title_outlet`: same outlet (domain), ±3 days, headlines agree — the same article under another URL. `title_syndicated`: another outlet, ±3 days, near-identical headline — the same wire story, not the cited copy. `title_fuzzy`: same outlet, ±7 days, headlines partly agree — weak, reported apart. Tiers overlap; each row counts articles with at least one match in that tier. Undated citations are matched within their outlet and the event year only.
@@ -62,17 +62,17 @@ Media Cloud's collections are thin before 2017 (stage 22 holds 3,050 stories for
 |   2019 |     232 |           7% |          34% |      37% |
 |   2020 |     447 |           5% |          25% |      26% |
 |   2021 |     347 |           8% |          34% |      37% |
-|   2022 |     257 |           4% |          22% |      23% |
+|   2022 |     258 |           3% |          22% |      23% |
 |   2023 |     689 |           5% |          19% |      21% |
 |   2024 |     452 |           6% |          27% |      29% |
-|   2025 |     476 |           6% |          23% |      25% |
+|   2025 |     477 |           6% |          23% |      25% |
 |   2026 |      24 |           0% |           0% |       0% |
 
 ### By kind of outlet
 
 | outlet_type     |   cited |   lexisnexis |   mediacloud |   either |
 |:----------------|--------:|-------------:|-------------:|---------:|
-| local_other     |    2549 |           3% |          14% |      16% |
+| local_other     |    2551 |           3% |          14% |      16% |
 | local_broadcast |    1069 |           2% |          19% |      20% |
 | national        |     709 |          14% |          51% |      55% |
 | weather_media   |     315 |           0% |           0% |       0% |

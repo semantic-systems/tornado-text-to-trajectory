@@ -1,6 +1,6 @@
 # Silver links: Wikipedia text and cited news to tornadoes
 
-Generated 2026-12-01T14:48:44+00:00 by `scripts/44_wikipedia_silver_links.py`.
+Generated 2026-12-01T15:02:36+00:00 by `scripts/44_wikipedia_silver_links.py`.
 
 Wikipedia passages about one tornado cite its NCEI Storm Events record; Storm Events chains county segments into tornadoes and stage 14 links them to DAT hazards. The news a passage cites inherits its tornado. These are **silver** labels — drawn by editors, checked automatically against Storm Events, not by a person — for evaluating the news → tornado linker. Written to `data/processed/wikipedia_silver_links.csv`.
 
@@ -14,11 +14,11 @@ Each link records three things apart (`text.silver`), not one grade:
 
 | text_kind         |   single |   picked |   close |   rejected |   geometry: dat_polygon |   geometry: dat_line |   geometry: spc_track |   geometry: none |
 |:------------------|---------:|---------:|--------:|-----------:|------------------------:|---------------------:|----------------------:|-----------------:|
-| cited_news        |     1610 |      273 |      81 |         78 |                    1264 |                  417 |                   361 |                0 |
+| cited_news        |     1608 |      273 |      81 |         63 |                    1264 |                  400 |                   361 |                0 |
 | lexisnexis        |       76 |       13 |       6 |          1 |                      69 |                   16 |                    11 |                0 |
 | wikipedia_passage |      263 |       21 |       9 |          1 |                     176 |                   57 |                    61 |                0 |
 
-- **294 Wikipedia passages** and **2138 news articles** (2042 cited articles outside LexisNexis, 96 in it) link to one tornado; 1738 of the news articles have text that checks out as the article (`text_quality = good`, or LexisNexis).
+- **294 Wikipedia passages** and **2121 news articles** (2025 cited articles outside LexisNexis, 96 in it) link to one tornado; 1723 of the news articles have text that checks out as the article (`text_quality = good`, or LexisNexis).
 - 233 distinct tornadoes (rejected links left out); 136 of them have a DAT damage polygon, 45 a DAT track line only, 52 only SPC's straight track (no DAT survey), 0 none.
 - DAT hazards found through the SPC track and not through Storm Events directly: 163 links.
 - **Stage 45's pool** (`silver_slice.in_pool`: news with usable text, linked, target episode / family / picked / single, and a tornado-level link corroborated): 2,661 texts.
@@ -37,25 +37,25 @@ Each link records three things apart (`text.silver`), not one grade:
 
 291 passages are corroborated; 7 have a soft check that disagrees (a place the record's vocabulary lacks, a rating revised since).
 
-**Possibly one tornado split in Storm Events** (same date, same rating, a county in common — stage 14 did not chain them): 2010 Wadena tornado (setor_245557 and setor_238665); Tornado outbreak of March 2–3, 2012 § New Pekin–Henryville–Chelsea, Indiana/Bedford, Kentucky (setor_359390 and setor_359389); 2024 Minden–Harlan tornado (setor_1167525 and setor_1167521). The link goes to one of them; the other's geometry is missing from it.
+**Possibly one tornado split in Storm Events** (a segment of one record ends, across a county line, where and when the other record begins, and its own chain does not go on there; stage 14 did not chain them): Tornado outbreak of April 14–16, 2011 § Askewville–Bertie County, North Carolina (setor_304929 and setor_305351); Tornado outbreak of March 2–3, 2012 § New Pekin–Henryville–Chelsea, Indiana/Bedford, Kentucky (setor_359390 and setor_359389); Tornado outbreak of February 23–24, 2016 § Paincourtville–Convent, Louisiana (setor_617674 and setor_613449); Tornado outbreak of February 23–24, 2016 § Pensacola, Florida (setor_621845 and setor_621846); Tornado outbreak of February 23–24, 2016 § Chap–Evergreen–Hollywood, Virginia (setor_619440 and setor_620725); Tornado outbreak of February 23–24, 2016 § Dunbrooke–Tappahannock–Naylors Beach, Virginia/White Point Beach, Maryland (setor_621865 and setor_621696); Greenfield tornado (setor_1170270 and setor_1181078); Tornado outbreak of May 19–22, 2024 § Nodaway–Corning–Greenfield, Iowa (setor_1170270 and setor_1181078). The link goes to one of them; the other's geometry is missing from it.
 
 ### News: its own check and its timing
 
 | text_kind   |   names a place |   names none (rejected) |   no intact text, headline names none |
 |:------------|----------------:|------------------------:|--------------------------------------:|
-| cited_news  |            1752 |                      78 |                                   212 |
+| cited_news  |            1758 |                      63 |                                   204 |
 | lexisnexis  |              95 |                       1 |                                     0 |
 
 | text_kind   |   before |   within_60d |   retrospective |   unknown |
 |:------------|---------:|-------------:|----------------:|----------:|
-| cited_news  |       13 |         1147 |             484 |       320 |
+| cited_news  |       12 |         1146 |             484 |       320 |
 | lexisnexis  |        0 |           87 |               8 |         0 |
 
 ### Rejected
 
 | text_kind         | reject_reason                                 |   links |
 |:------------------|:----------------------------------------------|--------:|
-| cited_news        | names none of the tornado's places            |      78 |
+| cited_news        | names none of the tornado's places            |      63 |
 | lexisnexis        | names none of the tornado's places            |       1 |
 | wikipedia_passage | date and state disagree with the cited record |       1 |
 
@@ -79,19 +79,20 @@ Each link records three things apart (`text.silver`), not one grade:
 
 ## Episode-level links
 
-131 outbreak overviews and yearly events link to the set of tornadoes their prose, tables and infobox cite (median 24); 1215 news articles cited only by one such passage inherit that set.
+133 outbreak overviews and yearly events link to the set of tornadoes their prose, tables and infobox cite (median 22); 1216 news articles cited only by one such passage inherit that set.
 
 ## Not linked
 
 | reason                                                                              |   texts |
 |:------------------------------------------------------------------------------------|--------:|
-| news: no citing passage with a tornado or one outbreak                              |    1162 |
-| episode: no NCEI id in Storm Events                                                 |     375 |
+| news: no citing passage with a tornado or one outbreak                              |    1181 |
+| episode: no NCEI id in Storm Events                                                 |     373 |
 | tornado: no NCEI id in prose, infobox or matched row                                |      41 |
 | news: citing passages name different tornadoes                                      |      32 |
 | news: only rejected passages cite it                                                |      10 |
-| tornado: several tornadoes fit equally (possibly one tornado split in Storm Events) |       3 |
 | tornado: its NCEI ids are not Storm Events tornadoes                                |       3 |
+| tornado: several tornadoes fit equally                                              |       2 |
+| tornado: several tornadoes fit equally (possibly one tornado split in Storm Events) |       1 |
 
 ## Hand check
 

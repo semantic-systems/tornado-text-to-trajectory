@@ -301,7 +301,7 @@ def main() -> None:
     ]
     if not refreeze:
         moved = silver.text_uid.isin(set(frozen.text_uid)) & (silver.split != by_episodes)
-        lines += [f"Since the freeze: {len(new_rows)} new silver texts placed by their episodes and "
+        lines += [f"This run, against the list as it stood: {len(new_rows)} new silver texts placed by their episodes and "
                   f"appended to the list; {int(moved.sum())} frozen texts whose episodes now point "
                   f"elsewhere keep their frozen side; {int(pool_changed.sum())} listed texts moved "
                   "into or out of the pool (their side unchanged).", ""]

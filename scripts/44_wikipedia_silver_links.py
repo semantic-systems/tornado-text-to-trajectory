@@ -585,8 +585,9 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         f"{int(passages.soft_disagree.astype(str).eq('True').sum())} have a soft check that "
         "disagrees (a place the record's vocabulary lacks, a rating revised since).",
         "",
-        ("**Possibly one tornado split in Storm Events** (same date, same rating, a county in "
-         "common — stage 14 did not chain them): " + "; ".join(
+        ("**Possibly one tornado split in Storm Events** (a segment of one record ends, "
+         "across a county line, where and when the other record begins, and its own chain "
+         "does not go on there; stage 14 did not chain them): " + "; ".join(
              f"{r.title} ({r.tornado_key} and {r.possible_split_with})" for r in splits.itertuples())
          + ". The link goes to one of them; the other's geometry is missing from it."
          if len(splits) else "No linked passage has a possible split."),

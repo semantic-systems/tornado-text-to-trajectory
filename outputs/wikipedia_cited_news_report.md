@@ -1,8 +1,8 @@
 # News articles cited by Wikipedia
 
-Generated 2026-11-13T19:02:05+00:00 by `scripts/39_wikipedia_cited_news.py`.
+Generated 2026-12-01T15:00:12+00:00 by `scripts/39_wikipedia_cited_news.py`.
 
-The tornado pages cite **4,720 distinct news articles**. **218** are already in LexisNexis (strong match, stage 37) and get no second copy: they are listed in `data/processed/wikipedia_cited_lexisnexis.csv` with the LexisNexis `textref_uid`. The other **4,502** are new text records (`collection = wikipedia_citations`), **3,882 with text** (2,552,251 words, median 456), and **3,607 with text that checks out as the cited article**.
+The tornado pages cite **4,722 distinct news articles**. **218** are already in LexisNexis (strong match, stage 37) and get no second copy: they are listed in `data/processed/wikipedia_cited_lexisnexis.csv` with the LexisNexis `textref_uid`. The other **4,504** are new text records (`collection = wikipedia_citations`), **3,882 with text** (2,552,251 words, median 456), and **3,607 with text that checks out as the cited article**.
 
 Text bodies stay in `data/processed/wikipedia_cited_news.jsonl` (gitignored): news is copyrighted. The CSV carries metadata and a 30-word snippet.
 
@@ -11,7 +11,7 @@ Text bodies stay in `data/processed/wikipedia_cited_news.jsonl` (gitignored): ne
 | text_quality   |   articles | share   |
 |:---------------|-----------:|:--------|
 | good           |       3607 | 80%     |
-| none           |        620 | 14%     |
+| none           |        622 | 14%     |
 | unusable       |        210 | 5%      |
 | doubtful       |         65 | 1%      |
 
@@ -22,7 +22,7 @@ Text bodies stay in `data/processed/wikipedia_cited_news.jsonl` (gitignored): ne
 
 | reason                           |   articles |
 |:---------------------------------|-----------:|
-| no_text                          |        620 |
+| no_text                          |        622 |
 | title_not_found                  |        235 |
 | different_article                |        168 |
 | same_text_as_other_citations     |        143 |
@@ -38,7 +38,7 @@ Text bodies stay in `data/processed/wikipedia_cited_news.jsonl` (gitignored): ne
 | outlet_type     |   good |   doubtful |   unusable |   none |   total |
 |:----------------|-------:|-----------:|-----------:|-------:|--------:|
 | local_broadcast |    825 |         16 |         53 |    157 |    1051 |
-| local_other     |   1960 |         28 |        134 |    350 |    2472 |
+| local_other     |   1960 |         28 |        134 |    352 |    2474 |
 | national        |    532 |         13 |         12 |     51 |     608 |
 | weather_media   |    268 |          8 |         11 |     28 |     315 |
 | wire            |     22 |          0 |          0 |     34 |      56 |
@@ -55,6 +55,7 @@ Text bodies stay in `data/processed/wikipedia_cited_news.jsonl` (gitignored): ne
 | robots_crawl_delay_too_long |          8 | 1%      |
 | blocked                     |          4 | 1%      |
 | archive_rate_limited        |          2 | 0%      |
+| not_attempted               |          2 | 0%      |
 
 ## Retrieval route
 
@@ -77,28 +78,28 @@ The 3,672 usable texts form **3,609 stories**; 51 stories have more than one cop
 
 ## Citation context
 
-4,896 (article, citing passage) pairs in `data/processed/wikipedia_cited_news_citations.csv`. 4,418 articles are cited from at least one stage 38 passage; the rest are cited only from tables or sections that are not passages (confirmed-tornado tables, references to other events).
+4,900 (article, citing passage) pairs in `data/processed/wikipedia_cited_news_citations.csv`. 4,421 articles are cited from at least one stage 38 passage; the rest are cited only from tables or sections that are not passages (confirmed-tornado tables, references to other events).
 
 | event date taken from   |   articles |
 |:------------------------|-----------:|
-| hazard                  |       2437 |
-| episode                 |       1981 |
-| none                    |         84 |
+| hazard                  |       2420 |
+| episode                 |       2001 |
+| none                    |         83 |
 
-2,003 articles are cited by a passage that also cites NCEI event ids: a candidate hazard for the linker, to be confirmed by date and place since a passage can cite several.
+2,006 articles are cited by a passage that also cites NCEI event ids: a candidate hazard for the linker, to be confirmed by date and place since a passage can cite several.
 
 ### Publication relative to the event
 
-For the 3,377 articles with a day-precise date and an event date:
+For the 3,380 articles with a day-precise date and an event date:
 
 | published        |   articles |
 |:-----------------|-----------:|
-| before the event |         64 |
-| same day         |        315 |
-| next day         |        697 |
-| 2–7 days         |       1201 |
-| 8–30 days        |        357 |
-| 31–365 days      |        363 |
+| before the event |         60 |
+| same day         |        314 |
+| next day         |        700 |
+| 2–7 days         |       1204 |
+| 8–30 days        |        358 |
+| 31–365 days      |        364 |
 | over a year      |        380 |
 
 "Before the event" is mostly forecasts and outlooks, and some passage dates that are the start of a multi-day outbreak.
@@ -109,9 +110,9 @@ Rule `tier_rules_v2_2026-11+event_date_from_citing_passage`: none of these outle
 
 | temporal_class        |   articles | share   |
 |:----------------------|-----------:|:--------|
-| post_event_pre_survey |       3426 | 76%     |
-| nowcast               |       1012 | 22%     |
-| forecast              |         64 | 1%      |
+| post_event_pre_survey |       3430 | 76%     |
+| nowcast               |       1014 | 23%     |
+| forecast              |         60 | 1%      |
 
 ## Caveats
 

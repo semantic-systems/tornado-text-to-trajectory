@@ -949,7 +949,9 @@ _REF_RE = re.compile(
     r"<ref(?P<attrs>\s[^>]*?)?(?:/>|>(?P<body>.*?)</ref\s*>)", re.S | re.I)
 _REF_NAME = re.compile(r"""name\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))""", re.I)
 _REF_GROUP = re.compile(r"""group\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))""", re.I)
-_HEADING_RE = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$", re.M)
+# A heading line may end in an HTML comment ("==Non-tornadic effects== <!--Do not
+# change title…-->"); MediaWiki and mwparserfromhell still read it as a heading.
+_HEADING_RE = re.compile(r"^(={2,6})\s*(.+?)\s*\1[ \t]*(?:<!--.*?-->[ \t]*)*$", re.M)
 _BARE_URL = re.compile(r"https?://[^\s\]|<>{}]+")
 _WAYBACK = re.compile(r"^https?://(?:web\.)?archive\.org/web/(\d+)[a-z_]*/(.+)$", re.I)
 _MONTHS = ("january february march april may june july august september october "

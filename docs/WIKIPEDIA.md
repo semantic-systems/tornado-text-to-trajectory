@@ -12,12 +12,12 @@ English Wikipedia is used three ways. (1) **Text source:** its US tornado
 articles, the per-tornado sections of outbreak articles, outbreak overviews and
 the US event sections of the yearly *Tornadoes of <year>* pages become 853 text
 passages, with tables and infoboxes kept apart as 20,886 fact records.
-(2) **Coverage yardstick:** the 4,720 news articles those pages cite were
+(2) **Coverage yardstick:** the 4,722 news articles those pages cite were
 chosen by editors who never saw our corpora, so the share we hold is an
 independent recall estimate: LexisNexis holds 4.6%, Media Cloud 20.7%, and one
 or the other 22.6%. (3) **Silver labels:** passages cite NCEI Storm Events
 records; following those ids to a tornado and its damage path gives 293
-passages and 2,059 news articles linked to one of 233 tornadoes, each link
+passages and 2,057 news articles linked to one of 233 tornadoes, each link
 checked against the official record, with how its tornado was identified
 recorded apart from what the checks say. As Media Cloud
 stories, that is 499 distinct headlines. This is the evaluation set for the
@@ -29,10 +29,10 @@ news → tornado-path linker.
 flowchart LR
   subgraph WP["Wikipedia (stages 36–39)"]
     D["36 discover<br/>247 pages, pinned revisions<br/>census of 19,585 tornadoes"]
-    R["37 extract + fetch<br/>15,392 references<br/>4,720 cited news articles"]
+    R["37 extract + fetch<br/>15,411 references<br/>4,722 cited news articles"]
     M["37 match<br/>LexisNexis 4.6%<br/>Media Cloud 20.7%"]
     P["38 passages + facts<br/>853 passages<br/>20,886 fact records"]
-    N["39 cited news records<br/>4,502 records + 218 in LexisNexis<br/>Media Cloud ids on 977"]
+    N["39 cited news records<br/>4,504 records + 218 in LexisNexis<br/>Media Cloud ids on 977"]
     D --> R --> M --> N
     D --> P
     P --> N
@@ -84,7 +84,7 @@ The list pages and the tables inside 86 outbreak articles form a **census of
 
 ## 2 · Cited news and corpus coverage (stage 37)
 
-15,392 references on the 247 pages; 5,278 are news, which are **4,720 distinct
+15,411 references on the 247 pages; 5,282 are news, which are **4,722 distinct
 cited articles** (one URL cited from several pages counts once). Text was
 retrieved for 4,093 of the 4,709 that have a URL (publisher first, Wayback
 Machine copy nearest the citation date otherwise; robots.txt honoured).
@@ -102,7 +102,7 @@ collections, stage 22's query) keeps URLs, so the strongest tier is the
 URL, and wire copy in another outlet. Media Cloud's export has no text, so it
 has no content tier.
 
-| held by | share of the 4,720 cited articles |
+| held by | share of the 4,722 cited articles |
 |---|---|
 | LexisNexis (strong tiers) | 4.6% (4.1–5.3%) |
 | Media Cloud (URL, title_outlet, title_syndicated) | 20.7% (19.6–21.9%) |
@@ -158,7 +158,7 @@ with every id in its tables.
 ## 4 · Cited news records (stage 39)
 
 The 218 cited articles LexisNexis holds get no second copy. They go to
-`wikipedia_cited_lexisnexis.csv` with the LexisNexis id. The other **4,502
+`wikipedia_cited_lexisnexis.csv` with the LexisNexis id. The other **4,504
 become text records** (collection `wikipedia_citations`), with:
 
 - **`text_quality`**: is the retrieved text the article? `good` for 3,607.
@@ -166,7 +166,7 @@ become text records** (collection `wikipedia_citations`), with:
 - **`story_id`**: syndicated copies grouped by the same headline on the same
   day, or by shared text; one `story_primary` per story.
 - **Citations**: the passages citing each article
-  (`wikipedia_cited_news_citations.csv`, 4,896 pairs).
+  (`wikipedia_cited_news_citations.csv`, 4,900 pairs).
 - **`mc_ids` / `mc_tier` / `mc_label`**: the Media Cloud stories it is (847
   records and 130 LexisNexis cross-references).
 
@@ -210,11 +210,14 @@ does not (a town the record lacks, a rating revised since).
 | *family* | the heading is about several tornadoes ("Pilger tornado family"); linked to the set | 6 |
 
 Only the rating or a place the record names decides between several
-tornadoes: a town near the path is near a neighbouring tornado's too. Three
-close calls share date, rating and a county with another cited record
-(`possible_split_with`); a look at them found one real split (Henryville 2012:
-one EF4 as two Storm Events records) and two neighbouring tornadoes (Wadena
-2010, Minden–Harlan 2024). All nine close calls picked the right tornado.
+tornadoes: a town near the path is near a neighbouring tornado's too. All nine
+close calls were checked by hand and picked the right tornado.
+`possible_split_with` flags a cited record that continues the linked one across
+a county line (one ends within 10 km and 15 minutes of where the other begins,
+and does not go on itself): 8 passages, among them Henryville 2012 (stage 14
+chained its Washington County segment to another Clark County tornado) and
+Dunbrooke 2016 (into Maryland across the Potomac). In 7 of the 8, Wikipedia's
+own table row cites both records as one tornado.
 
 **News** inherits a tornado only when every tornado-level passage citing it
 agrees, and takes the least certain target among them. When it was published
@@ -244,13 +247,13 @@ track.
 | | single | picked | close | kept | rejected |
 |---|---:|---:|---:|---:|---:|
 | Wikipedia passages | 263 | 21 | 9 | 293 | 1 |
-| cited news (web) | 1,610 | 273 | 81 | 1,964 | 78 |
+| cited news (web) | 1,608 | 273 | 81 | 1,962 | 63 |
 | LexisNexis articles | 76 | 13 | 6 | 95 | 1 |
 | Media Cloud headlines (distinct `dup_group`) | 429 | 52 | 18 | 499 | – |
 
 Tornado families: 6 passages and 69 news articles (1 rejected) link to the set
-of a family's tornadoes. Episode level: 131 outbreak overviews and yearly
-sections link to the set of tornadoes they cite, and 1,215 news articles cited
+of a family's tornadoes. Episode level: 133 outbreak overviews and yearly
+sections link to the set of tornadoes they cite, and 1,216 news articles cited
 only by one of them inherit that set.
 
 **On Media Cloud**, the 499 headlines (2,137 rows, since one wire story runs
@@ -348,7 +351,7 @@ python scripts/00_selftest.py                           # 140 checks, no data ne
 ## Open items
 
 - Label the 97-row silver hand-check sheet to measure precision per target.
-- Chain the Henryville split (one EF4 as two Storm Events records) in stage 14; the `possible_split_with` flag also catches neighbouring tornadoes (Wadena, Minden–Harlan).
+- Stage 14 picks a pointer's continuation by distance alone (Henryville: an EF1 0.9 km away 22 minutes later over the EF4 1.6 km away one minute later); weigh time too. Across all Storm Events tornadoes, 833 pairs meet the `possible_split_with` rule: county and state crossings left unchained.
 - Refetch Storm Events once NCEI holds the Little Rock office's 2025 records (missing from the 19 Nov 2026 release): the 14 March Arkansas tornadoes link to partial records until then.
 - Decide how to count duplicates in evaluation (passage pairs via
   `summarises`, syndicated copies via `story_primary` / `mc_dup_group`).

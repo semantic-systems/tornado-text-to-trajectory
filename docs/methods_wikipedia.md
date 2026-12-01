@@ -44,7 +44,7 @@ passages were matched this way.
 
 All references were extracted from the pinned revisions and classified by
 domain and citation template (`37_wikipedia_reference_coverage.py`). The
-5,278 news references correspond to 4,720 distinct articles after URL
+5,282 news references correspond to 4,722 distinct articles after URL
 normalisation. Article text was retrieved from the publisher or, failing that,
 from the Internet Archive capture nearest the citation date, honouring
 robots.txt (4,093 of 4,709 URLs).
@@ -120,15 +120,15 @@ places: heading towns, counties, Storm Data begin or end towns, or gazetteer
 places within 25 km of the path written as proper names. Such articles are
 cited for comparison or outbreak context, not as reports of that tornado.
 
-**Result.** 293 passages and 2,059 news articles link to one of 233 tornadoes
+**Result.** 293 passages and 2,057 news articles link to one of 233 tornadoes
 (Fig. 2). By how the tornado was identified:
 
 | | single | picked | close |
 |---|---:|---:|---:|
 | passages | 263 | 21 | 9 |
-| news articles | 1,686 | 286 | 87 |
+| news articles | 1,684 | 286 | 87 |
 
-79 news links and 1 passage were rejected. 6 passages about tornado families
+64 news links and 1 passage were rejected. 6 passages about tornado families
 link to their sets. 136 tornadoes have a DAT polygon, 45 only a DAT track, and
 52 only an SPC track. Mapped to Media Cloud, the
 silver set comprises 499 distinct headlines on 101 tornadoes; 404 of them pass

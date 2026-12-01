@@ -1,6 +1,6 @@
 # Wikipedia passages
 
-Generated 2026-11-13T18:13:05+00:00 by `scripts/38_wikipedia_passages.py`.
+Generated 2026-12-01T15:00:07+00:00 by `scripts/38_wikipedia_passages.py`.
 
 **853 passages, 637,141 words** from 247 pinned revisions, each a text record in `data/processed/wikipedia_textrefs.csv` (text in `data/processed/wikipedia_passages.jsonl`). Wikipedia is CC BY-SA 4.0; every record carries its revision permalink and licence.
 
@@ -9,7 +9,7 @@ Generated 2026-11-13T18:13:05+00:00 by `scripts/38_wikipedia_passages.py`.
 | tornado_article   | hazard     |        111 |                      0 |           2003 | 99%         | 75%                     | 20%                           | 100%          |
 | tornado_section   | hazard     |        236 |                      0 |            515 | 89%         | 58%                     | 76%                           | 100%          |
 | outbreak_overview | episode    |        120 |                      0 |            999 | 50%         | 20%                     | 51%                           | 100%          |
-| yearly_event      | episode    |        386 |                      0 |            183 | 13%         | 11%                     | 76%                           | 100%          |
+| yearly_event      | episode    |        386 |                      0 |            183 | 13%         | 12%                     | 77%                           | 100%          |
 
 - **Path-like** is a heuristic: at least three of touchdown, direction of motion, a length or width, and lifting appear in the passage. It describes the units, it filters nothing.
 - **NCEI event ids** are read from the passage's own references (NCEI Storm Events links). They are the exact bridge to a DAT hazard for the linker; a passage without one has to be linked by date, place and rating.

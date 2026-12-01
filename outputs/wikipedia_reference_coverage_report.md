@@ -1,27 +1,27 @@
 # Wikipedia reference coverage — LexisNexis
 
-Generated 2026-11-13T18:57:16+00:00 by `scripts/37_wikipedia_reference_coverage.py match`.
+Generated 2026-12-01T14:59:42+00:00 by `scripts/37_wikipedia_reference_coverage.py match`.
 
 > **Question.** Of the news articles English Wikipedia cites about US tornadoes (2010–2025), how many are in our LexisNexis export (22,896 distinct articles)? Wikipedia's editors chose these without reference to our corpus, so the share is a recall estimate the corpus cannot give about itself — recall on *what Wikipedia cites*, which leans to national, wire and online sources.
 
 ## The references
 
-15,392 distinct references on 247 pages (dedicated tornado articles and outbreak articles from stage 36):
+15,411 distinct references on 247 pages (dedicated tornado articles and outbreak articles from stage 36):
 
 | class      |   references |
 |:-----------|-------------:|
-| nws        |         9038 |
-| news       |         5278 |
+| nws        |         9053 |
+| news       |         5282 |
 | social     |          340 |
 | reference  |          279 |
 | government |          236 |
 | other_web  |          221 |
 
-Only `news` enters the denominator. The 5,278 news references are **4,720 distinct cited articles** (one URL cited from several pages counts once); 1,091 (23%) carry no day-precise date, and can only be matched within their outlet and the event year.
+Only `news` enters the denominator. The 5,282 news references are **4,722 distinct cited articles** (one URL cited from several pages counts once); 1,090 (23%) carry no day-precise date, and can only be matched within their outlet and the event year.
 
 ## Coverage
 
-**In universe:** 610 of 4,720 cited articles (13%) come from an outlet that appears in our LexisNexis export. The rest come from outlets LexisNexis either does not carry or that never matched the search; those cannot be told apart without LexisNexis's source list.
+**In universe:** 610 of 4,722 cited articles (13%) come from an outlet that appears in our LexisNexis export. The rest come from outlets LexisNexis either does not carry or that never matched the search; those cannot be told apart without LexisNexis's source list.
 
 | tier               |   this tier |   only this tier | cumulative — overall   | cumulative — in universe   |
 |:-------------------|------------:|-----------------:|:-----------------------|:---------------------------|
@@ -34,7 +34,7 @@ Rows are cumulative in the order shown; 95% Wilson intervals in brackets. **The 
 
 ### The content tier
 
-Text was retrieved for **4,093 of 4,709** cited URLs (87%). Where both a title match and text exist, the text is a check on the title:
+Text was retrieved for **4,093 of 4,711** cited URLs (87%). Where both a title match and text exist, the text is a check on the title:
 
 | title tier         |   with text |   text confirms | confirmation rate   |
 |:-------------------|------------:|----------------:|:--------------------|
@@ -62,10 +62,10 @@ A title match the text does not confirm is either a false positive or a LexisNex
 |   2019 |     232 |            23 |                 17 | 7.3% (4.6%–11.4%)  | 34.8% (18.8%–55.1%)    |
 |   2020 |     447 |            35 |                 21 | 4.7% (3.1%–7.1%)   | 28.6% (16.3%–45.1%)    |
 |   2021 |     347 |            51 |                 29 | 8.4% (5.9%–11.7%)  | 33.3% (22.0%–47.0%)    |
-|   2022 |     257 |            14 |                  9 | 3.5% (1.9%–6.5%)   | 21.4% (7.6%–47.6%)     |
+|   2022 |     258 |            14 |                  9 | 3.5% (1.8%–6.5%)   | 21.4% (7.6%–47.6%)     |
 |   2023 |     689 |            63 |                 35 | 5.1% (3.7%–7.0%)   | 23.8% (15.0%–35.6%)    |
 |   2024 |     452 |            48 |                 26 | 5.8% (4.0%–8.3%)   | 33.3% (21.7%–47.5%)    |
-|   2025 |     476 |            73 |                 28 | 5.9% (4.1%–8.4%)   | 24.7% (16.2%–35.6%)    |
+|   2025 |     477 |            73 |                 28 | 5.9% (4.1%–8.4%)   | 24.7% (16.2%–35.6%)    |
 |   2026 |      24 |             1 |                  0 | 0.0% (0.0%–13.8%)  | 0.0% (0.0%–79.3%)      |
 
 ### By outlet type
@@ -75,7 +75,7 @@ Heuristic: wire = AP/Reuters/AFP/UPI or an agency credit; national = a fixed lis
 | outlet type     |   cited |   in universe |   matched (strong) | recall — overall    | recall — in universe   |
 |:----------------|--------:|--------------:|-------------------:|:--------------------|:-----------------------|
 | local_broadcast |    1069 |            18 |                 18 | 1.7% (1.1%–2.6%)    | 11.1% (3.1%–32.8%)     |
-| local_other     |    2549 |           234 |                 77 | 3.0% (2.4%–3.8%)    | 12.8% (9.1%–17.7%)     |
+| local_other     |    2551 |           234 |                 77 | 3.0% (2.4%–3.8%)    | 12.8% (9.1%–17.7%)     |
 | national        |     709 |           333 |                101 | 14.2% (11.9%–17.0%) | 21.9% (17.8%–26.7%)    |
 | weather_media   |     315 |             0 |                  0 | 0.0% (0.0%–1.2%)    | –                      |
 | wire            |      78 |            25 |                 22 | 28.2% (19.4%–39.0%) | 40.0% (23.4%–59.3%)    |
@@ -83,8 +83,8 @@ Heuristic: wire = AP/Reuters/AFP/UPI or an agency credit; national = a fixed lis
 ## Coverage per event
 
 - **Pages:** 121 of 242 pages that cite news (50%) have at least one cited article in LexisNexis.
-- **Per-tornado outbreak sections:** 132 of 236 cite news; 25 of those (19%) have at least one cited article in LexisNexis.
-- **Yearly event sections:** 209 of 386 cite news; 23 of those (11%) have at least one cited article in LexisNexis.
+- **Per-tornado outbreak sections:** 131 of 236 cite news; 25 of those (19%) have at least one cited article in LexisNexis.
+- **Yearly event sections:** 212 of 386 cite news; 23 of those (11%) have at least one cited article in LexisNexis.
 
 ## Matcher or export?
 
@@ -130,36 +130,36 @@ These decide the in-universe/overall gap. Looking them up in the LexisNexis sour
 
 | outlet                  | domain                |   cited |
 |:------------------------|:----------------------|--------:|
-| The Weather Channel     | weather.com           |      61 |
+| The Weather Channel     | weather.com           |      60 |
 | The Washington Post     | washingtonpost.com    |      54 |
-| weather.com             | weather.com           |      44 |
+| weather.com             | weather.com           |      45 |
 | CBS News                | cbsnews.com           |      41 |
 | ABC News                | abcnews.go.com        |      40 |
 | FOX Weather             | foxweather.com        |      39 |
 | masslive.com            | masslive.com          |      33 |
 | AL                      | al.com                |      26 |
+| www.cbsnews.com         | cbsnews.com           |      24 |
 | Dallas News             | dallasnews.com        |      24 |
 | cbsnews.com             | cbsnews.com           |      24 |
-| www.cbsnews.com         | cbsnews.com           |      24 |
 | Reuters                 | reuters.com           |      24 |
 | www.kcrg.com            | kcrg.com              |      21 |
-| accuweather.com         | accuweather.com       |      20 |
 | KCCI                    | kcci.com              |      20 |
+| accuweather.com         | accuweather.com       |      20 |
 | Washington Post         | washingtonpost.com    |      20 |
+| The Tennessean          | tennessean.com        |      19 |
 | The Oklahoman           | oklahoman.com         |      19 |
 | The Gazette             | thegazette.com        |      19 |
-| The Tennessean          | tennessean.com        |      19 |
 | The Clarion-Ledger      | clarionledger.com     |      17 |
 | NBC 5 Dallas-Fort Worth | nbcdfw.com            |      17 |
 | KOCO                    | koco.com              |      15 |
-| The Des Moines Register | desmoinesregister.com |      15 |
 | FOX 4                   | fox4news.com          |      15 |
-| WTVF                    | newschannel5.com      |      14 |
+| The Des Moines Register | desmoinesregister.com |      15 |
 | Chicago Tribune         | chicagotribune.com    |      14 |
-| Los Angeles Times       | latimes.com           |      13 |
+| WTVF                    | newschannel5.com      |      14 |
 | ksdk.com                | ksdk.com              |      13 |
+| Los Angeles Times       | latimes.com           |      13 |
+| telegram.com            | telegram.com          |      12 |
 | AP News                 | apnews.com            |      12 |
-| Peoria Journal Star     | pjstar.com            |      12 |
 
 ### `other_web` references (221), excluded from the denominator
 

@@ -50,6 +50,7 @@ import re
 import unicodedata
 from typing import Iterable
 
+import numpy as np
 import pandas as pd
 
 from . import wikifacts as wf
@@ -97,8 +98,24 @@ def tornadoes(storm_events: pd.DataFrame) -> dict[str, dict]:
             "length_mi": round(float(pd.to_numeric(g.TOR_LENGTH, errors="coerce").sum()), 1),
             "deaths": int(pd.to_numeric(g.DEATHS_DIRECT, errors="coerce").fillna(0).sum()),
             "narrative": wf.fold(" ".join(g.EVENT_NARRATIVE.fillna("").astype(str))),
+            # Each county segment's county, begin and end, for possible_split.
+            "segments": [{"county": (str(r.get("STATE", "")), str(r.get("CZ_NAME", ""))),
+                          "begin": _point(r, "BEGIN_LAT", "BEGIN_LON", "begin_utc"),
+                          "end": _point(r, "END_LAT", "END_LON", "end_utc")}
+                         for _, r in g.iterrows()],
         }
     return out
+
+
+def _point(row, lat: str, lon: str, when: str) -> tuple[float, float, pd.Timestamp] | None:
+    """``(lat, lon, UTC time)`` of a Storm Events row's begin or end, or None."""
+    try:
+        y, x, t = float(row[lat]), float(row[lon]), pd.Timestamp(row[when])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if np.isnan(y) or np.isnan(x) or pd.isna(t) or (y == 0 and x == 0):
+        return None
+    return y, x, (t.tz_localize("UTC") if t.tzinfo is None else t)
 
 
 def checks(*, date: str, states: set[str], places: Iterable[str], rating: str,
@@ -203,12 +220,51 @@ def family(candidates: dict[str, dict]) -> list[str]:
     return fit if len(fit) >= 2 else []
 
 
+# Two records are possibly one tornado when a segment of one ends within this
+# distance and time of where a segment of the other begins, in another county.
+# The 2016 Dunbrooke tornado crosses 8.6 km of the Potomac in 7 minutes into a
+# Maryland record of its own.
+SPLIT_KM = 10.0
+SPLIT_MINUTES = 15.0
+
+
+def _meets(end, start) -> bool:
+    """A segment's end and another's begin within SPLIT_KM and SPLIT_MINUTES."""
+    if not end or not start:
+        return False
+    km = 111.2 * np.hypot(start[0] - end[0], (start[1] - end[1]) * np.cos(np.radians(end[0])))
+    return km <= SPLIT_KM and abs((start[2] - end[2]).total_seconds()) <= SPLIT_MINUTES * 60
+
+
+def _continues(a: dict, b: dict) -> bool:
+    """Record ``b`` begins, in another county, where one of ``a``'s segments ends
+    and ``a`` itself does not go on."""
+    segs_b = [x for x in b.get("segments", ()) if x["begin"]]
+    if not segs_b:
+        return False
+    first = min(segs_b, key=lambda x: x["begin"][2])
+    segs_a = a.get("segments", ())
+    for sa in segs_a:
+        if sa["county"] == first["county"] or not _meets(sa["end"], first["begin"]):
+            continue
+        if any(_meets(sa["end"], other["begin"]) for other in segs_a if other is not sa):
+            continue            # a's own chain continues there: b is another tornado beside it
+        return True
+    return False
+
+
 def possible_split(a: dict, b: dict) -> bool:
-    """Two Storm Events tornadoes that may be one tornado whose county segments
-    stage 14 did not chain: same local date, same rating, a county in common
-    (the 2012 Henryville tornado is two keys, both EF4, both in Clark County)."""
-    return (a["date"] == b["date"] and a["rating_rank"] == b["rating_rank"] >= 0
-            and bool(a["counties"] & b["counties"]))
+    """Two Storm Events tornadoes that may be one tornado stage 14 did not chain:
+    a segment of one ends where and when a segment of the other begins, across
+    a county line (where NWS starts a new record for the same tornado).
+
+    Within one county, NWS files one record per tornado, so two records there
+    are two tornadoes, as in a cyclic supercell whose new tornado forms beside
+    the dying one (Minden–Harlan 2024, Greensburg 2012); those are not flagged.
+    Flagged: the 2012 Henryville tornado (stage 14 chained its Washington County
+    segment to another Clark County tornado) and the 2016 Dunbrooke tornado
+    (into Maryland across the Potomac)."""
+    return _continues(a, b) or _continues(b, a)
 
 
 def status(check: dict) -> str:
@@ -228,6 +284,25 @@ def names_in_prose(names: Iterable[str], text: str) -> bool:
             before = text[:m.start()].rstrip()
             if before and before[-1] not in '.!?"“‘\'(:\n':
                 return True
+    return False
+
+
+def leads_headline(names: Iterable[str], title: str, text: str = "") -> bool:
+    """Whether a headline begins with a town ("Brimfield Campground Owner: …").
+
+    :func:`names_in_prose` passes over a sentence's first word, where any word
+    is capitalised; a headline usually puts its place there. It counts when the
+    article never writes the name in lower case, so a town that is also a word
+    ("Power outages …", "power lines fell") still does not.
+    """
+    fold = lambda s: unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
+    title, body = fold(title).lstrip(), fold(f"{title}\n{text}")
+    for name in names:
+        if len(name) < 4 or not name[:1].isupper():
+            continue
+        if re.match(rf"{re.escape(name)}(?![\w-])", title) and not re.search(
+                rf"(?<![\w-]){re.escape(name.lower())}(?![\w-])", body):
+            return True
     return False
 
 
@@ -257,7 +332,9 @@ def news_checks(*, published: str, event_date: str, text: str, places: Iterable[
     names = ([v for p in places if p for v in wf._variants(p)]
              + [c for c in (*counties, *towns) if len(c) > 3])
     hay = f" {wf.fold(title)} {wf.fold(text)} "
-    mentions = any(f" {n} " in hay for n in names) or names_in_prose(path_towns, f"{title}\n{text}")
+    mentions = (any(f" {n} " in hay for n in names)
+                or names_in_prose(path_towns, f"{title}\n{text}")
+                or leads_headline(path_towns, title, text))
     if not text and not mentions:
         mentions = None
     return {"days_after_event": days, "timing": timing(days), "article_place": mentions}

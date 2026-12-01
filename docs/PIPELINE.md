@@ -857,11 +857,16 @@ Each link records three things apart (`text.silver`), not one grade:
   towns, narrative: `place_basis = record`) or else when it is one of stage
   16's towns within 25 km of the path (`near`). A nearby town corroborates a
   lone tornado but is near a neighbouring tornado's too, so only the rating or
-  a record place decides between several. Two candidates with the same date,
-  rating and a county in common are flagged `possible_split_with`: probably
-  one tornado stage 14 did not chain (2012 Henryville).
+  a record place decides between several. A candidate is flagged
+  `possible_split_with` when a segment of one record ends, across a county
+  line, within 10 km and 15 minutes of where the other record begins, and its
+  own chain does not go on there: probably one tornado stage 14 did not chain
+  (2012 Henryville, 2016 Dunbrooke into Maryland). Two records in one county
+  are left alone: NWS files one record per tornado per county, so they are a
+  cyclic supercell's two tornadoes (Minden–Harlan 2024).
 - **For news**, `article_place` (its headline or intact text names a place of
-  the tornado's) and `timing` (`before`, `within_60d`, `retrospective`): an
+  the tornado's; a headline may lead with a nearby town when the article never
+  writes it in lower case, so "Brimfield …" counts and "Power outages …" does not) and `timing` (`before`, `within_60d`, `retrospective`): an
   anniversary piece is about the same tornado, so timing is recorded, not
   held against the link. A news article takes the least certain target among
   its citing passages. A news article whose intact text names
