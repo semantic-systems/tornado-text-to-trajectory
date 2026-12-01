@@ -835,7 +835,11 @@ with `CZ_TIMEZONE` — and writes `data/processed/storm_events_links_<tag>.csv`
 (`EVENT_ID`, `EPISODE_ID`, `WFO`, `hazard_uid`, distance, gap, ranks).
 Rows are county segments; `load_tornadoes` chains them into whole tornadoes by
 following each row's `TOR_OTHER_*` pointer to the row in the named office and
-county within 30 min (`TORNADO_KEY`), and joins episodes that share a tornado
+county within 30 min (`TORNADO_KEY`) — of several there, the one beginning
+nearest in space and time to where this row ends, a minute weighing as a
+kilometre (by distance alone, Henryville 2012's EF4 had chained to an EF1 22
+minutes later); a pointer back to the county a tornado came from counts only
+when 5 km nearer, so zigzags along a county line still chain forward — and joins episodes that share a tornado
 (`LINKED_EPISODE`) — which spans offices only where a tornado crossed between
 them. Stage 17's `outputs/events_qa_report.md` reports per-year completeness in
 tornadoes, both directions, in its section on the official records. One hazard can match several rows; the closest

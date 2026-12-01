@@ -369,6 +369,67 @@ def county_segments_chain_into_tornadoes_and_link_offices() -> None:
     assert linked[3] == "selep_3"
 
 
+def continuation_is_nearest_in_space_and_time() -> None:
+    """Henryville 2012: Washington County's EF4 continues in Clark County's EF4,
+    1.6 km and one minute on, not in the Clark EF1 0.9 km away 22 minutes later."""
+    import pandas as pd
+    from tornado_dataset.dat import storm_events
+    t = pd.DataFrame({            # NCEI Storm Events, 2 March 2012 (LMK)
+        "EVENT_ID": [359896, 359912, 359390, 359916],
+        "EPISODE_ID": [60205] * 4, "WFO": ["LMK"] * 4, "STATE": ["INDIANA"] * 4,
+        "CZ_FIPS": [175, 19, 19, 143], "TOR_F_SCALE": ["EF4", "EF4", "EF1", "EF4"],
+        "TOR_OTHER_WFO": ["LMK", "LMK", None, "LMK"],
+        "TOR_OTHER_CZ_STATE": ["IN", "IN", None, "IN"],
+        "TOR_OTHER_CZ_FIPS": [19, 143, None, 77],
+        "BEGIN_LAT": [38.4316, 38.5156, 38.5154, 38.6061],
+        "BEGIN_LON": [-86.1893, -85.8678, -85.8758, -85.5808],
+        "END_LAT": [38.5103, 38.6060, 38.5409, 38.6094],
+        "END_LON": [-85.8848, -85.5810, -85.7588, -85.5702],
+        "begin_utc": pd.to_datetime(["2012-03-02T19:50Z", "2012-03-02T20:09Z",
+                                     "2012-03-02T20:30Z", "2012-03-02T20:25Z"], utc=True),
+        "end_utc": pd.to_datetime(["2012-03-02T20:08Z", "2012-03-02T20:25Z",
+                                   "2012-03-02T20:36Z", "2012-03-02T20:26Z"], utc=True)})
+    keys = storm_events.chain_segments(t).tolist()
+    assert keys[0] == keys[1] == keys[3] == "setor_359896", keys
+    assert keys[2] == "setor_359390", "the EF1 that formed later is another tornado"
+    # A tornado zigzagging along a county line (LZK, 30 April 2010): the second
+    # segment points back into the first county, where the segment it came from
+    # ends exactly where it begins; the continuation is the one beginning after it.
+    zigzag = pd.DataFrame({
+        "EVENT_ID": [219953, 219954, 219955, 219956], "EPISODE_ID": [1] * 4,
+        "WFO": ["LZK"] * 4, "STATE": ["ARKANSAS"] * 4, "CZ_FIPS": [125, 53, 125, 119],
+        "TOR_OTHER_WFO": ["LZK", "LZK", "LZK", None],
+        "TOR_OTHER_CZ_STATE": ["AR", "AR", "AR", None],
+        "TOR_OTHER_CZ_FIPS": [53, 125, 119, None],
+        "BEGIN_LAT": [34.4668, 34.4930, 34.4957, 34.5817],
+        "BEGIN_LON": [-92.4234, -92.4036, -92.4011, -92.3061],
+        "END_LAT": [34.4930, 34.4957, 34.5817, 34.6696],
+        "END_LON": [-92.4036, -92.4011, -92.3061, -92.2257],
+        "begin_utc": pd.to_datetime(["2010-05-01T00:59Z", "2010-05-01T01:04Z",
+                                     "2010-05-01T01:05Z", "2010-05-01T01:17Z"], utc=True),
+        "end_utc": pd.to_datetime(["2010-05-01T01:04Z", "2010-05-01T01:05Z",
+                                   "2010-05-01T01:17Z", "2010-05-01T01:31Z"], utc=True)})
+    keys = storm_events.chain_segments(zigzag).tolist()
+    assert set(keys) == {"setor_219953"}, keys
+    # A last segment pointing back to the county it came from (Enderlin, 20 June
+    # 2025): its predecessor, not an EF0 in that county 15 minutes on, is the match.
+    back = pd.DataFrame({
+        "EVENT_ID": [1279518, 1282004, 1277258], "EPISODE_ID": [1] * 3,
+        "WFO": ["FGF", "FGF", "BIS"], "STATE": ["NORTH DAKOTA"] * 3, "CZ_FIPS": [3, 3, 93],
+        # the Barnes row's own pointer on to Stutsman left out, so only the back one links
+        "TOR_OTHER_WFO": [None, None, "FGF"], "TOR_OTHER_CZ_STATE": [None, None, "ND"],
+        "TOR_OTHER_CZ_FIPS": [None, None, 3],
+        "BEGIN_LAT": [46.9234, 46.8808, 46.9880], "BEGIN_LON": [-98.4587, -98.2701, -98.4674],
+        "END_LAT": [46.9880, 46.8704, 46.9837], "END_LON": [-98.4674, -98.2502, -98.4938],
+        "begin_utc": pd.to_datetime(["2025-06-21T01:53Z", "2025-06-21T02:05Z",
+                                     "2025-06-21T02:16Z"], utc=True),
+        "end_utc": pd.to_datetime(["2025-06-21T02:16Z", "2025-06-21T02:23Z",
+                                   "2025-06-21T02:20Z"], utc=True)})
+    keys = storm_events.chain_segments(back).tolist()
+    assert keys == ["setor_1277258", "setor_1282004", "setor_1277258"], keys
+    assert storm_events.continuation_cost(t, 0, 1) < storm_events.continuation_cost(t, 0, 2)
+
+
 def spc_records_are_cst_and_whole_tracks() -> None:
     """SPC times are CST (UTC-6) year round; only sg == 1 rows are whole tracks."""
     import tempfile
@@ -1205,6 +1266,7 @@ for name, fn in [
     ("space-time links across the day boundary", space_time_links_across_the_day_boundary),
     ("county segments chain and link offices",
      county_segments_chain_into_tornadoes_and_link_offices),
+    ("a continuation is nearest in space and time", continuation_is_nearest_in_space_and_time),
     ("spc records are CST and whole tracks", spc_records_are_cst_and_whole_tracks),
     ("DAT clock errors are repaired on the hour", dat_clock_errors_are_repaired_on_the_hour),
     ("the same footprint links a free SPC track", same_footprint_links_a_free_spc_track),
