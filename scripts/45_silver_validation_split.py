@@ -17,13 +17,14 @@ so a single random draw can miss whole kinds of article: the first draw held one
 SPC-track article in 283. The slice is therefore drawn by **rerandomisation**
 (Morgan & Rubin, 2012): many random draws, each filled in random order to the
 target size (± 10%), and the one whose copy groups match the whole pool best on
-link level, corpus, period, geometry, strength and publication lag (sum of total
+link level, corpus, period, geometry, target and publication lag (sum of total
 variation distances) is kept. The seed fixes the result; the report gives the
 balance.
 
 Pool (``silver_slice.in_pool``): news texts (Wikipedia-cited news and their
-LexisNexis copies) with usable text, linked at strength strong, medium or
-episode, and with an episode. Every other silver row (weak links, passages,
+LexisNexis copies) with usable text, linked, whose tornado was identified
+without a close call and corroborated, or a family or episode link, and with an
+episode. Every other silver row (close calls, rejected links, passages,
 texts without a body, the Media Cloud rows) gets the split of its episodes too,
 so the held-out rest stays clean when they are used later; a row whose episodes
 fall on both sides is ``straddle``.
@@ -33,7 +34,9 @@ fall on both sides is ``straddle``.
 rerun *applies* it and never redraws. Texts it already holds keep their side
 whatever their episodes now are; texts that are new since (stage 44 rerun) take
 the side of their episodes — validation only when all of them are validation
-episodes — and are appended. Only ``--refreeze`` draws a new split, and it
+episodes — and are appended. The list's ``in_pool`` column follows the pool
+rule as it is now (a changed rule moves texts in or out of the pool, never to
+the other side). Only ``--refreeze`` draws a new split, and it
 overwrites the list: that spends the held-out rest, so do it only before
 anything has been read on the slice. The draw's parameters are kept beside the
 list (``wikipedia_silver_split.json``).
@@ -126,7 +129,7 @@ def episode_start(tag: str) -> pd.Series:
     return ep.set_index("episode_uid").convective_day.map(lambda d: pd.Timestamp(d).date())
 
 
-BALANCE = ["link_level", "text_kind", "period", "geometry", "strength", "lag"]
+BALANCE = ["link_level", "text_kind", "period", "geometry", "target", "lag"]
 
 
 def imbalance(slice_: pd.DataFrame, whole: dict[str, pd.Series]) -> float:
@@ -246,10 +249,14 @@ def main() -> None:
         by_episodes = silver.episode_uids.map(lambda v: ss.split_of(episodes_of(v), validation_episodes))
         silver["split"] = silver.text_uid.map(side).fillna(by_episodes)
         new_rows = silver.loc[~silver.text_uid.isin(side), FROZEN_COLUMNS].fillna("").astype(str)
-        if len(new_rows):
+        # The side is frozen; pool membership follows the current rule.
+        now = frozen.text_uid.map(dict(zip(silver.text_uid, silver.in_pool.astype(str))))
+        pool_changed = now.notna() & now.ne(frozen.in_pool)
+        frozen.loc[now.notna(), "in_pool"] = now[now.notna()]
+        if len(new_rows) or pool_changed.any():
             pd.concat([frozen, new_rows]).to_csv(FROZEN, index=False)
 
-    out = silver[["text_uid", "text_kind", "link_level", "strength", "copy_group",
+    out = silver[["text_uid", "text_kind", "link_level", "target", "copy_group",
                   "episode_uids", "episode_group", "in_pool", "split"]]
     out.to_csv(OUT, index=False)
 
@@ -276,7 +283,8 @@ def main() -> None:
         f"{meta.get('draws', '?')} draws.", "",
         f"Imbalance {score:.3f} (sum of total "
         f"variation distances over {len(BALANCE)} variables). Pool: news with usable text, "
-        f"strength strong/medium/episode: {pool.text_uid.nunique()} texts in {n_all} copy "
+        f"linked, target single/picked (corroborated), family or episode: "
+        f"{pool.text_uid.nunique()} texts in {n_all} copy "
         f"groups, {pool.group.nunique()} episode groups"
         + (f"; {no_episode} pool texts without an episode left out (held out)" if no_episode else "")
         + ".", "",
@@ -287,7 +295,7 @@ def main() -> None:
         "Checking the silver labels by hand (stage 44's sheet, the viewer) is not reading "
         "in this sense.",
         "",
-        "All silver rows (also weak links, passages, texts without body) carry the split of "
+        "All silver rows (also close calls, rejected links, passages, texts without body) carry the split of "
         "their episodes: " + ", ".join(f"{k} {v}" for k, v in silver.split.value_counts().items()) + ".",
         "",
     ]
@@ -295,13 +303,14 @@ def main() -> None:
         moved = silver.text_uid.isin(set(frozen.text_uid)) & (silver.split != by_episodes)
         lines += [f"Since the freeze: {len(new_rows)} new silver texts placed by their episodes and "
                   f"appended to the list; {int(moved.sum())} frozen texts whose episodes now point "
-                  "elsewhere keep their frozen side.", ""]
+                  f"elsewhere keep their frozen side; {int(pool_changed.sum())} listed texts moved "
+                  "into or out of the pool (their side unchanged).", ""]
     if mc is not None:
         g = mc.drop_duplicates("mc_dup_group")
         lines += ["Media Cloud silver headlines (by `mc_dup_group`): "
                   + ", ".join(f"{k} {v}" for k, v in g.split.value_counts().items()) + ".", ""]
     for column, title in [("link_level", "Link level"), ("text_kind", "Corpus"), ("period", "Period"),
-                          ("geometry", "Geometry"), ("strength", "Strength"), ("lag", "Publication lag")]:
+                          ("geometry", "Geometry"), ("target", "Target"), ("lag", "Publication lag")]:
         lines += balance_table(pool, column, title)
     sizes = cg.groupby(["group", "split"]).size().reset_index(name="n")
     big = sizes[sizes.split == "validation"].sort_values("n", ascending=False).head(5)

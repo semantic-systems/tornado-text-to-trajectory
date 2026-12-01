@@ -17,8 +17,9 @@ Each row is one copy group (its longest text), with
 
 - ``title``, ``body``, ``lead`` (the first ``config.LINK_LEDE_PARAGRAPHS``
   paragraphs), ``published`` (a date or ``None``);
-- ``link_level`` (``hazard`` = one tornado, ``episode``) and the target's
-  hazards ``hazard_uids`` (for an episode link: every member of its episodes);
+- ``link_level`` (``hazard`` = one tornado, ``tornado_set`` = a tornado
+  family, ``episode``) and the linked hazards ``hazard_uids`` (for an episode
+  link: every member of its episodes);
 - ``places`` and ``counties``: the target's populated places on or near its
   tracks (stage 16, as GNIS spells them) and the names of the counties it
   crosses, without the state;
@@ -43,16 +44,23 @@ SILVER_CSV = config.PROCESSED_DIR / "wikipedia_silver_links.csv"
 NEWS_JSONL = config.PROCESSED_DIR / "wikipedia_cited_news.jsonl"
 LEXIS_JSONL = config.OUTPUT_DIR / "lexisnexis_articles.jsonl"
 
-# The pool: news with usable text, linked strongly enough to evaluate on.
+# The pool: news with usable text whose link is certain enough to evaluate on
+# (stage 44's ``target``, ``status`` and ``corroborated``; see text.silver).
 POOL_KINDS = {"cited_news", "lexisnexis"}
-POOL_STRENGTHS = {"strong", "medium", "episode"}
+POOL_TARGETS = {"single", "picked", "family", "episode"}
 POOL_QUALITY = {"good", "lexisnexis"}
 
 
 def in_pool(silver: pd.DataFrame) -> pd.Series:
-    """Which silver rows are in the pool the split is drawn on."""
-    return (silver.text_kind.isin(POOL_KINDS) & silver.strength.isin(POOL_STRENGTHS)
-            & silver.text_quality.isin(POOL_QUALITY))
+    """Which silver rows are in the pool the split is drawn on: news with usable
+    text, linked (not rejected: an intact text names a place of the tornado's),
+    whose tornado was identified without a close call (``single`` or
+    ``picked``), or a family or episode link; a tornado-level link must also be
+    corroborated (a place or the rating of the citing passages agrees)."""
+    corroborated = silver.corroborated.astype(str).eq("True")
+    return (silver.text_kind.isin(POOL_KINDS) & silver.text_quality.isin(POOL_QUALITY)
+            & silver.status.eq("linked") & silver.target.isin(POOL_TARGETS)
+            & (silver.link_level.ne("hazard") | corroborated))
 
 
 def copy_group(silver: pd.DataFrame) -> pd.Series:
@@ -181,7 +189,7 @@ def load(split: str = "validation", *, tag: str | None = None,
     ref = _reference(tag)
 
     def hazards(r) -> list[str]:
-        if r.link_level == "hazard":
+        if r.link_level != "episode":
             return _ids(r.dat_hazard_uids) + _ids(r.spc_hazard_uids)
         return [h for e in _ids(r.episode_uids) for h in ref["members"].get(e, [])]
 

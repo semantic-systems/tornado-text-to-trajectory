@@ -841,12 +841,30 @@ for a tornado DAT has no survey of), else none; DAT hazards are also found
 through the SPC track the Storm Events chain matches (`dat_via`), and the
 stage 15 episode is given (`episode_uids`).
 
-Each link is checked against the Storm Events record: the passage's date (±1
-day, or within the outbreak for a section dated by its start), state, places
-(heading towns among the counties or in the narrative) and rating. The result
-is a **strength** — strong, medium, weak, rejected (`text.silver`); a news
-article takes its weakest citing passage's, lowered if it was published before
-the event or more than 60 days after. A news article whose intact text names
+Each link records three things apart (`text.silver`), not one grade:
+
+- **`target`**, how its tornado was identified. `single`: the passage's NCEI
+  ids name one tornado. `picked`: they name several (a comparison, a satellite
+  tornado, a wrong second id) and exactly one is corroborated. `close`: several
+  are, and the one more checks agree with is taken. `family`: the heading is
+  about several tornadoes ("Pilger tornado family"); the link is to the set
+  (`link_level = tornado_set`). `episode`: outbreak overviews and yearly events.
+- **The checks** against the Storm Events record: the passage's date (±1 day,
+  or within the outbreak for a section dated by its start) and state are
+  *hard* — a disagreement rejects the link; a heading place and the rating are
+  *soft* — `corroborated` when one agrees, `soft_disagree` when one does not. A
+  place agrees when the record names it (counties, Storm Data's begin and end
+  towns, narrative: `place_basis = record`) or else when it is one of stage
+  16's towns within 25 km of the path (`near`). A nearby town corroborates a
+  lone tornado but is near a neighbouring tornado's too, so only the rating or
+  a record place decides between several. Two candidates with the same date,
+  rating and a county in common are flagged `possible_split_with`: probably
+  one tornado stage 14 did not chain (2012 Henryville).
+- **For news**, `article_place` (its headline or intact text names a place of
+  the tornado's) and `timing` (`before`, `within_60d`, `retrospective`): an
+  anniversary piece is about the same tornado, so timing is recorded, not
+  held against the link. A news article takes the least certain target among
+  its citing passages. A news article whose intact text names
 none of the tornado's places — heading towns, counties, Storm Data's begin and
 end towns anywhere; stage 16's GNIS towns within 25 km of the path only as
 capitalised proper names, since many are also words ("Power", North Dakota) —
@@ -870,22 +888,24 @@ Writes `data/processed/wikipedia_silver_links.csv`, the report, and a blind,
 stratified hand-check sheet (`outputs/annotation/wikipedia_silver_handcheck.csv`,
 key in `data/interim/`). Label it `same_tornado` · `other_tornado` ·
 `outbreak_only` · `not_about_a_tornado` · `unsure` and save it as
-`wikipedia_silver_handcheck_labels.csv`; until then the strengths rank links,
-they do not measure them.
+`wikipedia_silver_handcheck_labels.csv`; until then targets and checks
+describe links, they do not measure precision. The sheet is stratified by
+kind × target (rejected apart).
 
 The same links, as **Media Cloud stories**: stage 37 finds a cited article in
 Media Cloud (URL, same-outlet headline, or wire copy), stage 39 carries the
 story ids (`mc_ids`, `mc_tier`, `mc_label`), and stage 44 writes
 `data/processed/wikipedia_silver_mediacloud.csv` — one row per Media Cloud
-story with its tornado, strength and stage 30 label. A story several links
-name takes its tornado only when they agree, and the weakest strength.
+story with its tornado, target and stage 30 label. A story several links
+name takes its tornado only when they agree, the least certain target, and is
+corroborated only when all of them are.
 Count by `mc_dup_group`: one wire story is often dozens of rows.
 
 `python scripts/viewer.py --corpus silver` shows the set one tornado at a time:
 its path on a map (DAT polygon and line, SPC track, Storm Events' county
 segments), the Storm Events narrative, and every linked passage and news
 article with its URL and full text, the tornado's counties and the heading's
-places highlighted. Strengths and checks start hidden (`b` shows them), so
+places highlighted. Targets and checks start hidden (`b` shows them), so
 browsing does not bias the hand check; a sheet row id (`s012`) in the search
 finds its tornado.
 
@@ -893,18 +913,28 @@ finds its tornado.
 
 The silver news is split once into a ~10% **validation slice** for development
 and a **held-out rest** for a later, pre-registered evaluation (agreed with Kai,
-2026-11-29). The pool is news with usable text at strength strong, medium or
-episode (`text.silver_slice.in_pool`). The unit is the **episode group**: copy
+2026-11-29). The pool (`text.silver_slice.in_pool`) is news with usable text
+whose link is not rejected and whose target is `single` or `picked`
+(corroborated), `family` or `episode`; close calls are left out. The unit is
+the **episode group**: copy
 groups (stage 39's `story_id`) and episodes are joined whenever one text or one
 copy group touches several episodes, so no held-out text shares an episode with
 the slice. The slice is the best-balanced of 5,000 random draws (rerandomisation;
-link level, corpus, period, geometry, strength, publication lag), seed 20261129.
+link level, corpus, period, geometry, target, publication lag), seed 20261129.
 
 The split is **frozen** in git: `outputs/annotation/wikipedia_silver_split.csv`
 (ids only) and `wikipedia_silver_split.json` (the draw's parameters). A rerun
 applies the list and never redraws: listed texts keep their side, texts new
-since a stage 44 rerun take the side of their episodes and are appended. Only
-`--refreeze` draws anew, which spends the held-out rest.
+since a stage 44 rerun take the side of their episodes and are appended. The
+list's `in_pool` column follows the pool rule of the day; a changed rule moves
+texts in or out of the pool, never to the other side. Only `--refreeze` draws
+anew, which spends the held-out rest.
+
+The slice was drawn on the pool of the old strength rule (strong, medium,
+episode); the target rule (2026-12-01) added 324 texts to the pool, 52 of them
+on the validation side (45 about the 2010 Yazoo City tornado, whose episode was
+already in the slice). The split was kept, so the slice's balance against the
+pool fell (imbalance 0.26 → 0.49: more 2010–15 and DAT-line texts).
 
 ```bash
 python scripts/45_silver_validation_split.py              # apply the frozen split

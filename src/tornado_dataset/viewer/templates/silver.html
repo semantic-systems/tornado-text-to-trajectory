@@ -24,9 +24,9 @@
       <option value="dat_line">DAT line only</option>
       <option value="spc_track">SPC track only</option>
     </select>
-    <select id="strength" class="strength-only" title="a linked text of this strength">
-      <option value="">any strength</option>
-      {% for s in facets.strengths %}<option value="{{ s }}">has {{ s }}</option>{% endfor %}
+    <select id="target" class="strength-only" title="a linked text whose tornado was found this way">
+      <option value="">any target</option>
+      {% for s in facets.targets %}<option value="{{ s }}">has {{ s }}</option>{% endfor %}
     </select>
     <select id="has">
       <option value="">all tornadoes</option>
@@ -40,9 +40,9 @@
       <option value="deaths">most deaths</option>
     </select>
     <button id="blind" aria-pressed="true"
-            title="hide or show the automatic strengths and checks (b)">strengths hidden</button>
+            title="hide or show the automatic targets and checks (b)">checks hidden</button>
   </div>
-  <span class="hint"><kbd>j</kbd>/<kbd>k</kbd> tornado · <kbd>/</kbd> search · <kbd>b</kbd> strengths</span>
+  <span class="hint"><kbd>j</kbd>/<kbd>k</kbd> tornado · <kbd>/</kbd> search · <kbd>b</kbd> checks</span>
 </header>
 
 <main>

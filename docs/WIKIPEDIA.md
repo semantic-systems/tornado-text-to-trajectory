@@ -16,9 +16,10 @@ passages, with tables and infoboxes kept apart as 20,886 fact records.
 chosen by editors who never saw our corpora, so the share we hold is an
 independent recall estimate: LexisNexis holds 4.6%, Media Cloud 20.7%, and one
 or the other 22.6%. (3) **Silver labels:** passages cite NCEI Storm Events
-records; following those ids to a tornado and its damage path gives 295
-passages and 2,068 news articles linked to one of 234 tornadoes, each link
-checked against the official record and graded by strength. As Media Cloud
+records; following those ids to a tornado and its damage path gives 293
+passages and 2,059 news articles linked to one of 233 tornadoes, each link
+checked against the official record, with how its tornado was identified
+recorded apart from what the checks say. As Media Cloud
 stories, that is 499 distinct headlines. This is the evaluation set for the
 news → tornado-path linker.
 
@@ -190,23 +191,34 @@ against the passage:
   outbreak's start;
 - state;
 - a place: a heading town among the tornado's counties, its Storm Data begin
-  or end town, or its narrative;
+  or end town, or its narrative (`place_basis = record`); else one of the
+  towns within 25 km of its path (`near`);
 - rating.
 
-If the ids name several tornadoes, the one most checks agree with wins.
+Date and state are **hard** checks: a disagreement rejects the link (e.g. 2025
+Marion, Illinois cites Enderlin's record). Place and rating are **soft**: the
+link is `corroborated` when one agrees, and `soft_disagree` records one that
+does not (a town the record lacks, a rating revised since).
 
-**Strength:**
+**Which tornado** (`target`) is recorded apart from the checks:
 
-| strength | rule |
-|---|---|
-| *strong* | one tornado; date, state and a place all agree |
-| *medium* | one tornado; nothing disagrees; a place or the rating agrees |
-| *weak* | nothing disagrees but little could be checked, or the tornado was chosen among several |
-| *rejected* | date or state disagrees (e.g. 2025 Marion, Illinois cites Enderlin's record) |
+| target | rule | passages |
+|---|---|---:|
+| *single* | the passage's ids name one tornado | 263 |
+| *picked* | they name several; exactly one is corroborated (the others are comparisons, satellite tornadoes, wrong ids) | 21 |
+| *close* | several are corroborated; the one more checks agree with is taken | 9 |
+| *family* | the heading is about several tornadoes ("Pilger tornado family"); linked to the set | 6 |
+
+Only the rating or a place the record names decides between several
+tornadoes: a town near the path is near a neighbouring tornado's too. Three
+close calls are probably one tornado split into two Storm Events records (same
+date, rating and a county: Wadena 2010, Henryville 2012, Minden–Harlan 2024),
+flagged in `possible_split_with`.
 
 **News** inherits a tornado only when every tornado-level passage citing it
-agrees. It takes the weakest citing strength, one step lower if published
-before the event or more than 60 days after.
+agrees, and takes the least certain target among them. When it was published
+is recorded (`timing`: before, within 60 days, retrospective), not held against
+the link: an anniversary piece is about the same tornado.
 
 News is **rejected** when its retrieved text (or LexisNexis body) names none
 of the tornado's places: heading towns, counties, Storm Data towns anywhere, or
@@ -220,45 +232,50 @@ agree.
 
 1. a DAT damage polygon (136 tornadoes);
 2. else a DAT track line (45);
-3. else SPC's straight start–end line, for tornadoes DAT never surveyed (53),
+3. else SPC's straight start–end line, for tornadoes DAT never surveyed (52),
    such as Joplin 2011.
 
 DAT hazards are reached through the Storm Events links and through the SPC
 track.
 
-![Silver links by strength, and tornadoes by geometry](figures/wikipedia_silver_set.png)
+![Silver links by target, and tornadoes by geometry](figures/wikipedia_silver_set.png)
 
-| | strong | medium | weak | kept | rejected |
+| | single | picked | close | kept | rejected |
 |---|---:|---:|---:|---:|---:|
-| Wikipedia passages | 248 | 12 | 35 | 295 | 1 |
-| cited news (web) | 1,183 | 397 | 392 | 1,972 | 82 |
-| LexisNexis articles | 62 | 14 | 20 | 96 | 1 |
-| Media Cloud headlines (distinct `dup_group`) | 322 | 100 | 77 | 499 | – |
+| Wikipedia passages | 263 | 21 | 9 | 293 | 1 |
+| cited news (web) | 1,610 | 273 | 81 | 1,964 | 78 |
+| LexisNexis articles | 76 | 13 | 6 | 95 | 1 |
+| Media Cloud headlines (distinct `dup_group`) | 429 | 52 | 18 | 499 | – |
 
-Episode level: 131 outbreak overviews and yearly sections link to the set of
-tornadoes they cite, and 1,216 news articles cited only by one of them inherit
-that set.
+Tornado families: 6 passages and 69 news articles (1 rejected) link to the set
+of a family's tornadoes. Episode level: 131 outbreak overviews and yearly
+sections link to the set of tornadoes they cite, and 1,215 news articles cited
+only by one of them inherit that set.
 
 **On Media Cloud**, the 499 headlines (2,137 rows, since one wire story runs
 in many outlets) cover 101 tornadoes. 404 are labelled `EVENT`; these are the
 stories the linker is run on. Count by `mc_dup_group`, not rows.
 
-**Not yet measured.** The strengths rank links; their precision comes from the
-blind hand check (97 rows, unlabelled). Known limits: a citation is not a
+**Not yet measured.** Targets and checks describe links; their precision
+comes from the blind hand check (97 rows by kind × target, unlabelled). Known limits: a citation is not a
 label (an article cited in a tornado's section can be about the outbreak);
 Wikipedia text is easier than news, since it is written after the survey;
 duplicates are flagged, not removed (61 tornadoes have both an article and a
 summarising outbreak section, see `summarises`; syndicated copies, see
 `story_primary`).
 
-**Validation slice (stage 45).** The news of the pool (strong, medium and
-episode links with usable text: 2,337 texts in 2,301 copy groups) is split by
-episode group into a validation slice of 231 copy groups (10.0%; 21 episode
-groups, 37 episodes) and a held-out rest that is not read until a pre-registered
-evaluation. The split is frozen in `outputs/annotation/wikipedia_silver_split.csv`;
-read the slice with `text.silver_slice.load()`. With only 21 episode groups the
-balance is fair, not exact: SPC-track-only links are 3% of the slice against 13%
-of the rest, 2016–20 is 16% against 25% (`outputs/wikipedia_silver_split_report.md`).
+**Validation slice (stage 45).** The pool is the news with usable text whose
+link is not rejected and is `single` or `picked` (corroborated), `family` or
+`episode`: 2,661 texts in 2,619 copy groups; close calls are left out. It is
+split by episode group into a validation slice of 281 copy groups (10.7%; 21
+episode groups, 37 episodes) and a held-out rest that is not read until a
+pre-registered evaluation. The split is frozen in
+`outputs/annotation/wikipedia_silver_split.csv`; read the slice with
+`text.silver_slice.load()`. It was drawn on the pool of the earlier strength
+rule; the target rule added 324 texts, 52 on the validation side (45 about the
+2010 Yazoo City tornado), so the balance is now loose: SPC-track-only links are
+2% of the slice against 13% of the rest, 2010–15 is 47% against 33%
+(`outputs/wikipedia_silver_split_report.md`).
 Hand-checking the labels is not reading and may cover both sides.
 
 ## Where to look
@@ -267,7 +284,7 @@ Hand-checking the labels is not reading and may cover both sides.
 
 | Tool | Start | What it is for |
 |---|---|---|
-| **Silver viewer** | `python scripts/viewer.py --corpus silver` → http://127.0.0.1:8799 | One tornado at a time: path on an OpenStreetMap map (DAT polygon and line, SPC track, Storm Events segments), the Storm Events narrative, and every linked passage and news article with URL, archive link, full text and highlighted places. Strengths are hidden until `b` is pressed (blind). Rejected links appear in their own section, with the reason. Media Cloud tags show on news cards. Search finds names, counties, states and sheet rows (`s012`); `j`/`k` move between tornadoes. |
+| **Silver viewer** | `python scripts/viewer.py --corpus silver` → http://127.0.0.1:8799 | One tornado at a time: path on an OpenStreetMap map (DAT polygon and line, SPC track, Storm Events segments), the Storm Events narrative, and every linked passage and news article with URL, archive link, full text and highlighted places. Targets and checks are hidden until `b` is pressed (blind). Rejected links appear in their own section, with the reason. Media Cloud tags show on news cards. Search finds names, counties, states and sheet rows (`s012`); `j`/`k` move between tornadoes. |
 | **Datasette browser** | `python scripts/browse_wikipedia.py` → http://127.0.0.1:8001 | All Wikipedia tables in one SQLite file with full-text search and facets: `passages`, `cited_news`, `cited_news_citations`, `cited_in_lexisnexis`, `pages`, `sections`, `refs`, `ref_matches`, `census`, `facts`, `fact_links`, `silver_links`. Good for ad-hoc filtering and SQL. |
 | **Stage reports** | `outputs/wikipedia_*_report.md` | The figures behind every number here (see below). |
 | **Hand-check sheets** | `outputs/annotation/` | `wikipedia_ref_handcheck.csv` (LexisNexis matches; labelled, labels in `wikipedia_ref_handcheck_labels.csv`) and `wikipedia_silver_handcheck.csv` (97 silver links, blind, **not yet labelled**; save as `wikipedia_silver_handcheck_labels.csv`). |
@@ -297,7 +314,7 @@ Both servers bind to 127.0.0.1 only: they serve copyrighted news text.
 | `processed/wikipedia_passages.jsonl`, `wikipedia_textrefs.csv` | stage 38 passages (with and without text) |
 | `processed/wikipedia_facts.csv`, `wikipedia_fact_links.csv` | stage 38 facts |
 | `processed/wikipedia_cited_news.jsonl`, `…_textrefs.csv`, `…_citations.csv`, `wikipedia_cited_lexisnexis.csv` | stage 39 |
-| `processed/wikipedia_silver_links.csv` | stage 44: every link with strength, checks, `reject_reason`, geometry, Media Cloud ids |
+| `processed/wikipedia_silver_links.csv` | stage 44: every link with target, status, checks, `reject_reason`, geometry, Media Cloud ids |
 | `processed/wikipedia_silver_mediacloud.csv` | stage 44: one row per Media Cloud story |
 | `interim/wikipedia_silver_handcheck_key.csv` | key to the blind sheet |
 | `processed/wikipedia_browse.db` | Datasette database |
@@ -329,7 +346,8 @@ python scripts/00_selftest.py                           # 140 checks, no data ne
 
 ## Open items
 
-- Label the 97-row silver hand-check sheet to turn strengths into precision.
+- Label the 97-row silver hand-check sheet to measure precision per target.
+- Chain the possible Storm Events splits (Wadena, Henryville, Minden–Harlan) in stage 14.
 - Decide how to count duplicates in evaluation (passage pairs via
   `summarises`, syndicated copies via `story_primary` / `mc_dup_group`).
 - Upload the newer outputs to the server; push the branch.

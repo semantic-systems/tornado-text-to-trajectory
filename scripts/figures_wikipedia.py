@@ -6,7 +6,7 @@ A tool, not a pipeline stage: it reads what stages 37 and 44 wrote and draws
 * ``wikipedia_coverage_by_year`` — cited articles per year, and the share held
   by LexisNexis, by Media Cloud and by either (stage 37);
 * ``wikipedia_coverage_by_outlet`` — the same shares by kind of outlet;
-* ``wikipedia_silver_set`` — the silver links by kind and strength, and the
+* ``wikipedia_silver_set`` — the silver links by kind and target, and the
   linked tornadoes by best geometry (stage 44).
 
     python scripts/figures_wikipedia.py
@@ -33,10 +33,10 @@ SILVER_CSV = config.PROCESSED_DIR / "wikipedia_silver_links.csv"
 SILVER_MC_CSV = config.PROCESSED_DIR / "wikipedia_silver_mediacloud.csv"
 
 # Reference palette (dataviz skill): categorical slots 1-3, a blue ramp for the
-# ordered strengths, and the neutral chrome.
+# ordered targets, and the neutral chrome.
 SURFACE, INK, INK_2, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#e1e0d9"
 LEXIS, MEDIACLOUD, EITHER = "#2a78d6", "#eb6834", "#1baf7a"
-STRENGTH = {"strong": "#1c5cab", "medium": "#5598e7", "weak": "#9ec5f4", "rejected": "#c3c2b7"}
+TARGET = {"single": "#1c5cab", "picked": "#5598e7", "close": "#9ec5f4", "rejected": "#c3c2b7"}
 GEOMETRY = {"dat_polygon": "#1c5cab", "dat_line": "#5598e7", "spc_track": "#9ec5f4"}
 
 plt.rcParams.update({
@@ -132,16 +132,17 @@ def coverage_by_outlet(articles: pd.DataFrame) -> None:
 
 def silver_set(links: pd.DataFrame, mc: pd.DataFrame | None) -> None:
     hz = links[links.link_level == "hazard"]
-    rows = {"Wikipedia passages": hz[hz.text_kind == "wikipedia_passage"].strength,
-            "cited news (web)": hz[hz.text_kind == "cited_news"].strength,
-            "LexisNexis articles": hz[hz.text_kind == "lexisnexis"].strength}
+    hz = hz.assign(shown=hz.target.where(hz.status != "rejected", "rejected"))
+    rows = {"Wikipedia passages": hz[hz.text_kind == "wikipedia_passage"].shown,
+            "cited news (web)": hz[hz.text_kind == "cited_news"].shown,
+            "LexisNexis articles": hz[hz.text_kind == "lexisnexis"].shown}
     if mc is not None and len(mc):
-        rows["Media Cloud headlines"] = mc.drop_duplicates("mc_dup_group").strength
-    order = ["strong", "medium", "weak", "rejected"]
+        rows["Media Cloud headlines"] = mc.drop_duplicates("mc_dup_group").target
+    order = ["single", "picked", "close", "rejected"]
     counts = pd.DataFrame({k: v.value_counts() for k, v in rows.items()}).T \
         .reindex(columns=order).fillna(0).astype(int).iloc[::-1]
 
-    kept = hz[hz.strength != "rejected"]
+    kept = hz[hz.status != "rejected"]
     geo = kept.drop_duplicates("tornado_key").geometry.value_counts() \
         .reindex(list(GEOMETRY)).fillna(0).astype(int)
 
@@ -155,11 +156,11 @@ def silver_set(links: pd.DataFrame, mc: pd.DataFrame | None) -> None:
             share = row[s] / total * 100
             if not row[s]:
                 continue
-            left.barh(i, share, left=start, height=0.62, color=STRENGTH[s],
+            left.barh(i, share, left=start, height=0.62, color=TARGET[s],
                       edgecolor=SURFACE, linewidth=1)
             if share >= 8:
                 left.text(start + share / 2, i, f"{row[s]:,}", ha="center", va="center",
-                          fontsize=7.5, color="#ffffff" if s in ("strong", "medium") else INK)
+                          fontsize=7.5, color="#ffffff" if s in ("single", "picked") else INK)
             start += share
         rejected = f" (+{row['rejected']:,} rejected)" if row["rejected"] else ""
         left.text(101.5, i, f"n = {total - row['rejected']:,}{rejected}", va="center",
@@ -168,10 +169,10 @@ def silver_set(links: pd.DataFrame, mc: pd.DataFrame | None) -> None:
     left.set_yticklabels(counts.index)
     left.set_xlabel("share of tornado-level links (%)")
     left.set_xlim(0, 100)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=STRENGTH[s]) for s in order]
+    handles = [plt.Rectangle((0, 0), 1, 1, color=TARGET[s]) for s in order]
     left.legend(handles, order, loc="upper center", bbox_to_anchor=(0.45, -0.28), ncol=4,
                 fontsize=8)
-    left.set_title("Silver links by strength", loc="left", fontsize=10)
+    left.set_title("Silver links: how the tornado was identified", loc="left", fontsize=10)
 
     names = {"dat_polygon": "DAT polygon", "dat_line": "DAT line only",
              "spc_track": "SPC track only"}

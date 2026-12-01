@@ -16,21 +16,29 @@ episode.
 
 A passage's evidence is the NCEI ids its own prose cites, the ids its own
 infobox cites, and the ids of the table row it was matched to (stage 38). Each
-id resolves to a whole tornado through Storm Events' county-segment chains;
-the passage's tornado is checked against what the passage says (date, state,
-places, rating) and gets a **strength** (``silver.strength``). A cited news
-article inherits a link only when every tornado-level passage citing it points
-at the same tornado, and is then checked itself (published from the day before
-the event on, naming one of its places).
+id resolves to a whole tornado through Storm Events' county-segment chains.
+Each link records, apart (``text.silver``):
 
-Episode-level passages (outbreak overviews, yearly events) link to the set of
-tornadoes their prose, tables and infobox cite. News cited only by them gets
-an episode link.
+- ``target``, how its tornado was identified: ``single`` (the ids name one),
+  ``picked`` (one of several is corroborated), ``close`` (several are; the one
+  more checks agree with), ``family`` (a heading about several tornadoes,
+  linked to the set: ``link_level = tornado_set``), ``episode``;
+- the checks against Storm Events (date, state, place, rating), ``status``
+  (``rejected`` when the date or state disagrees), ``corroborated`` (a place or
+  the rating agrees) and ``soft_disagree``;
+- for news, ``article_place`` (its own headline or intact text names a place of
+  the tornado's; ``rejected`` when it names none) and ``timing``.
+
+A cited news article inherits a link only when every tornado-level passage
+citing it points at the same tornado, and takes the least certain target among
+them. Episode-level passages (outbreak overviews, yearly events) link to the
+set of tornadoes their prose, tables and infobox cite; news cited only by them
+gets an episode link.
 
 These are **silver** labels: written by editors, checked automatically, not by
 a person. A blind sample is drawn for a hand check; until it is labelled, the
-strengths are a ranking, not a precision. The texts that were not linked are
-counted in the report, not dropped silently.
+targets and checks describe links, they do not measure precision. The texts
+that were not linked are counted in the report, not dropped silently.
 
     python scripts/44_wikipedia_silver_links.py
     python scripts/44_wikipedia_silver_links.py --sample 100
@@ -62,6 +70,7 @@ from tornado_dataset.dat import episode_table as et
 from tornado_dataset.dat import references as refs
 from tornado_dataset.ids import write_manifest
 from tornado_dataset.text import silver
+from tornado_dataset.text import silver_slice as slice_rules
 from tornado_dataset.text import wikifacts as wf
 
 PASSAGES_JSONL = config.PROCESSED_DIR / "wikipedia_passages.jsonl"
@@ -212,9 +221,20 @@ def passage_evidence(p, facts: pd.DataFrame, fact_links: pd.DataFrame) -> tuple[
     return evidence, info
 
 
+def path_towns(d: dict, keys) -> set[str]:
+    """Stage 16's towns on or near the paths of tornadoes ``keys``, as GNIS spells them."""
+    geo = geometry(d, keys)
+    return {p for u in _ids(geo["dat_hazard_uids"]) | _ids(geo["spc_hazard_uids"])
+            for p in d["hazard_places"].get(u, ())}
+
+
+def _evidence_kinds(kinds) -> str:
+    return "|".join(k for k in ("prose", "infobox", "table_row") if k in kinds)
+
+
 def link_passages(d: dict) -> tuple[pd.DataFrame, Counter]:
-    """One row per hazard-level passage with a tornado; episode-level passages
-    with their tornado sets."""
+    """One row per hazard-level passage with a tornado; family passages with
+    their tornadoes (``tornado_set``); episode-level passages with their sets."""
     rows, why = [], Counter()
     tors, id_to_key = d["tornadoes"], d["id_to_key"]
     for p in d["passages"].itertuples():
@@ -234,7 +254,7 @@ def link_passages(d: dict) -> tuple[pd.DataFrame, Counter]:
                 continue
             rows.append({**base, "link_level": "episode", "tornado_key": "|".join(keys),
                          "n_tornadoes": len(keys), "cited_ncei_ids": "|".join(sorted(ids, key=int)),
-                         "evidence": "", "how": "episode", "strength": "episode",
+                         "evidence": "", "target": "episode", "status": "linked",
                          **geometry(d, keys)})
             continue
         if not evidence:
@@ -256,23 +276,42 @@ def link_passages(d: dict) -> tuple[pd.DataFrame, Counter]:
         for key, c in cands.items():
             c.update(silver.checks(date=p.event_date, states=states, places=places,
                                    rating=rating, tornado=tors[key],
-                                   within_days=14 if p.event_date_basis == "outbreak_start" else 0))
-        key, how = silver.choose(cands)
+                                   within_days=14 if p.event_date_basis == "outbreak_start" else 0,
+                                   path_towns=path_towns(d, [key])))
+
+        # A heading about several tornadoes links to all of them that fit.
+        members = silver.family(cands) if silver.is_family(heading) else []
+        if members:
+            ids = {i for k in members for i in cands[k]["ids"]}
+            rows.append({**base, "link_level": "tornado_set", "tornado_key": "|".join(members),
+                         "n_tornadoes": len(members), "cited_ncei_ids": "|".join(sorted(ids, key=int)),
+                         "n_tornadoes_cited": len(cands),
+                         "evidence": _evidence_kinds({e for k in members for e in cands[k]["evidence"]}),
+                         "table_match": info["match"], "target": "family", "status": "linked",
+                         **geometry(d, members), "_places": places})
+            continue
+
+        key, target = silver.choose(cands)
+        corroborated = [k for k, c in cands.items() if not c["conflict"] and c["corroborated"]]
         if key is None:
-            why["tornado: several tornadoes, none stands out"] += 1
+            split = any(silver.possible_split(tors[a], tors[b])
+                        for i, a in enumerate(corroborated) for b in corroborated[i + 1:])
+            why["tornado: several tornadoes fit equally"
+                + (" (possibly one tornado split in Storm Events)" if split else "")] += 1
             continue
         c, tor = cands[key], tors[key]
+        split_with = [k for k in corroborated if k != key and silver.possible_split(tor, tors[k])]
+        link_status = silver.status(c)
         rows.append({**base, "link_level": "hazard", "tornado_key": key, "n_tornadoes": 1,
                      "cited_ncei_ids": "|".join(sorted(c["ids"], key=int)),
                      "n_tornadoes_cited": len(cands),
-                     "evidence": "|".join(k for k in ("prose", "infobox", "table_row")
-                                          if k in c["evidence"]),
-                     "table_match": info["match"], "how": how,
-                     **{k: c[k] for k in ("date_ok", "state_ok", "place_ok", "rating_ok",
-                                          "consistency")},
-                     "strength": silver.strength(how, c),
+                     "evidence": _evidence_kinds(c["evidence"]),
+                     "table_match": info["match"], "target": target, "status": link_status,
+                     **{k: c[k] for k in (*silver.CHECKS, "place_basis", "corroborated",
+                                          "soft_disagree")},
+                     "possible_split_with": "|".join(split_with),
                      "reject_reason": silver.reject_reason("wikipedia_passage", c)
-                     if silver.strength(how, c) == "rejected" else "",
+                     if link_status == "rejected" else "",
                      "tornado_date": tor["date"], "tornado_rating": tor["rating"],
                      "tornado_states": "|".join(sorted(tor["states"])),
                      "se_event_ids": "|".join(tor["event_ids"]),
@@ -297,10 +336,21 @@ def mediacloud_of(rows: pd.DataFrame) -> dict:
             "mc_label": held.mc_label.iloc[0] if len(held) else ""}
 
 
+def _check_news(d: dict, rec, published: str, keys: list[str], places) -> dict:
+    """``silver.news_checks`` for an article and the tornado(es) ``keys``."""
+    tors = [d["tornadoes"][k] for k in keys]
+    intact = rec.text_quality in ("good", "lexisnexis")     # only intact text can show absence
+    return silver.news_checks(
+        published=published, event_date=min(t["date"] for t in tors),
+        text=(rec.get("text") or "") if intact else "", title=rec.title or "",
+        places=places, counties={c for t in tors for c in t["counties"]},
+        towns={p for t in tors for p in t.get("places", ())}, path_towns=path_towns(d, keys))
+
+
 def link_news(d: dict, plinks: pd.DataFrame) -> tuple[pd.DataFrame, Counter]:
     """Cited news inherits its citing passages' tornado, when they agree."""
     hazard = plinks[plinks.link_level == "hazard"].set_index("text_uid")
-    episode = plinks[plinks.link_level == "episode"].set_index("text_uid")
+    sets = plinks[plinks.link_level.isin(["tornado_set", "episode"])].set_index("text_uid")
     news = d["news"].set_index("textref_uid")
     # (news uid, kind, citing passage uids, record)
     items = [(uid, "cited_news", list(g.passage_uid), news.loc[uid])
@@ -329,7 +379,7 @@ def link_news(d: dict, plinks: pd.DataFrame) -> tuple[pd.DataFrame, Counter]:
                 "story_primary": rec.story_primary, "citing_passages": "|".join(sorted(citing)),
                 **{f"mediacloud_{c[3:]}": rec.get(c, "") or "" for c in MC_COLUMNS}}
         mine = hazard[hazard.index.isin(citing)]
-        usable = mine[mine.strength != "rejected"]
+        usable = mine[mine.status == "linked"]
         if len(usable):
             keys = set(usable.tornado_key)
             if len(keys) > 1:
@@ -338,39 +388,45 @@ def link_news(d: dict, plinks: pd.DataFrame) -> tuple[pd.DataFrame, Counter]:
             key = keys.pop()
             tor = d["tornadoes"][key]
             places = sorted({pl for ps in usable["_places"] for pl in ps})
-            # Only an intact text can show the article names none of the places.
-            intact = rec.text_quality in ("good", "lexisnexis")
-            geo = geometry(d, [key])
-            path_towns = {p for u in _ids(geo["dat_hazard_uids"]) | _ids(geo["spc_hazard_uids"])
-                          for p in d["hazard_places"].get(u, ())}
-            check = silver.news_checks(published=base["published_at"], event_date=tor["date"],
-                                       text=(rec.get("text") or "") if intact else "",
-                                       title=rec.title or "", places=places,
-                                       counties=tor["counties"], towns=tor.get("places", ()),
-                                       path_towns=path_towns)
-            strength = silver.news_strength(usable.strength, check)
+            check = _check_news(d, rec, base["published_at"], [key], places)
+            link_status = "rejected" if check["article_place"] is False else "linked"
             rows.append({**base, "link_level": "hazard", "tornado_key": key, "n_tornadoes": 1,
-                         "evidence": "cited_by_passage", "how": "inherited",
+                         "evidence": "cited_by_passage",
                          "n_citing_hazard_passages": len(usable),
-                         "passage_strengths": "|".join(sorted(usable.strength)),
-                         "days_after_event": check["days_after_event"],
-                         "date_ok": check["date_ok"], "place_ok": check["mentions_place"],
-                         "strength": strength,
+                         "passage_targets": "|".join(sorted(usable.target)),
+                         "target": silver.least_certain(usable.target),
+                         "corroborated": bool(usable.corroborated.astype(bool).all()),
+                         "status": link_status, **check,
                          "reject_reason": silver.reject_reason(kind, check)
-                         if strength == "rejected" else "",
+                         if link_status == "rejected" else "",
                          "tornado_date": tor["date"], "tornado_rating": tor["rating"],
                          "tornado_states": "|".join(sorted(tor["states"])),
-                         "se_event_ids": "|".join(tor["event_ids"]), **geo})
+                         "se_event_ids": "|".join(tor["event_ids"]), **geometry(d, [key])})
             continue
         if len(mine):
             why["news: only rejected passages cite it"] += 1
             continue
-        eps = episode[episode.index.isin(citing)]
-        if len(eps) and eps.page_title.nunique() == 1:
+        mine_sets = sets[sets.index.isin(citing)]
+        fams = mine_sets[mine_sets.target == "family"]
+        eps = mine_sets[mine_sets.target == "episode"]
+        if fams.tornado_key.nunique() == 1:
+            f = fams.iloc[0]
+            keys = f.tornado_key.split("|")
+            places = sorted({pl for ps in fams["_places"] for pl in ps})
+            check = _check_news(d, rec, base["published_at"], keys, places)
+            link_status = "rejected" if check["article_place"] is False else "linked"
+            rows.append({**base, "link_level": "tornado_set", "tornado_key": f.tornado_key,
+                         "n_tornadoes": f.n_tornadoes, "evidence": "cited_by_passage",
+                         "passage_targets": "family", "target": "family",
+                         "status": link_status, **check,
+                         "reject_reason": silver.reject_reason(kind, check)
+                         if link_status == "rejected" else "",
+                         **geometry(d, keys)})
+        elif len(eps) and eps.page_title.nunique() == 1:
             e = eps.iloc[0]
             rows.append({**base, "link_level": "episode", "tornado_key": e.tornado_key,
                          "n_tornadoes": e.n_tornadoes, "evidence": "cited_by_passage",
-                         "how": "inherited", "strength": "episode",
+                         "passage_targets": "episode", "target": "episode", "status": "linked",
                          **{c: e[c] for c in ("dat_hazard_uids", "n_dat_polygons", "dat_via",
                                               "spc_ids", "spc_hazard_uids", "episode_uids",
                                               "geometry")}})
@@ -380,12 +436,18 @@ def link_news(d: dict, plinks: pd.DataFrame) -> tuple[pd.DataFrame, Counter]:
 
 
 # ── hand check ───────────────────────────────────────────────────────────────
-SAMPLE_PLAN = {("wikipedia_passage", "strong"): 12, ("wikipedia_passage", "medium"): 10,
-               ("wikipedia_passage", "weak"): 8, ("wikipedia_passage", "rejected"): 5,
-               ("cited_news", "strong"): 20, ("cited_news", "medium"): 15,
-               ("cited_news", "weak"): 15, ("cited_news", "rejected"): 8,
-               ("lexisnexis", "strong"): 5,
-               ("lexisnexis", "medium"): 5, ("lexisnexis", "weak"): 5}
+# Strata: kind × (target, or ``rejected``). The rarer targets are oversampled,
+# since their precision is the open question.
+SAMPLE_PLAN = {("wikipedia_passage", "single"): 12, ("wikipedia_passage", "picked"): 10,
+               ("wikipedia_passage", "close"): 6, ("wikipedia_passage", "rejected"): 2,
+               ("cited_news", "single"): 20, ("cited_news", "picked"): 14,
+               ("cited_news", "close"): 8, ("cited_news", "rejected"): 10,
+               ("lexisnexis", "single"): 8, ("lexisnexis", "picked"): 4,
+               ("lexisnexis", "close"): 3}
+
+
+def stratum(links: pd.DataFrame) -> pd.Series:
+    return links.target.where(links.status != "rejected", "rejected")
 
 
 def draw_sheet(links: pd.DataFrame, d: dict, n: int) -> int:
@@ -395,10 +457,13 @@ def draw_sheet(links: pd.DataFrame, d: dict, n: int) -> int:
         print(f"  {SHEET.name} already has labels — left untouched")
         return len(s)
     hazard = links[links.link_level == "hazard"]
+    hazard = hazard.assign(_stratum=stratum(hazard))
     scale = n / sum(SAMPLE_PLAN.values())
     picks = []
-    for (kind, strength), k in SAMPLE_PLAN.items():
-        pool = hazard[(hazard.text_kind == kind) & (hazard.strength == strength)]
+    for (kind, name), k in SAMPLE_PLAN.items():
+        pool = hazard[(hazard.text_kind == kind) & (hazard._stratum == name)]
+        if pool.empty:
+            continue
         picks.append(pool.sample(min(len(pool), max(1, round(k * scale))), random_state=44))
     sample = pd.concat(picks).sample(frac=1, random_state=44).reset_index(drop=True)
     passages = d["passages"].set_index("textref_uid")
@@ -415,7 +480,9 @@ def draw_sheet(links: pd.DataFrame, d: dict, n: int) -> int:
                         f"{tor['length_mi']} mi · {tor['deaths']} deaths"),
             "ncei_event_ids": "|".join(tor["event_ids"]), "label": "", "notes": ""})
         key.append({"row_id": f"s{i:03d}", "text_uid": r.text_uid, "tornado_key": r.tornado_key,
-                    "strength": r.strength, "how": r.how, "evidence": r.evidence})
+                    "target": r.target, "status": r.status, "corroborated": r.corroborated,
+                    "soft_disagree": getattr(r, "soft_disagree", ""),
+                    "timing": getattr(r, "timing", ""), "evidence": r.evidence})
     SHEET.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(SHEET, index=False, encoding="utf-8-sig")
     pd.DataFrame(key).to_csv(SHEET_KEY, index=False)
@@ -425,15 +492,31 @@ def draw_sheet(links: pd.DataFrame, d: dict, n: int) -> int:
 # ── report ───────────────────────────────────────────────────────────────────
 def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> None:
     hazard = links[links.link_level == "hazard"]
-    order = ["strong", "medium", "weak", "rejected"]
-    table = pd.crosstab(hazard.text_kind, hazard.strength).reindex(columns=order, fill_value=0)
+    order = [*silver.TARGETS, "rejected"]
+    table = pd.crosstab(hazard.text_kind, stratum(hazard)).reindex(columns=order, fill_value=0)
     geo = pd.crosstab(hazard.text_kind, hazard.geometry).reindex(columns=list(GEOMETRIES),
                                                                   fill_value=0)
     table = table.join(geo.rename(columns=lambda c: f"geometry: {c}"))
+    linked = hazard[hazard.status == "linked"]
     passages = hazard[hazard.text_kind == "wikipedia_passage"]
     news = hazard[hazard.text_kind != "wikipedia_passage"]
     good = news[(news.text_kind == "lexisnexis") | (news.text_quality == "good")]
     episode = links[links.link_level == "episode"]
+    family = links[links.link_level == "tornado_set"]
+    pool = links[slice_rules.in_pool(links)]
+
+    def mark(v) -> str:
+        return {"True": "✓", "False": "✗"}.get(str(v), "–")
+
+    pattern = passages.apply(lambda r: " ".join(mark(r[c]) for c in silver.CHECKS), axis=1)
+    checks = (pd.crosstab(pattern.rename("date state place rating"), stratum(passages))
+              .reindex(columns=order, fill_value=0).sort_values(list(order), ascending=False))
+    news_linked = news[news.status == "linked"]
+    timing = pd.crosstab(news_linked.text_kind, news_linked.timing) \
+        .reindex(columns=list(silver.TIMINGS), fill_value=0)
+    place = pd.crosstab(news.text_kind, news.article_place.map(
+        {True: "names a place", False: "names none (rejected)"}).fillna("no intact text, headline names none"))
+    splits = passages[passages.possible_split_with.fillna("") != ""]
     lines = [
         "# Silver links: Wikipedia text and cited news to tornadoes",
         "",
@@ -446,6 +529,31 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         "checked automatically against Storm Events, not by a person — for evaluating the "
         f"news → tornado linker. Written to `{config.shown(SILVER_CSV)}`.",
         "",
+        "Each link records three things apart (`text.silver`), not one grade:",
+        "",
+        "- **`target`** — how its tornado was identified. `single`: the passage's NCEI ids name "
+        "one tornado. `picked`: they name several, and exactly one is corroborated (or exactly "
+        "one does not conflict); the others are comparisons, satellite tornadoes, wrong ids. "
+        "`close`: several are corroborated, and the one more checks agree with is taken. "
+        "`family`: the heading is about several tornadoes; the link is to the set "
+        "(`link_level = tornado_set`). `episode`: an outbreak overview or yearly event.",
+        "- **The checks** against the Storm Events record: date (±1 day), state, a heading "
+        "place (among the record's counties, Storm Data's begin and end towns, its narrative, "
+        "or else stage 16's towns within 25 km of the path: `place_basis` `record` or `near`), "
+        "rating. A town near the path corroborates a lone tornado but is near a neighbouring "
+        "tornado's too, so only the rating or a record place decides between several. "
+        "Date and state are *hard*: a "
+        "disagreement means the id is about another tornado, and the link is "
+        "`status = rejected` (kept for inspection, not for evaluation). Place and rating are "
+        "*soft*: `corroborated` when one agrees, `soft_disagree` when one does not.",
+        "- **For news**, its own check: does its headline or intact text "
+        "(`text_quality = good`, or LexisNexis) name a place of the tornado's "
+        "(`article_place`)? One that names none is rejected — Wikipedia cites it for something "
+        "else (a comparison, the whole outbreak). `timing` says when it was published "
+        f"(`before` the event, `within_60d`, `retrospective` after {silver.NEWS_MAX_DAYS} days); "
+        "it is recorded, not held against the link. A news article takes the least certain "
+        "target among its citing passages, and is corroborated only when all of them are.",
+        "",
         "## Tornado-level links",
         "",
         table.reset_index().to_markdown(index=False),
@@ -455,41 +563,64 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         f"{len(news[news.text_kind == 'lexisnexis'])} in it) link to one tornado; "
         f"{len(good)} of the news articles have text that checks out as the article "
         "(`text_quality = good`, or LexisNexis).",
-        f"- {hazard.tornado_key.nunique()} distinct tornadoes; "
-        f"{hazard[hazard.n_dat_polygons > 0].tornado_key.nunique()} of them have a DAT damage polygon, "
-        f"{hazard[hazard.geometry == 'dat_line'].tornado_key.nunique()} a DAT track line only, "
-        f"{hazard[hazard.geometry == 'spc_track'].tornado_key.nunique()} only SPC's straight track "
-        f"(no DAT survey), {hazard[hazard.geometry == 'none'].tornado_key.nunique()} none.",
+        f"- {linked.tornado_key.nunique()} distinct tornadoes (rejected links left out); "
+        f"{linked[linked.n_dat_polygons > 0].tornado_key.nunique()} of them have a DAT damage "
+        f"polygon, {linked[linked.geometry == 'dat_line'].tornado_key.nunique()} a DAT track line "
+        f"only, {linked[linked.geometry == 'spc_track'].tornado_key.nunique()} only SPC's straight "
+        f"track (no DAT survey), {linked[linked.geometry == 'none'].tornado_key.nunique()} none.",
         f"- DAT hazards found through the SPC track and not through Storm Events directly: "
         f"{(hazard.dat_via == 'spc').sum()} links.",
+        f"- **Stage 45's pool** (`silver_slice.in_pool`: news with usable text, linked, target "
+        f"{' / '.join(sorted(slice_rules.POOL_TARGETS))}, and a tornado-level link corroborated): "
+        f"{len(pool):,} texts.",
         "",
         "**Geometry** is the tornado's best: a DAT damage polygon, else DAT's track line, else "
         "SPC's start–end line (stage 15's SPC hazards), else none.",
         "",
-        "**Strength** (`text.silver.strength`): *strong* — the passage names one tornado and its "
-        "date (±1 day), state and a place agree with the Storm Events record; *medium* — one "
-        "tornado, nothing disagrees, a place or the rating agrees; *weak* — nothing disagrees but "
-        "little could be checked, or the tornado was chosen among several the passage cites; "
-        "*rejected* — the date or state disagrees (kept for inspection, not for evaluation). "
-        "A news article takes its weakest citing passage's strength, one step lower if it was "
-        f"published before the event or more than {silver.NEWS_MAX_DAYS} days after; it is "
-        "*rejected* when its intact text (`text_quality = good`, or LexisNexis) names none of "
-        "the tornado's places — heading towns, counties, Storm Data's begin and end towns — "
-        "since Wikipedia then cites it for something else (a comparison, the whole outbreak).",
+        "### The checks of the passages",
+        "",
+        checks.reset_index().to_markdown(index=False),
+        "",
+        f"{int(passages.corroborated.astype(str).eq('True').sum())} passages are corroborated; "
+        f"{int(passages.soft_disagree.astype(str).eq('True').sum())} have a soft check that "
+        "disagrees (a place the record's vocabulary lacks, a rating revised since).",
+        "",
+        ("**Possibly one tornado split in Storm Events** (same date, same rating, a county in "
+         "common — stage 14 did not chain them): " + "; ".join(
+             f"{r.title} ({r.tornado_key} and {r.possible_split_with})" for r in splits.itertuples())
+         + ". The link goes to one of them; the other's geometry is missing from it."
+         if len(splits) else "No linked passage has a possible split."),
+        "",
+        "### News: its own check and its timing",
+        "",
+        place.reset_index().to_markdown(index=False),
+        "",
+        timing.reset_index().to_markdown(index=False),
         "",
         "### Rejected",
         "",
-        (hazard[hazard.strength == "rejected"].groupby(["text_kind", "reject_reason"]).size()
+        (hazard[hazard.status == "rejected"].groupby(["text_kind", "reject_reason"]).size()
          .rename("links").reset_index().to_markdown(index=False)
-         if (hazard.strength == "rejected").any() else "None."),
+         if (hazard.status == "rejected").any() else "None."),
         "",
         "### How a passage's tornado was found",
         "",
-        pd.crosstab(passages.evidence, passages.strength).reindex(columns=order, fill_value=0)
+        pd.crosstab(passages.evidence, stratum(passages)).reindex(columns=order, fill_value=0)
         .reset_index().to_markdown(index=False),
         "",
         "`prose`: an NCEI id the passage's own text cites; `infobox`: one its infobox cites; "
         "`table_row`: one its matched table row cites (stage 38).",
+        "",
+        "## Tornado families",
+        "",
+        (f"{(family.text_kind == 'wikipedia_passage').sum()} passages are about several "
+         "tornadoes of one storm (" + "; ".join(
+             f"{t} ({n})" for t, n in zip(family[family.text_kind == 'wikipedia_passage'].title,
+                                         family[family.text_kind == 'wikipedia_passage'].n_tornadoes))
+         + ") and link to the set; "
+         f"{(family.text_kind != 'wikipedia_passage').sum()} news articles cited by them inherit "
+         f"it ({(family.status == 'rejected').sum()} rejected by their own place check)."
+         if len(family) else "None."),
         "",
         "## Episode-level links",
         "",
@@ -507,12 +638,12 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         "## Hand check",
         "",
         f"`{config.shown(SHEET)}` holds {n_sheet} tornado-level links, "
-        "stratified by kind and strength, **blind** (no strength or checks shown; the key is "
-        f"in `{config.shown(SHEET_KEY)}`). For each row, read the text (or "
+        "stratified by kind and target (rejected links apart), **blind** (no target or checks "
+        f"shown; the key is in `{config.shown(SHEET_KEY)}`). For each row, read the text (or "
         "open the URL) and the tornado's Storm Events summary, and put one label: "
         + ", ".join(f"`{l}`" for l in LABELS) + ". Save the labelled copy as "
         "`outputs/annotation/wikipedia_silver_handcheck_labels.csv` (tracked in git); the "
-        "precision per strength comes from it.",
+        "precision per target, and for corroborated and soft-disagreeing links, comes from it.",
         "",
         "## Caveats",
         "",
@@ -562,9 +693,9 @@ def mediacloud_items(links: pd.DataFrame) -> tuple[pd.DataFrame | None, int]:
 
 
 def mediacloud_lines(items: pd.DataFrame, conflicts: int, links: pd.DataFrame) -> list[str]:
-    order = ["strong", "medium", "weak"]
+    order = list(silver.TARGETS)
     groups = items.drop_duplicates("mc_dup_group")
-    table = pd.crosstab(groups.mc_tier, groups.strength).reindex(columns=order, fill_value=0)
+    table = pd.crosstab(groups.mc_tier, groups.target).reindex(columns=order, fill_value=0)
     event = groups[groups.mc_label == "EVENT"]
     return [
         "## On Media Cloud",
@@ -578,9 +709,10 @@ def mediacloud_lines(items: pd.DataFrame, conflicts: int, links: pd.DataFrame) -
         "marks the row stage 30 labelled). A story is found through a cited article "
         "(stage 37: its URL, the same headline in its outlet, or wire copy in another); one "
         "story found through several cited articles takes its tornado only when they agree "
-        f"({conflicts} dropped because they do not) and the weakest strength.",
+        f"({conflicts} dropped because they do not), the least certain of their targets, and "
+        "is corroborated only when all of them are.",
         "",
-        "Distinct headlines, by how the first was found and the link's strength:",
+        "Distinct headlines, by how the first was found and the link's target:",
         "",
         table.reset_index().to_markdown(index=False),
         "",
@@ -591,7 +723,7 @@ def mediacloud_lines(items: pd.DataFrame, conflicts: int, links: pd.DataFrame) -
         "",
         "A story labelled anything but `EVENT` that a citation ties to a tornado is a "
         "filter miss worth reading — or a citation for context (a relief fund, a "
-        "power outage); the strength and the hand check tell them apart.",
+        "power outage); the checks and the hand check tell them apart.",
         "",
     ]
 
@@ -621,10 +753,13 @@ def main() -> None:
                    "44_wikipedia_silver_links",
                    counts={"links": len(links), "hazard_links": len(hazard),
                            **{f"{k}_{s}": int(v) for (k, s), v in
-                              hazard.groupby(["text_kind", "strength"]).size().items()},
+                              hazard.assign(_s=stratum(hazard)).groupby(["text_kind", "_s"])
+                              .size().items()},
+                           "tornado_set_links": int((links.link_level == "tornado_set").sum()),
+                           "pool": int(slice_rules.in_pool(links).sum()),
                            "handcheck_rows": n_sheet},
                    outputs=[SILVER_CSV] + ([SILVER_MC_CSV] if mc_items is not None else []))
-    print(pd.crosstab(hazard.text_kind, hazard.strength).to_string())
+    print(pd.crosstab(hazard.text_kind, stratum(hazard)).to_string())
     print(f"wrote {SILVER_CSV.name}, {REPORT.name}, {SHEET.name}")
     if mc_items is not None:
         g = mc_items.drop_duplicates("mc_dup_group")

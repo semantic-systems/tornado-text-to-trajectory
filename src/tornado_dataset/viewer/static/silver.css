@@ -10,9 +10,9 @@ body.blind .strength-only { display: none !important; }
 
 .row .h { display: flex; gap: 6px; align-items: baseline; }
 .row .h span:first-child { flex: 1; }
-.pill.s-strong { border-color: var(--accent); color: var(--accent); }
-.pill.s-medium { border-color: var(--secondary); color: var(--secondary); }
-.pill.s-weak { border-style: dashed; color: var(--muted); }
+.pill.s-single { border-color: var(--accent); color: var(--accent); }
+.pill.s-picked { border-color: var(--secondary); color: var(--secondary); }
+.pill.s-close { border-style: dashed; color: var(--muted); }
 .pill.s-rejected { border-color: var(--accent-2); color: var(--accent-2); }
 .pill.geo-dat_polygon { border-color: var(--accent); color: var(--accent); }
 .pill.geo-spc_track { border-color: var(--accent-2); color: var(--accent-2); }

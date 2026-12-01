@@ -579,57 +579,86 @@ def silver_links_check_against_storm_events() -> None:
     assert tors["setor_1"]["rating"] == "EF4" and tors["setor_1"]["event_ids"] == ["1", "2"]
     good = silver.checks(date="2011-04-27", states={"Alabama"}, places=["tuscaloosa"],
                          rating="EF4", tornado=tors["setor_1"])
-    assert good["consistency"] == "consistent" and silver.strength("single", good) == "strong"
+    assert good["corroborated"] and not good["conflict"] and not good["soft_disagree"]
+    assert silver.status(good) == "linked"
     far = silver.checks(date="2025-05-16", states={"Illinois"}, places=["marion"], rating="EF4",
                         tornado=tors["setor_3"])
-    assert silver.strength("single", far) == "rejected", "a comparison tornado is caught"
+    assert far["conflict"] and silver.status(far) == "rejected", "a comparison tornado is caught"
     start = silver.checks(date="2011-04-25", states={"Alabama"}, places=["tuscaloosa"],
                           rating="", tornado=tors["setor_1"], within_days=14)
     assert start["date_ok"], "a section dated by its outbreak's start may be any day of it"
-    cands = {"setor_1": {**good, "evidence": {"prose", "infobox"}},
-             "setor_3": {**far, "evidence": {"prose"}}}
-    assert silver.choose(cands) == ("setor_1", "chosen")
+    gnis = silver.checks(date="2011-04-27", states={"Alabama"}, places=["holt"], rating="",
+                         tornado=tors["setor_1"])
+    assert gnis["place_ok"] is False and gnis["soft_disagree"] and not gnis["conflict"], \
+        "a place the record does not name disagrees softly, it does not reject"
+    gnis = silver.checks(date="2011-04-27", states={"Alabama"}, places=["holt"], rating="",
+                         tornado=tors["setor_1"], path_towns={"Holt"})
+    assert gnis["place_ok"] and gnis["place_basis"] == "near", \
+        "a town on the path (stage 16) is a place of the tornado's"
+    ev = lambda c, *kinds: {**c, "evidence": set(kinds) or {"prose"}}
+    assert silver.choose({"setor_1": ev(good)}) == ("setor_1", "single")
+    assert silver.choose({"setor_1": ev(good, "prose", "infobox"), "setor_3": ev(far)}) \
+        == ("setor_1", "picked"), "one corroborated tornado among a comparison: picked"
     twin = {**good, "rating_ok": False}
-    assert silver.choose({"a": {**twin, "evidence": {"prose"}},
-                          "b": {**good, "evidence": {"prose"}}}) == ("b", "chosen"), \
-        "between two consistent tornadoes, the one more checks agree with"
+    assert silver.choose({"a": ev(twin), "b": ev(good)}) == ("b", "close"), \
+        "two corroborated tornadoes: the one more checks agree with, as a close call"
+    assert silver.choose({"a": ev(good), "b": ev(good)}) == (None, "ambiguous")
+    lone = {**good, "rating_ok": None, "place_basis": "near"}
+    other = {**gnis, "rating_ok": None}
+    assert silver.choose({"a": ev(good), "b": ev(other)}) == ("a", "picked"), \
+        "a town near both paths does not tell neighbours apart; a record place does"
+    assert silver.choose({"a": ev(lone), "b": ev(far)}) == ("a", "picked"), \
+        "a town near the path corroborates a tornado whose rival conflicts"
+    assert silver.is_family("2014 Pilger tornado family") and silver.is_family("Northwest Iowa tornadoes")
+    assert not silver.is_family("2011 Joplin tornado")
+    assert silver.family({"a": ev(good), "b": ev(twin), "c": ev(far)}) == ["a", "b"], \
+        "a family is the tornadoes that do not conflict"
+    henryville = {"date": "2012-03-02", "rating_rank": 4, "counties": {"clark", "washington"}}
+    assert silver.possible_split(henryville, {"date": "2012-03-02", "rating_rank": 4,
+                                              "counties": {"clark", "scott"}})
+    assert not silver.possible_split(henryville, {"date": "2012-03-02", "rating_rank": 1,
+                                                  "counties": {"clark"}})
     late = silver.news_checks(published="2021-12-09", event_date="2011-04-27",
                               text="Ten years after Tuscaloosa", places=["tuscaloosa"], counties=[])
-    assert late["date_ok"] is False and late["mentions_place"] is True
-    assert silver.news_strength(["strong", "medium"], late) == "weak"
+    assert late["timing"] == "retrospective" and late["article_place"] is True, \
+        "an anniversary piece is about the tornado; its timing is recorded, not held against it"
+    assert silver.timing(-3) == "before" and silver.timing(1) == "within_60d" \
+        and silver.timing(None) == "unknown"
+    assert silver.least_certain(["single", "close", "picked"]) == "close"
     assert "pinson" in tors["setor_1"]["places"], "Storm Data's end towns are places"
     town = silver.news_checks(published="2011-04-28", event_date="2011-04-27",
                               text="Damage in Pinson was severe", places=[], counties=[],
                               towns=tors["setor_1"]["places"])
-    assert town["mentions_place"] is True
+    assert town["article_place"] is True
     off = silver.news_checks(published="2025-07-04", event_date="2025-06-20",
                              text="Grant County remembers the 1978 Elgin tornado",
                              places=["enderlin"], counties=tors["setor_3"]["counties"],
                              towns=tors["setor_3"]["places"])
-    assert silver.news_strength(["strong"], off) == "rejected", \
+    assert off["article_place"] is False and silver.reject_reason("cited_news", off), \
         "an intact article naming none of the tornado's places is cited for something else"
     unread = silver.news_checks(published="2025-06-21", event_date="2025-06-20", text="",
                                 places=["enderlin"], counties=[])
-    assert unread["mentions_place"] is None and silver.news_strength(["strong"], unread) == "strong"
+    assert unread["article_place"] is None, "no intact text: absence cannot be shown"
     headline = silver.news_checks(published="2025-06-21", event_date="2025-06-20", text="",
                                   title="Enderlin tornado kills three", places=["enderlin"],
                                   counties=[])
-    assert headline["mentions_place"] is True, "a headline naming the place counts"
+    assert headline["article_place"] is True, "a headline naming the place counts"
     comma = silver.news_checks(published="2024-05-22", event_date="2024-05-21",
                                text="Greenfield, Iowa was hit.", places=["greenfield"], counties=[])
-    assert comma["mentions_place"] is True, "punctuation after a name does not hide it"
+    assert comma["article_place"] is True, "punctuation after a name does not hide it"
     assert silver.names_in_prose(["Brimfield"], "The campground in Brimfield was hit.")
     assert not silver.names_in_prose(["Power"], "Power lines fell. The power was out."), \
         "a gazetteer town that is also a word counts only as a proper name"
     links = pd.DataFrame({
         "link_level": ["hazard"] * 4, "text_uid": ["n1", "n2", "n3", "n4"],
-        "tornado_key": ["t1", "t1", "t2", "t3"], "strength": ["strong", "medium", "strong", "rejected"],
+        "tornado_key": ["t1", "t1", "t2", "t3"], "target": ["single", "picked", "single", "single"],
+        "status": ["linked", "linked", "linked", "rejected"],
+        "corroborated": [True, True, True, True],
         "mediacloud_ids": ["m1|m2", "m2", "m3|m1", "m9"]})
     items, conflicts = silver.corpus_items(links, "mediacloud_ids")
-    got = dict(zip(items.item_id, zip(items.tornado_key, items.strength)))
-    assert got == {"m2": ("t1", "medium"), "m3": ("t2", "strong")} and conflicts == 1, \
+    got = dict(zip(items.item_id, zip(items.tornado_key, items.target)))
+    assert got == {"m2": ("t1", "picked"), "m3": ("t2", "single")} and conflicts == 1, \
         "a story two links tie to different tornadoes is dropped; rejected links name nothing"
-
 
 
 def silver_split_keeps_episodes_on_one_side() -> None:
@@ -642,13 +671,18 @@ def silver_split_keeps_episodes_on_one_side() -> None:
     assert ss.split_of(["e9"], val) == "heldout"
     assert ss.split_of([], val) == "heldout", "a text without an episode is held out, not guessed"
     rows = pd.DataFrame({
-        "text_uid": ["a", "b", "c", "d", "e"], "story_id": ["s1", None, None, None, None],
-        "text_kind": ["cited_news", "lexisnexis", "wikipedia_passage", "cited_news", "cited_news"],
-        "strength": ["strong", "episode", "strong", "weak", "medium"],
-        "text_quality": ["good", "lexisnexis", "", "good", "partial"]})
-    assert ss.in_pool(rows).tolist() == [True, True, False, False, False], \
-        "pool: news with usable text at strong, medium or episode"
-    assert ss.copy_group(rows).tolist() == ["s1", "b", "c", "d", "e"]
+        "text_uid": list("abcdefgh"), "story_id": ["s1"] + [None] * 7,
+        "text_kind": ["cited_news", "lexisnexis", "wikipedia_passage", "cited_news",
+                      "cited_news", "cited_news", "cited_news", "cited_news"],
+        "link_level": ["hazard", "episode", "hazard", "hazard", "hazard", "hazard",
+                       "tornado_set", "hazard"],
+        "target": ["single", "episode", "single", "close", "picked", "single", "family", "picked"],
+        "status": ["linked", "linked", "linked", "linked", "linked", "rejected", "linked", "linked"],
+        "corroborated": [True, None, True, True, True, True, None, False],
+        "text_quality": ["good", "lexisnexis", "", "good", "partial", "good", "good", "good"]})
+    assert ss.in_pool(rows).tolist() == [True, True, False, False, False, False, True, False], \
+        "pool: news with usable text, linked, single/picked and corroborated, or family/episode"
+    assert ss.copy_group(rows).tolist() == ["s1"] + list("bcdefgh")
 
 
 def kappa_corrects_for_rare_flags() -> None:

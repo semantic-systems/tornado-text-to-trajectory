@@ -2,7 +2,7 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const FILTERS = ['q', 'year', 'geometry', 'strength', 'has', 'sort'];
+const FILTERS = ['q', 'year', 'geometry', 'target', 'has', 'sort'];
 let rows = [], current = null, map = null;
 
 function escapeHtml(s) {
@@ -15,13 +15,13 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-// ── blind mode: strengths and checks hidden until asked for ──
+// ── blind mode: targets and checks hidden until asked for ──
 function setBlind(on) {
   document.body.classList.toggle('blind', on);
   $('blind').setAttribute('aria-pressed', String(on));
-  $('blind').textContent = on ? 'strengths hidden' : 'strengths shown';
+  $('blind').textContent = on ? 'checks hidden' : 'checks shown';
   store.set('silver.blind', on ? '1' : '0');
-  if (on && $('strength').value) { $('strength').value = ''; load(); }
+  if (on && $('target').value) { $('target').value = ''; load(); }
 }
 
 // ── list ──
@@ -42,7 +42,7 @@ function rowHtml(t) {
   const geo = {dat_polygon: 'polygon', dat_line: 'DAT line', spc_track: 'SPC track', none: 'no path'}[t.geometry];
   return `<div class="row" data-key="${escapeHtml(t.key)}" role="option">
     <div class="h"><span>${escapeHtml(t.name)}</span>
-      <span class="pill strength-only s-${t.passage_strength}">${t.passage_strength}</span></div>
+      <span class="pill strength-only s-${t.passage_target}">${t.passage_target}</span></div>
     <div class="m"><span>${t.date}</span><span>${escapeHtml(t.rating)}</span>
       <span>${escapeHtml(t.states.join(', '))}</span>
       <span class="pill geo-${t.geometry}">${geo}</span>
@@ -77,8 +77,8 @@ async function select(key) {
 }
 
 function render(t) {
-  const kept = t.texts.filter(x => x.strength !== 'rejected');
-  const rejected = t.texts.filter(x => x.strength === 'rejected');
+  const kept = t.texts.filter(x => x.target !== 'rejected');
+  const rejected = t.texts.filter(x => x.target === 'rejected');
   const wiki = kept.filter(x => x.kind === 'wikipedia_passage');
   const news = kept.filter(x => x.kind !== 'wikipedia_passage');
   const terms = buildTerms(t.terms);
@@ -125,13 +125,14 @@ function render(t) {
   drawMap(t.map);
 }
 
-const CHECKS = {date_ok: 'date', state_ok: 'state', place_ok: 'place', rating_ok: 'rating'};
+const CHECKS = {date_ok: 'date', state_ok: 'state', place_ok: 'place', rating_ok: 'rating',
+                article_place: 'names a place'};
 function cardHtml(x, terms) {
   const kind = {wikipedia_passage: x.unit_kind === 'tornado_article' ? 'Wikipedia article'
                 : x.unit_kind === 'tornado_section' ? 'Wikipedia section' : 'Wikipedia',
                 cited_news: 'cited news', lexisnexis: 'LexisNexis'}[x.kind];
   const days = x.days_after_event != null ? `${x.days_after_event >= 0 ? '+' : ''}${x.days_after_event} days` : '';
-  const checks = Object.entries(CHECKS).map(([k, label]) => {
+  const checks = Object.entries(CHECKS).filter(([k]) => k in x.checks).map(([k, label]) => {
     const v = x.checks[k];
     return `<span class="${v === true ? 'ok' : v === false ? 'no' : 'na'}">${label} ${v === true ? '✓' : v === false ? '✗' : '–'}</span>`;
   }).join('');
@@ -143,7 +144,8 @@ function cardHtml(x, terms) {
     <div class="card-head">
       ${x.url ? `<a class="t" href="${escapeHtml(x.url)}" target="_blank" rel="noopener">${escapeHtml(title)}</a>`
               : `<span class="t" style="font-weight:600;flex:1 1 300px">${escapeHtml(title)}</span>`}
-      <span class="pill strength-only s-${x.strength}">${x.strength}</span>
+      <span class="pill strength-only s-${x.target}">${x.target}</span>
+      ${x.possible_split ? '<span class="pill strength-only" title="another Storm Events tornado with the same date, rating and a county: possibly the same tornado, split">split?</span>' : ''}
       ${x.sheet_row ? `<span class="pill sheet" title="row of the hand-check sheet">${x.sheet_row}</span>` : ''}
     </div>
     <div class="m"><span>${kind}</span>${x.source && x.kind !== 'wikipedia_passage' ? `<span>${escapeHtml(x.source)}</span>` : ''}
@@ -154,7 +156,7 @@ function cardHtml(x, terms) {
       ${x.url ? `<a href="${escapeHtml(x.url)}" target="_blank" rel="noopener">open</a>` : ''}
       ${x.archive_url ? `<a href="${escapeHtml(x.archive_url)}" target="_blank" rel="noopener">archive</a>` : ''}
     </div>
-    <div class="checks strength-only">${checks}<span>how: ${escapeHtml(x.how)}</span>
+    <div class="checks strength-only">${checks}${x.timing ? `<span>timing: ${escapeHtml(x.timing)}</span>` : ''}
       ${x.evidence ? `<span>evidence: ${escapeHtml(x.evidence)}</span>` : ''}
       ${x.table_match ? `<span>table row: ${escapeHtml(x.table_match)}</span>` : ''}
       ${x.ncei_ids && x.ncei_ids.length ? `<span>NCEI ids: ${x.ncei_ids.join(', ')}</span>` : ''}</div>

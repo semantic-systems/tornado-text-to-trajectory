@@ -88,9 +88,10 @@ TABLES = {
         "listed_in_outbreak), and how a table row was matched."),
     "silver_links": (
         config.PROCESSED_DIR / "wikipedia_silver_links.csv", None, ["title"],
-        ["text_kind", "link_level", "strength"],
+        ["text_kind", "link_level", "target", "status"],
         "Stage 44: Wikipedia passages and the news they cite, linked to a Storm Events "
-        "tornado and its DAT hazards through NCEI ids, with checks and a strength."),
+        "tornado and its DAT hazards through NCEI ids: how the tornado was identified "
+        "(target), the checks, and whether the link was rejected (status)."),
 }
 # Tables of later stages, shown when they exist.
 OPTIONAL = {"silver_links"}

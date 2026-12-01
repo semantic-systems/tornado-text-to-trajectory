@@ -8,7 +8,7 @@ highlighted in each text, which is what the link rests on.
 
     python scripts/viewer.py --corpus silver          # http://127.0.0.1:8799
 
-Read-only. Strengths and checks are hidden at first ("blind"), so that browsing
+Read-only. Targets and checks are hidden at first ("blind"), so that browsing
 does not bias the hand check of stage 44's sheet; one click shows them. Links
 the checks rejected are not part of the silver set: they are shown apart, with
 the reason, in every mode. A hand-check row id (``s012``) in the search finds
@@ -35,7 +35,7 @@ NEWS_JSONL = config.PROCESSED_DIR / "wikipedia_cited_news.jsonl"
 LEXIS_JSONL = config.OUTPUT_DIR / "lexisnexis_articles.jsonl"
 SHEET_KEY = config.INTERIM_DIR / "wikipedia_silver_handcheck_key.csv"
 NCEI_EVENT_URL = "https://www.ncdc.noaa.gov/stormevents/eventdetails.jsp?id={}"
-STRENGTH_ORDER = {s: i for i, s in enumerate(silver.STRENGTHS)}
+TARGET_ORDER = {s: i for i, s in enumerate((*silver.TARGETS, "rejected"))}
 GEOMETRIES = ("dat_polygon", "dat_line", "spc_track", "none")
 KIND_ORDER = {"wikipedia_passage": 0, "cited_news": 1, "lexisnexis": 2}
 
@@ -131,7 +131,7 @@ class SilverStore:
         """The tornado's name: a dedicated article's title, else a section heading
         (a rejected passage is about another tornado, so never its name)."""
         p = g[g.text_kind == "wikipedia_passage"]
-        p = p[p.strength != "rejected"] if (p.strength != "rejected").any() else p
+        p = p[p.status != "rejected"] if (p.status != "rejected").any() else p
         arts = p[p.unit_kind == "tornado_article"]
         if len(arts):
             return arts.title.iloc[0]
@@ -140,11 +140,12 @@ class SilverStore:
 
     def _summary(self, key: str, g: pd.DataFrame) -> dict:
         t = self.tornadoes[key]
-        kept = g[g.strength != "rejected"]
+        kept = g[g.status != "rejected"]
         p = kept[kept.text_kind == "wikipedia_passage"]
         sheet_rows = sorted(self.sheet[u]["row_id"] for u in g.text_uid
                             if u in self.sheet and self.sheet[u]["tornado_key"] == key)
-        best = min((STRENGTH_ORDER[s] for s in p.strength if s in STRENGTH_ORDER), default=3)
+        best = min((TARGET_ORDER[s] for s in p.target if s in TARGET_ORDER), default=3)
+        shown = g.target.where(g.status != "rejected", "rejected")
         names = " ".join([self._name(g), *g.title, *g.page_title, *t["counties"], *t["states"],
                           *sheet_rows])
         return {
@@ -152,10 +153,10 @@ class SilverStore:
             "rating": t["rating"], "states": sorted(t["states"]),
             "n_passages": int(len(p)), "n_news": int((kept.text_kind != "wikipedia_passage").sum()),
             "n_lexis": int((kept.text_kind == "lexisnexis").sum()),
-            "n_rejected": int((g.strength == "rejected").sum()),
+            "n_rejected": int((g.status == "rejected").sum()),
             "geometry": g.geometry.iloc[0] or "none",
-            "strengths": sorted(set(g.strength), key=lambda s: STRENGTH_ORDER.get(s, 9)),
-            "passage_strength": silver.STRENGTHS[best],
+            "targets": sorted(set(shown), key=lambda s: TARGET_ORDER.get(s, 9)),
+            "passage_target": list(TARGET_ORDER)[best],
             "sheet_rows": sheet_rows, "deaths": t["deaths"],
             "_hay": wf.fold(names),
         }
@@ -163,7 +164,7 @@ class SilverStore:
     def facets(self) -> dict:
         return {"total": len(self.index), "n_texts": len(self.links),
                 "years": sorted({t["year"] for t in self.index}),
-                "strengths": list(silver.STRENGTHS), "geometries": list(GEOMETRIES),
+                "targets": list(TARGET_ORDER), "geometries": list(GEOMETRIES),
                 "has_sheet": bool(self.sheet)}
 
     def search(self, a: dict) -> dict:
@@ -176,7 +177,7 @@ class SilverStore:
                 continue
             if a.get("geometry") and t["geometry"] != a["geometry"]:
                 continue
-            if a.get("strength") and a["strength"] not in t["strengths"]:
+            if a.get("target") and a["target"] not in t["targets"]:
                 continue
             if a.get("has") == "lexis" and not t["n_lexis"]:
                 continue
@@ -223,13 +224,19 @@ class SilverStore:
         kind = r.text_kind
         base = {
             "uid": r.text_uid, "kind": kind, "title": r.title, "url": _clean(r.url),
-            "published": _clean(r.published_at), "strength": r.strength, "how": r.how,
+            "published": _clean(r.published_at),
+            "target": "rejected" if r.status == "rejected" else r.target,
+            "timing": _clean(getattr(r, "timing", "")),
+            "possible_split": bool(_split(getattr(r, "possible_split_with", ""))),
             "evidence": _clean(r.evidence),
             "reject_reason": _clean(getattr(r, "reject_reason", "")),
             "mediacloud": {"n": len(_split(getattr(r, "mediacloud_ids", ""))),
                            "tier": _clean(getattr(r, "mediacloud_tier", "")),
                            "label": _clean(getattr(r, "mediacloud_label", ""))},
-            "checks": {k: _bool(getattr(r, k, "")) for k in ("date_ok", "state_ok", "place_ok", "rating_ok")},
+            # A passage's checks against the record; a news article's own: does it name a place.
+            "checks": ({k: _bool(getattr(r, k, "")) for k in silver.CHECKS}
+                       if kind == "wikipedia_passage"
+                       else {"article_place": _bool(getattr(r, "article_place", ""))}),
             "days_after_event": _clean(pd.to_numeric(getattr(r, "days_after_event", ""), errors="coerce")),
             "sheet_row": self.sheet.get(r.text_uid, {}).get("row_id"),
         }

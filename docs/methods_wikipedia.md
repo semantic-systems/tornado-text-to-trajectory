@@ -97,38 +97,46 @@ geometry, in this order:
   outbreak's start;
 - state;
 - place: a heading town among the tornado's counties, its begin or end town,
-  or in its narrative;
+  or in its narrative; else a gazetteer place within 25 km of the path;
 - EF rating.
 
-**Strength.** *Strong*: one tornado cited, and date, state and place agree.
-*Medium*: one tornado, no disagreement, and place or rating agree. *Weak*:
-nothing disagrees but little could be checked, or the tornado was chosen among
-several cited. *Rejected*: the date or state disagrees.
+Date and state are hard checks: a disagreement rejects the link. Place and
+rating are soft: a link is corroborated when one of them agrees.
+
+**Which tornado.** Recorded apart from the checks. *Single*: the cited ids
+name one tornado. *Picked*: they name several, and exactly one is corroborated;
+the others are comparisons, satellite tornadoes of the same storm, or wrong
+ids. *Close*: several are corroborated, and the one more checks agree with is
+taken. Only the rating or a place named in the record decides between
+tornadoes, since a gazetteer place near one path is often near a neighbour's.
+*Family*: the heading names several tornadoes of one storm; the passage links
+to that set.
 
 **News.** A cited news article inherits a tornado only when every
-single-tornado passage citing it agrees. It takes the weakest of their
-strengths, lowered one step if published before the event or more than 60
-days after. It is rejected if its retrieved text names none of the tornado's
+single-tornado passage citing it agrees, and takes the least certain of their
+targets. Its publication date relative to the event is recorded, not held
+against the link. It is rejected if its retrieved text names none of the tornado's
 places: heading towns, counties, Storm Data begin or end towns, or gazetteer
 places within 25 km of the path written as proper names. Such articles are
 cited for comparison or outbreak context, not as reports of that tornado.
 
-**Result.** 295 passages and 2,068 news articles link to one of 234 tornadoes
-(Fig. 2). By strength:
+**Result.** 293 passages and 2,059 news articles link to one of 233 tornadoes
+(Fig. 2). By how the tornado was identified:
 
-| | strong | medium | weak |
+| | single | picked | close |
 |---|---:|---:|---:|
-| passages | 248 | 12 | 35 |
-| news articles | 1,245 | 411 | 412 |
+| passages | 263 | 21 | 9 |
+| news articles | 1,686 | 286 | 87 |
 
-83 news links and 1 passage were rejected. 136 tornadoes have a DAT polygon,
-45 only a DAT track, and 53 only an SPC track. Mapped to Media Cloud, the
+79 news links and 1 passage were rejected. 6 passages about tornado families
+link to their sets. 136 tornadoes have a DAT polygon, 45 only a DAT track, and
+52 only an SPC track. Mapped to Media Cloud, the
 silver set comprises 499 distinct headlines on 101 tornadoes; 404 of them pass
 our relevance filter (label `EVENT`) and form the evaluation set for the
 news-to-path linker.
 
-The precision of each strength is to be measured on a blind, stratified
-sample of 97 links (to be labelled). Wikipedia text is written after the
+The precision of each target is to be measured on a blind sample of 97
+links, stratified by text kind and target (to be labelled). Wikipedia text is written after the
 survey and often draws on it, so we use the passages as a check and evaluate
 the linker on the news.
 
@@ -137,7 +145,7 @@ the linker on the news.
 - **Fig. 1:** share of cited news articles held by LexisNexis, Media Cloud
   and either, by year (`docs/figures/wikipedia_coverage_by_year.png`) and by
   kind of outlet (`docs/figures/wikipedia_coverage_by_outlet.png`).
-- **Fig. 2:** silver links by text kind and strength, and the linked
+- **Fig. 2:** silver links by text kind and target, and the linked
   tornadoes by best geometry (`docs/figures/wikipedia_silver_set.png`).
 
 ## Reproduction
