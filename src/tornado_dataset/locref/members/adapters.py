@@ -13,7 +13,9 @@ is recorded in the sidecar so the comparison with the survey can state it.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
+import io
 import os
 import sys
 from typing import Any, Callable, Dict, List
@@ -104,8 +106,19 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
             spans: list[Span] = []
             if pieces:
                 os.chdir(home)
-                found = model_obj.extract_location([p for _, p in pieces])
+                # GazPNE2 catches every exception per text, prints it with "exception occurs"
+                # and returns no places for that text (place_tagger.py); capture its output so
+                # such failures are counted instead of passing as "no location found".
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    found = model_obj.extract_location([p for _, p in pieces])
                 os.chdir(cwd)
+                lines = buf.getvalue().splitlines()
+                for k, line in enumerate(lines):
+                    if line.strip() == "exception occurs":
+                        tag.errors.append({"doc_id": d["doc_id"],
+                                           "error": lines[k - 1].strip() if k else ""})
+                sys.stderr.write("".join(l + "\n" for l in lines if l.strip()))
                 for i, (offset, _piece) in enumerate(pieces):
                     for loc in found.get(i, []):
                         a, b = loc["offset"]
@@ -114,6 +127,7 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
             out.append(spans)
         return out
 
+    tag.errors = []                                # type: ignore[attr-defined]
     return tag, {"gazpne2": os.environ.get("GAZPNE2_COMMIT", "unknown"),
                  "torch": _version("torch")}, _device()
 

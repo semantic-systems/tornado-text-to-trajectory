@@ -156,6 +156,11 @@ and weights; members then run with `--network none`, one container per dataset p
      loads (`patch_transformers_cdn.py`).
    - **Debian packages**: the python:3.7 images are Debian 11 (bullseye), which has moved to
      archive.debian.org; the build reads its packages from there.
+   - **CPU only** (`[members.gazpne2] gpu = false`): GazPNE2's own models never use the GPU,
+     and its internal Stanza 1.3 pipeline (torch 1.4, cuDNN 7) fails on the L40S on every
+     document (`CUDNN_STATUS_EXECUTION_FAILED`). GazPNE2 catches such exceptions itself and
+     returns no places, so the adapter counts them and the run fails (`--max-errors`,
+     default 0), and stage 62 rejects 0 spans on a part of 20 or more documents.
    The image also fixes the cache folders (TORCH_HOME, STANZA_RESOURCES_DIR) and pre-downloads
    GazPNE2's Stanza 1.3 models, because members run offline with HOME=/tmp.
 3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the

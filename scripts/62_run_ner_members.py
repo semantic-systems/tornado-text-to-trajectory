@@ -35,6 +35,9 @@ from tornado_dataset.locref.experiments import Layout, load_part            # no
 from tornado_dataset.locref.runner import run_member                        # noqa: E402
 
 
+EMPTY_MIN_DOCS = 20        # parts this large with 0 spans are rejected as a broken member
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default=None)
@@ -75,6 +78,12 @@ def main() -> int:
             out.parent.mkdir(parents=True, exist_ok=True)
             try:
                 meta = run_member(s, m, inp, out, gpu=not a.no_gpu, dry_run=a.dry_run)
+                if meta and meta["spans"] == 0 and meta["documents"] >= EMPTY_MIN_DOCS:
+                    # No place at all in a dataset part of location-annotated texts means the
+                    # member is broken, not that the texts mention no places; do not keep it.
+                    for f in (out, Path(str(out) + ".meta.json")):
+                        f.unlink(missing_ok=True)
+                    raise RuntimeError(f"0 spans in {meta['documents']} documents — output removed")
                 if meta:
                     print(f"{m} {name}/{part}: {meta['spans']} spans, "
                           f"{meta['seconds_per_1000_words']} s / 1,000 words on {meta['device']}")

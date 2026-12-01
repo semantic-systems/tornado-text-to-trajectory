@@ -1380,6 +1380,34 @@ def locref_member_commands_parse_in_the_member_cli() -> None:
     assert checked >= 6, checked
 
 
+def locref_member_errors_fail_the_run() -> None:
+    """Texts a member fails on internally (GazPNE2 swallows its exceptions) fail the run and
+    leave no output; a member configured with gpu = false gets no GPU."""
+    import tempfile
+    from tornado_dataset.locref import runner, settings as ls
+    from tornado_dataset.locref.members.protocol import run
+    def tag(docs):
+        tag.errors.append({"doc_id": docs[0]["doc_id"], "error": "cuDNN error"})
+        return [[] for _ in docs]
+    tag.errors = []
+    with tempfile.TemporaryDirectory() as tmp:
+        inp, out = Path(tmp) / "in.jsonl", Path(tmp) / "out.jsonl"
+        inp.write_text('{"doc_id": "d1", "text": "Flooding in Houston"}\n', encoding="utf-8")
+        try:
+            run("m", "", ["LOC"], inp, out, tag, {}, "cpu")
+            raise AssertionError("a member error did not fail the run")
+        except RuntimeError as exc:
+            assert "1 texts failed" in str(exc), exc
+        assert not out.exists() and not Path(str(out) + ".tmp").exists()
+        tag.errors = []
+        meta = run("m", "", ["LOC"], inp, out, tag, {}, "cpu", max_errors=1)
+        assert meta["member_errors"] == 1 and out.exists()
+    s = ls.load(None)
+    cmd = runner.command_for(s, "gazpne2", Path("/a/i.jsonl"), Path("/a/o.jsonl"),
+                             gpu=True and bool(s.get("members.gazpne2.gpu", True)))
+    assert "--gpus" not in cmd, cmd
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1602,6 +1630,7 @@ for name, fn in [
     ("locref: units view follows the FGLOCTweet definition", locref_units_view_follows_fgloctweet_definition),
     ("locref: member package runs on Python 3.7", locref_member_package_runs_on_python_37),
     ("locref: member commands parse in the member CLI", locref_member_commands_parse_in_the_member_cli),
+    ("locref: member errors fail the run", locref_member_errors_fail_the_run),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

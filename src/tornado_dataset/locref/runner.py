@@ -33,6 +33,8 @@ def command_for(settings: Settings, member: str, input_path: Path, output_path: 
     member_args = ["--member", member, "--adapter", cfg["adapter"], "--labels", *labels]
     if cfg.get("model"):
         member_args += ["--model", cfg["model"]]
+    if cfg.get("max_errors"):
+        member_args += ["--max-errors", str(int(cfg["max_errors"]))]
     if runner == "local":
         return [sys.executable, "-m", "tornado_dataset.locref.members.cli", *member_args,
                 "--", str(input_path), str(output_path)]
@@ -53,6 +55,7 @@ def command_for(settings: Settings, member: str, input_path: Path, output_path: 
 
 def run_member(settings: Settings, member: str, input_path: Path, output_path: Path,
                gpu: bool = True, dry_run: bool = False) -> dict[str, Any] | None:
+    gpu = gpu and bool(settings.get(f"members.{member}.gpu", True))   # a member may opt out (config)
     cmd = command_for(settings, member, input_path, output_path, gpu)
     print("$", " ".join(shlex.quote(c) for c in cmd), flush=True)
     if dry_run:

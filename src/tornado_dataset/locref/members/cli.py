@@ -26,6 +26,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--model", default="")
     p.add_argument("--labels", nargs="+", required=True)
     p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--max-errors", type=int, default=0,
+                   help="texts the member may fail on before the run fails (default 0)")
     p.add_argument("input")
     p.add_argument("output")
     return p
@@ -35,7 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     a = parser().parse_args(argv)
     factory = FACTORIES[a.adapter]
     tag, versions, device = factory(a.model) if a.model else factory()
-    meta = run(a.member, a.model, a.labels, a.input, a.output, tag, versions, device, a.batch)
+    meta = run(a.member, a.model, a.labels, a.input, a.output, tag, versions, device, a.batch,
+               a.max_errors)
     print(json.dumps(meta, indent=1))
     return 0
 

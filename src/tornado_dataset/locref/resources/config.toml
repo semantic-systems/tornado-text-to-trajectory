@@ -76,6 +76,10 @@ adapter = "gazpne2"
 runner = "docker"
 image = "locref-member-gazpne2:0.1"
 labels = ["LOC"]
+# CPU only: GazPNE2's own models never use the GPU, and the Stanza 1.3 pipeline inside it
+# (torch 1.4, cuDNN 7) fails on Ada GPUs (L40S: CUDNN_STATUS_EXECUTION_FAILED on every
+# document, 1 Dec 2026). Without a GPU in the container, Stanza runs on the CPU.
+gpu = false
 
 [members.nlore]
 # No public code was found for nLORE (checked 30 Nov 2026). Obtain it from its

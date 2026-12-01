@@ -85,8 +85,12 @@ def chunks(text: str, max_chars: int = 400) -> list[tuple[int, str]]:
 
 def run(member: str, model: str, labels: list[str], input_path: str | Path,
         output_path: str | Path, tag_documents: Callable[[list[dict[str, Any]]], list[list[Span]]],
-        versions: dict[str, str], device: str, batch: int = 32) -> dict[str, Any]:
-    """Drive one member over a file and write spans plus the speed sidecar."""
+        versions: dict[str, str], device: str, batch: int = 32, max_errors: int = 0) -> dict[str, Any]:
+    """Drive one member over a file and write spans plus the speed sidecar.
+
+    A tagger may record texts it failed on in ``tag_documents.errors`` (GazPNE2 catches its own
+    exceptions and would otherwise return "no places"). More than ``max_errors`` of them fail
+    the run, and no output is written."""
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     stats: dict[str, int] = {}
@@ -119,12 +123,18 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
             if len(buffer) >= batch:
                 flush()
         flush()
+    errors = list(getattr(tag_documents, "errors", []))
+    if len(errors) > max_errors:
+        tmp.unlink()
+        raise RuntimeError(f"{member}: {len(errors)} texts failed inside the member (allowed "
+                           f"{max_errors}); first: {errors[:3]}")
     tmp.replace(output_path)
     elapsed = time.perf_counter() - t0
     meta = {"member": member, "model": model, "labels": sorted(wanted), "versions": versions,
             "device": device, "documents": n_docs, "words": n_words, "spans": n_spans,
             "wall_seconds": round(elapsed, 3),
             "seconds_per_1000_words": round(1000 * elapsed / max(n_words, 1), 4),
-            "span_checks": stats, "input": str(input_path)}
+            "span_checks": stats, "member_errors": len(errors), "member_error_examples": errors[:5],
+            "input": str(input_path)}
     Path(str(output_path) + ".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta
