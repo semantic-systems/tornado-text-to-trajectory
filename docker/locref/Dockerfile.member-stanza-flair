@@ -13,7 +13,14 @@ ENV PIP_NO_CACHE_DIR=1 \
     HF_HOME=/opt/models/hf \
     HF_HUB_OFFLINE=0
 
-RUN pip install "stanza==1.10.1" "flair==0.15.1"
+# torch and torchvision stay at the base image's versions: an unpinned install lets
+# flair's dependencies upgrade torch alone, and the old torchvision then fails on import
+# ("operator torchvision::nms does not exist"). transformers is pinned to a release from
+# before flair 0.15.1, so a later major version cannot change the tagger's code path.
+RUN pip install "stanza==1.10.1" "flair==0.15.1" \
+      "torch==2.5.1" "torchvision==0.20.1" "transformers==4.47.1" \
+ && python -c "import torch, torchvision, transformers; print('torch', torch.__version__, 'torchvision', torchvision.__version__, 'transformers', transformers.__version__)" \
+ && pip freeze > /opt/pip-freeze.txt
 
 RUN python -c "import stanza; stanza.download('en', processors='tokenize,ner', model_dir='/opt/models/stanza')" \
  && python -c "from flair.models import SequenceTagger; SequenceTagger.load('flair/ner-english-ontonotes-large'); SequenceTagger.load('flair/ner-english-large')" \
