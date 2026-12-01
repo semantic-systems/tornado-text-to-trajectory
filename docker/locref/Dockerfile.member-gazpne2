@@ -54,6 +54,10 @@ RUN python /opt/gazpne2-build/fetch_hf.py ${BERTWEET_REVISION} /tmp/bertweet-hf 
  && cd /opt/gazpne2-build && python hf_to_fairseq.py /tmp/bertweet-hf fairseq_args.json /opt/GazPNE2/BERTweet_base_fairseq \
  && rm -rf /tmp/bertweet-hf
 
+# Stanza 1.3.0's generated protobuf code needs protobuf <= 3.20; the unpinned install picked
+# 4.24, on which "import stanza" fails. (A step of its own, so the steps above stay cached.)
+RUN pip install "protobuf==3.20.3" && pip freeze > /opt/pip-freeze.txt
+
 # Stanza 1.3 does not fetch missing models itself; place_tagger.py builds an English
 # tokenize+ner pipeline at import.
 RUN python -c "import stanza; stanza.download('en', processors='tokenize,ner')"
