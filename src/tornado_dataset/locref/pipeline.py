@@ -65,10 +65,27 @@ def references(decisions: list[Decision]) -> list[Decision]:
     return sorted(acc, key=lambda d: (d.start, -(d.end - d.start)))
 
 
-def view(refs: list[Decision], mode: str, usage: str = "all", adjectival: bool = True
-         ) -> list[tuple[int, int]]:
+def _kept_whole(d: Decision, by_id: dict[str, Decision], whole, whole_if_single, outside) -> bool:
+    """Under view "units": does description ``d`` match the dataset's unit as one span?"""
+    if d.category in whole:
+        return True
+    kids = [by_id[c] for c in d.children if c in by_id]
+    if d.category not in whole_if_single or len(kids) != 1:
+        return False
+    k = kids[0]
+    rest = (d.text[:k.start - d.start] + " " + d.text[k.end - d.start:]).lower().split()
+    return not set(rest) & set(outside)
+
+
+def view(refs: list[Decision], mode: str, usage: str = "all", adjectival: bool = True,
+         whole: tuple[str, ...] = (), whole_if_single: tuple[str, ...] = (),
+         outside: tuple[str, ...] = ()) -> list[tuple[int, int]]:
     """The spans a dataset's gold is compared with (datasets.Scoring)."""
     keep = []
+    by_id = {d.id: d for d in refs}
+    split = {d.id for d in refs if d.kind == "description"
+             and any(c in by_id for c in d.children)
+             and not _kept_whole(d, by_id, whole, whole_if_single, outside)}
     for d in refs:
         if d.kind == "toponym":
             if usage == "literal" and d.usage == "associative":
@@ -81,6 +98,11 @@ def view(refs: list[Decision], mode: str, usage: str = "all", adjectival: bool =
             keep.append((d.start, d.end))
         elif mode == "outermost" and (d.kind == "description" or d.parent is None):
             keep.append((d.start, d.end))
+        elif mode == "units":
+            if d.kind == "description" and d.id not in split:
+                keep.append((d.start, d.end))
+            elif d.kind == "toponym" and (d.parent is None or d.parent in split):
+                keep.append((d.start, d.end))
     return sorted(set(keep))
 
 

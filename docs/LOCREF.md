@@ -68,7 +68,7 @@ python scripts/62_run_ner_members.py --members stanza --datasets lgl --part test
 python scripts/66_score_locref.py reproduce --member stanza --dataset lgl
 
 # phases 4–7 — development parts only (D=the datasets that have one)
-D="geowebnews harvey2017 gandr"
+D="geowebnews harvey2017 fgloctweet gandr"
 python scripts/62_run_ner_members.py --datasets $D --part dev
 python scripts/63_run_llm_extractor.py --model <id> screen --per-dataset 20     # D4 screen, every candidate
 python scripts/63_run_llm_extractor.py --model <id> --datasets $D --part dev
@@ -119,6 +119,34 @@ Everything model-related is cached (`interim/locref/llm/<model>/cache_*.jsonl`),
 64–68 rerun on stored outputs without a GPU. `python scripts/00_selftest.py` checks
 `locref/` without data (17 checks).
 
+## Building the NER member images (phase 1, once per server)
+
+Each member runs in its own image with its models inside, so the image digest pins code
+and weights; members then run with `--network none`, one container per dataset part
+(`locref/runner.py`). Run on the server from the repository root.
+
+1. **Stanza + both Flair models** (no manual files; downloads about 3 GB at build time):
+   `docker build -f docker/locref/Dockerfile.member-stanza-flair -t locref-member-stanza-flair:0.1 .`
+2. **GazPNE2** needs two files placed by hand in `docker/locref/gazpne2/` (gitignored):
+   - `model.zip`: the trained model from the Google Drive link in the GazPNE2 README
+     (github.com/xukehu/GazPNE2). Google Drive needs a browser: download it on your laptop and
+     copy it over (`scp model.zip you@server:<repo>/docker/locref/gazpne2/`).
+   - `BERTweet_base_fairseq.tar.gz`: on the server,
+     `curl -L -o docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz https://public.vinai.io/BERTweet_base_fairseq.tar.gz`
+   Then `docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .`
+   (Python 3.7 image, GazPNE2 pinned to commit 41ccc8f).
+3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the
+   release notes. Then a dry run prints the exact `docker run` commands without running them:
+   `python scripts/62_run_ner_members.py --members stanza gazpne2 --datasets geowebnews --part dev --dry-run`,
+   and a real run on one small part shows the GPU is visible (`--no-gpu` falls back to CPU).
+4. **nLORE**: no public code (30 Nov 2026); once its authors send it, set
+   `[members.nlore].command` to the command that runs it on one articles file
+   (`{input}`, `{output}`, `{labels}` placeholders). Until then, leave it out with `--members`.
+
+If `docker build` fails on permission, your account needs to be in the server's `docker`
+group (ask the administrator); `--gpus all` needs the NVIDIA container toolkit, which
+`docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi` checks.
+
 ## Track B — the new disaster-news data
 
 ```bash
@@ -147,6 +175,7 @@ guidelines. The same tagged release is used for both tracks.
 | Harvey2017 | geoai-lab de6fada | 1,000 | 1,738 | 128 descriptions (C5, C10, C11), 1,610 toponyms |
 | HumSet-467 | authors' repo 6dee1db | 467 | 7,745 | `gt_filtered_v2.json`, the only gold file and the one their metrics notebook scores: the improved annotation of Cafferata et al. §3.1 (their text: 8,213 toponyms, then 205 removed; the file holds 7,745 — ask the authors). No licence: used, not redistributed |
 | GANDR | Zenodo 15612556 | 2,000 | 1,985 | 15 reports where the expression does not occur (no gold span) |
+| FGLOCTweet | by hand, sha256 184c8fd… (1 Dec) | 9,346 of 9,435 | 5,758 | token-per-line BIOES file, no tweet ids or original text: text = tokens joined by spaces; one LOCATION class mixing names and descriptions ("16 KM ESE of Shimoda"), so gold level `reference`, scored under its own unit (view `units`, decision 10); paper: 9,405 tweets, 5,768 references; 89 exact duplicate tweets dropped; 15 malformed BIOES sequences read leniently; 14 tokens carry damaged characters from the distribution (decoded as Latin-1) |
 
 GeoWebNews folds: Gritta et al.'s `ner.py` takes `sorted(annotations.keys())[80:120]` with
 **string** ids, so fold 3 is positions 80–119 in string order ("170"…), which is also the
@@ -182,6 +211,27 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
    relation; GANDR's class = OFFSET_HEADING / NEAR / BETWEEN.
 8. **Decision-model check** (phase-1 exit): max |p − vendor p| ≤ 0.01 per option.
 9. **Test-set strata**, McNemar and bearings — as before.
+10. **FGLOCTweet** (development, description group). Its unit (Fernández-Martínez 2022, §3,
+    Fig. 1, Table 1) is one proper-noun reference with an optional distance, direction,
+    movement or time marker; lists, hierarchies and intersections are separate references
+    ("48 St" and "32 Ave NE"). 35 % of its 5,758 spans sit next to another span. Gold level
+    `reference`, scored under view `units`: offset and direction descriptions stay whole, every
+    other description is scored through its accepted toponyms (kept whole only if it has none,
+    so it still counts as a prediction); the gold is unchanged. Calibration skips descriptions
+    outside the unit. Score tables add the same output `[unmapped: outermost]` to show the
+    mapping's effect. A path or part-of description with exactly one name and no word that
+    FGLOCTweet leaves outside its spans (along, on, near, at, …) is also kept whole, because
+    movement and part markers sit inside its spans ("M1 northbound", "coast of Guatemala")
+    while "along/on" never do; calibration leaves path and part-of descriptions in. Text is the tokens joined by spaces; exact duplicates are dropped
+    (keep first); tweet ids are file positions.
+11. **nLORE and FGLOCTweet**: nLORE was built and evaluated on FGLOCTweet (paper §4), so
+    `datasets.TRAINED_ON` keeps it out of every ensemble run on FGLOCTweet (weights, τ,
+    calibration, escalation), stage 67 refuses to pool it over FGLOCTweet, and its
+    single-member FGLOCTweet score is printed with ‡. FGLOCTweet's gold is LORE output revised
+    by hand, with no agreement reported, so it is treated as silver-like: it tests fine-grained
+    names and marker descriptions in tweets; Harvey2017 and GANDR remain the main description
+    development sets. The paper reports 9,405 tweets and 5,768 references; the file has 9,435
+    tweets, 5,758 references after 89 exact duplicates are dropped.
 
 ## Open items (your decision or a manual step)
 
@@ -192,12 +242,12 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
 | 3 | Served model ids, HF repository + revision per candidate, pinned vLLM tag; check per family that `enable_thinking=false` is the key its template reads | phase 5 |
 | 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
 | 5 | `pip install` pinned `tabpfn` (TabPFN-3.5 weights need licence acceptance) and `tabicl`; record versions in `[stacking]` | phase 6 |
-| 6 | GazPNE2 model zip and BERTweet into `docker/locref/gazpne2/`; nLORE code from its authors; FGLOCTweet by hand | phase 4 |
+| 6 | GazPNE2 model zip and BERTweet into `docker/locref/gazpne2/`; nLORE code from its authors (FGLOCTweet: placed and pinned 1 Dec) | phase 4 |
 | 7 | Few-shot examples (train parts only) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
 | 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |
 | 9 | Corpus size and long articles: `max_tokens_extract = 4096` will truncate the longest (recorded, never parsed partially) | phase 5 |
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
-| 11 | Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG | now |
+| 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
 
 ## Not verified
 

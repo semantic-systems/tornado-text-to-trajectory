@@ -45,7 +45,8 @@ def pooled(lay, s, sets, part, refs_fn):
         refs = refs_fn(name, arts)
         for a in arts:
             g = [(x["start"], x["end"]) for x in gold_spans(a, sc)]
-            p = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+            p = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival,
+                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
             counts.append(scoring.counts(p, g, "strict"))
             matched = {j for _, j in scoring.match(p, g, "strict")}
             misses.update({(a["doc_id"], g[j]): True for j in range(len(g)) if j not in matched})
@@ -67,6 +68,12 @@ def main() -> int:
     ev = s["evaluation"]
     n_boot, seed = int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
     cands = a.candidates or s.member_names()
+    clash = {n: [m for m in cands if m in ds.TRAINED_ON.get(n, ())] for n in a.datasets}
+    clash = {n: v for n, v in clash.items() if v}
+    if clash:                                 # selection pools every member over the same articles
+        print(f"refusing: {clash} — these members were trained on these datasets "
+              "(datasets.TRAINED_ON); leave the datasets out or the members out")
+        return 2
     avail = [m for m in cands if all(lay.member(m, d, a.part).exists() for d in a.datasets)]
     print("members with outputs on every dataset:", avail)
 
@@ -111,7 +118,8 @@ def main() -> int:
             sc = ds.SCORING[name]
             for art in arts:
                 g = [(q["start"], q["end"]) for q in gold_spans(art, sc)]
-                pr = view(refs.get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+                pr = view(refs.get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival,
+                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
                 counts.append(scoring.counts(pr, g, "strict"))
         return counts
 

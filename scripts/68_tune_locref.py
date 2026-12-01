@@ -84,7 +84,8 @@ def evaluate(lay, s, sets, part, llm_model, members, adjudicator=None):
             sc = ds.SCORING[name]
             for a in arts:
                 g = [(q["start"], q["end"]) for q in gold_spans(a, sc)]
-                p = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+                p = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival,
+                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
                 counts.append(scoring.counts(p, g, "strict"))
         tp, fp, fn = (sum(c[i] for c in counts) for i in range(3))
         pr, rc, f1 = st.prf(tp, fp, fn)
@@ -184,7 +185,8 @@ def _counts(arts, decs, name, mode="strict"):
     out = []
     for x in arts:
         g = [(q["start"], q["end"]) for q in gold_spans(x, sc)]
-        p = view(refs.get(x["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+        p = view(refs.get(x["doc_id"], []), sc.view, sc.usage, sc.adjectival,
+                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
         out.append(scoring.counts(p, g, mode))
     return out
 

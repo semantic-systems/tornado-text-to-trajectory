@@ -49,7 +49,15 @@ def main() -> int:
     for name, src in ds.SOURCES.items():
         path = raw / src["file"]
         if src["url"] is None:
-            state = "present (unverified)" if path.exists() else "MANUAL"
+            if not path.exists():
+                state = "MANUAL"
+            elif not src.get("sha256"):
+                state = "present (unverified)"
+            elif sha256(path) == src["sha256"]:
+                state = "verified"
+            else:
+                state = "CHECKSUM MISMATCH"
+                failed = True
             print(f"{name:12s} {state}: {src['licence']}\n{'':13s}→ {path}")
             manifest[name] = {"file": str(path), "state": state}
             continue

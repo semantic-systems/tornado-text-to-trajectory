@@ -1274,6 +1274,61 @@ def locref_gold_repair_is_unique_or_dropped() -> None:
     assert st.repaired == 2 and st.dropped == 1 and not ds.verify(rec)
 
 
+def locref_fgloctweet_reader_handles_bioes_and_duplicates() -> None:
+    import tempfile
+    from tornado_dataset.locref import datasets as ds
+    rows = ["Filipi\tNNP\t0\t0\t0\tB_LOCATION", "Dr\tNNP\t0\t1\t0\tE_LOCATION",
+            ",\t,\t0\t0\t0\tO", "Geelong\tNNP\t1\t0\tS_LOCATION",      # 5 fields
+            "Fair\tNNP\t0\t0\t0\tB_LOCATION", "Isle\tNNP\t0\t0\t0\tB_LOCATION",  # B after B
+            "Park\tNNP\t0\t0\t0\tE_LOCATION", "url\tNN\t0\t0\t0\tO", "",
+            "user\tNN\t0\t0\t0\tO", "url\tNN\t0\t0\t0\tO", "",
+            "user\tNN\t0\t0\t0\tO", "url\tNN\t0\t0\t0\tO", "",               # duplicate
+            "Petr?\x83??polis\tNNP\t1\t0\t0\tS_LOCATION", ""]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "f.txt"
+        path.write_bytes("\r\n".join(rows).encode("latin-1"))
+        recs, st = ds.read_fgloctweet(path)
+    assert [r["doc_id"] for r in recs] == ["fgloctweet:00000", "fgloctweet:00001", "fgloctweet:00003"]
+    assert recs[0]["text"] == "Filipi Dr , Geelong Fair Isle Park url"
+    assert [g["text"] for g in recs[0]["gold"]] == ["Filipi Dr", "Geelong", "Fair", "Isle Park"]
+    assert all(g["level"] == "reference" for g in recs[0]["gold"])
+    assert [g["text"] for g in recs[2]["gold"]] == ["Petr?\x83??polis"]
+    notes = st.dropped_examples[-1]["format"]
+    assert notes["bioes_repairs"] == 1 and notes["duplicates_dropped"] == 1
+    assert notes["rows_not_6_fields"] == 1 and notes["tweets_with_damaged_bytes"] == 1
+    assert not any(ds.verify(r) for r in recs)
+
+
+def locref_units_view_follows_fgloctweet_definition() -> None:
+    from tornado_dataset.locref import datasets as ds
+    from tornado_dataset.locref.pipeline import references, view
+    from tornado_dataset.locref.vote import Decision
+    t = ("Crash at Red River Rd and Balsam St , 16 km ESE of Shimoda , near Albany , "
+         "southbound I-91 , along East Coast")
+    def at(s_, kind, cat=None):
+        i = t.index(s_)
+        return Decision(kind, i, i + len(s_), s_, True, category=cat)
+    decs = [at("Red River Rd and Balsam St", "description", "intersection"),
+            at("Red River Rd", "toponym"), at("Balsam St", "toponym"),
+            at("16 km ESE of Shimoda", "description", "offset"), at("Shimoda", "toponym"),
+            at("near Albany", "description", "proximity"),          # no nested toponym accepted
+            at("southbound I-91", "description", "path"), at("I-91", "toponym"),
+            at("along East Coast", "description", "path"), at("East Coast", "toponym")]
+    for k, d in enumerate(decs):
+        d.id = f"r{k}"
+    refs = references(decs)
+    sc = ds.SCORING["fgloctweet"]
+    got = [t[a:b] for a, b in view(refs, sc.view, sc.usage, sc.adjectival, sc.whole_categories,
+                                   sc.whole_if_single, sc.outside_words)]
+    assert got == ["Red River Rd", "Balsam St", "16 km ESE of Shimoda", "near Albany",
+                   "southbound I-91", "East Coast"], got
+    outer = [t[a:b] for a, b in view(refs, "outermost")]
+    assert outer == ["Red River Rd and Balsam St", "16 km ESE of Shimoda", "near Albany",
+                     "southbound I-91", "along East Coast"], outer
+    assert ds.members_for("fgloctweet", ["stanza", "nlore"]) == ["stanza"]
+    assert ds.members_for("harvey2017", ["stanza", "nlore"]) == ["stanza", "nlore"]
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1492,6 +1547,8 @@ for name, fn in [
     ("locref: published scores table is well formed", locref_published_scores_table_is_well_formed),
     ("locref: NFC offsets round-trip", locref_nfc_offsets_round_trip),
     ("locref: gold repair is unique or dropped", locref_gold_repair_is_unique_or_dropped),
+    ("locref: FGLOCTweet reader handles BIOES and duplicates", locref_fgloctweet_reader_handles_bioes_and_duplicates),
+    ("locref: units view follows the FGLOCTweet definition", locref_units_view_follows_fgloctweet_definition),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

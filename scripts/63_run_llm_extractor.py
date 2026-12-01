@@ -101,7 +101,7 @@ def main() -> int:
     lay = Layout(s)
     if a.cmd == "screen":
         a.datasets = a.datasets or development_sets(
-            s, ["lgl", "geovirus", "trnews", "geowebnews", "harvey2017", "gandr"])
+            s, ["lgl", "geovirus", "trnews", "geowebnews", "harvey2017", "fgloctweet", "gandr"])
         subsets = {}
         for name in a.datasets:
             arts, _ = load_part(lay, name, "dev")

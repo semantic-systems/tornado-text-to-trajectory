@@ -87,7 +87,9 @@ SOURCES: dict[str, dict[str, Any]] = {
               "file": "gandr/gandr.json",
               "sha256": "05d4579e642a091d3e4f409de6cb592903ecd615cc99b29f0603e21257008529",
               "licence": "CC BY 4.0"},
-    "fgloctweet": {"url": None, "file": "fgloctweet/full_copus_FGLOCTweet.txt", "sha256": None,
+    # Placed by hand (no stable download URL); checksum of the copy inspected 1 Dec 2026.
+    "fgloctweet": {"url": None, "file": "fgloctweet/full_copus_FGLOCTweet.txt",
+                   "sha256": "184c8fd12f8881dabc1f9c00004144ab7c4d1a86d4edd8df63f743d15f8c9d78",
                    "licence": "CC BY-NC-ND 3.0 ES — download by hand from "
                               "https://ruja.ujaen.es/items/244f1823-1a6b-404e-962d-7f2dcc5f81de"},
 }
@@ -135,8 +137,11 @@ class Scoring:
     """Which predictions a dataset's gold spans are compared with (guide §4).
 
     view:      "toponyms" (every accepted toponym, nested ones included),
-               "descriptions" or "outermost" (descriptions plus the toponyms no
-               accepted description contains).
+               "descriptions", "outermost" (descriptions plus the toponyms no
+               accepted description contains) or "units" (outermost, but a
+               description whose category is not in ``whole_categories`` is
+               replaced by the toponyms it contains; a description with none is
+               kept whole, so it still counts as a prediction).
     usage:     "all" or "literal" — predictions kept by usage label.
     adjectival: keep adjectival forms ("American") — only where the dataset
                annotates them.
@@ -144,6 +149,11 @@ class Scoring:
     partial_gold: only one span per article is annotated (GANDR): the score is
                accuracy, the share of annotated spans recognised; precision is
                undefined.
+    whole_categories: description categories kept whole under view "units".
+    whole_if_single: categories also kept whole under "units" when they hold exactly one
+               accepted toponym and none of ``outside_words`` (a marker plus one name:
+               "southbound I-91", "east coast of Honshu").
+    outside_words: relation words a dataset leaves outside its spans ("on US-60").
     verify:    a mapping decision taken from the dataset paper that must be
                confirmed against its annotation guide before phase 3 ends.
     """
@@ -155,6 +165,9 @@ class Scoring:
     gold_usage: str = "all"
     partial_gold: bool = False
     verify: str = ""
+    whole_categories: tuple[str, ...] = ()
+    whole_if_single: tuple[str, ...] = ()
+    outside_words: tuple[str, ...] = ()
 
 
 SCORING: dict[str, Scoring] = {
@@ -179,13 +192,42 @@ SCORING: dict[str, Scoring] = {
                                 "scored against outermost literal references."),
     "gandr": Scoring("descriptions", "all", adjectival=False, gold_levels=("description",),
                      partial_gold=True),
-    "fgloctweet": Scoring("outermost", "all", gold_levels=("description", "toponym"),
-                          verify="Loader written once the file format is seen."),
+    "fgloctweet": Scoring("units", "all", adjectival=False, gold_levels=("reference",),
+                          whole_categories=("offset", "direction"),
+                          # Movement and part markers sit inside FGLOCTweet spans ("M1
+                          # northbound", "RT 1 NB": 160 spans; "coast of Guatemala",
+                          # "Northern Luzon"), but "along", "on", "near", "at", "between"
+                          # never do (0 spans; 257 spans follow "along/on/up/down").
+                          whole_if_single=("path", "part_of"),
+                          outside_words=("along", "on", "up", "down", "near", "at", "in",
+                                         "between", "by", "via", "through", "across"),
+                          verify="FGLOCTweet's unit (Fernández-Martínez 2022, §3 and Fig. 1): one "
+                                 "proper-noun reference with an optional distance, direction, "
+                                 "movement or time marker ('16 KM ESE of Shimoda', 'south of "
+                                 "Madrid'); lists, hierarchies and intersections are separate "
+                                 "references (Table 1: '48 St' and '32 Ave NE'). So offset and "
+                                 "direction descriptions are kept whole and every other "
+                                 "description is scored through its toponyms, except a path or part-of "
+                                 "description with one name and a marker inside FGLOCTweet's "
+                                 "spans ('southbound I-91'). Gold is LORE "
+                                 "output revised by hand, no agreement reported."),
     "test": Scoring("toponyms", "all", adjectival=False,
                     gold_levels=("toponym", "description")),
 }
 
 # Which part of each dataset is held out is set by ``[splits.mode]`` (splits.py, Q8).
+
+# Members trained on a dataset, which therefore never vote on it in development
+# (their single-member score is still reported, marked). nLORE was built and
+# evaluated on FGLOCTweet (Fernández-Martínez 2022, §4; Fernández-Martínez and
+# Periñán-Pascual 2021b), so its FGLOCTweet output would inflate member selection,
+# weights and calibration.
+TRAINED_ON: dict[str, tuple[str, ...]] = {"fgloctweet": ("nlore",)}
+
+
+def members_for(dataset: str, members: Iterable[str]) -> list[str]:
+    """The members allowed to vote on ``dataset`` (those not trained on it)."""
+    return [m for m in members if m not in TRAINED_ON.get(dataset, ())]
 
 
 # ── record construction ────────────────────────────────────────────────────
@@ -424,10 +466,103 @@ def read_gandr(path: Path) -> tuple[list[dict], IngestStats]:
     return out, stats
 
 
+FGLOC_TAGS = {"B_LOCATION", "M_LOCATION", "E_LOCATION", "S_LOCATION", "O"}
+
+
 def read_fgloctweet(path: Path) -> tuple[list[dict], IngestStats]:
-    raise NotImplementedError(
-        f"FGLOCTweet's file format has not been inspected yet. Place the file at {path} "
-        "and the loader will be written against it (see docs/LOCREF.md, open items).")
+    """FGLOCTweet: one token per line, tab-separated, BIOES tags in the last field.
+
+    Format of the pinned copy (inspected 1 Dec 2026): CRLF lines, a blank line
+    between tweets, fields ``token  POS  f1  f2  f3  tag``; 1,063 tweets carry one
+    numeric field fewer, and one row has four fields (a damaged character swallowed
+    a tab), so the token is always the first field and the tag the last. There is
+    no tweet id and no original text, so:
+
+    * the text is the tokens joined by single spaces (no detokenisation is
+      attempted, so nothing is guessed), and offsets refer to that text;
+    * ``doc_id`` is the tweet's position in the file (five digits, counted before
+      duplicates are removed, so ids stay stable).
+
+    The file is not valid UTF-8: 21 bytes in 14 tokens are remains of characters
+    the distribution already replaced by "?" ("Petr?\x83??polis"). It is decoded as
+    Latin-1, which keeps every byte, and the affected tweets are counted.
+
+    BIOES is read leniently, as conlleval does: B or S opens a span; M or E with no
+    open span opens one; E or S closes it; O, B or S while a span is open closes
+    the open span at the previous token. Each such repair is counted (15 in the
+    pinned copy). Exact duplicate tweets (same tokens; 89 copies of 24 texts,
+    mostly "user … url") are dropped, keeping the first, so a duplicate cannot sit
+    on both sides of a split; a duplicate whose tags differ is counted.
+    """
+    stats = IngestStats("fgloctweet")
+    raw = path.read_bytes()
+    text_all = raw.decode("latin-1")
+    tweets: list[list[list[str]]] = []
+    cur: list[list[str]] = []
+    for line in text_all.replace("\r\n", "\n").split("\n"):
+        if not line.strip():
+            if cur:
+                tweets.append(cur)
+                cur = []
+            continue
+        cur.append(line.split("\t"))
+    if cur:
+        tweets.append(cur)
+
+    notes = {"tweets_in_file": len(tweets), "rows_not_6_fields": 0, "bioes_repairs": 0,
+             "duplicates_dropped": 0, "duplicates_with_other_tags": 0,
+             "tweets_with_damaged_bytes": 0}
+    seen: dict[str, tuple[str, ...]] = {}
+    out = []
+    for i, rows in enumerate(tweets):
+        tokens = [r[0] for r in rows]
+        tags = [r[-1].strip() for r in rows]
+        notes["rows_not_6_fields"] += sum(1 for r in rows if len(r) != 6)
+        unknown = set(tags) - FGLOC_TAGS
+        if unknown:
+            raise ValueError(f"{path}: tweet {i}: unknown tags {sorted(unknown)}")
+        text = " ".join(tokens)
+        if text in seen:
+            notes["duplicates_dropped"] += 1
+            if seen[text] != tuple(tags):
+                notes["duplicates_with_other_tags"] += 1
+            continue
+        seen[text] = tuple(tags)
+        if any(ord(c) > 127 for c in text):
+            notes["tweets_with_damaged_bytes"] += 1
+
+        starts, pos = [], 0
+        for t in tokens:
+            starts.append(pos)
+            pos += len(t) + 1
+        spans: list[tuple[int, int]] = []
+        open_at: int | None = None
+
+        def close(last: int) -> None:
+            spans.append((starts[open_at], starts[last] + len(tokens[last])))
+
+        for k, tag in enumerate(tags):
+            p = tag[0]
+            if open_at is not None and p in "OBS":
+                notes["bioes_repairs"] += 1
+                close(k - 1)
+                open_at = None
+            if p in "BS" or (p in "ME" and open_at is None):
+                if p in "ME":
+                    notes["bioes_repairs"] += 1
+                open_at = k
+            if p in "ES":
+                close(k)
+                open_at = None
+        if open_at is not None:
+            notes["bioes_repairs"] += 1
+            close(len(tokens) - 1)
+
+        gold = [{"start": s, "end": e, "text": text[s:e], "level": "reference",
+                 "usage": None, "source_type": "LOCATION"} for s, e in spans]
+        out.append(article("fgloctweet", f"{i:05d}", text, gold, stats, source="twitter"))
+    stats.dropped_examples.append({"format": notes})
+    return out, stats
 
 
 READERS: dict[str, Callable[[Path], tuple[list[dict], IngestStats]]] = {

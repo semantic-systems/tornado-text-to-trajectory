@@ -65,9 +65,18 @@ def labelled_candidates(lay, model, part):
                 rec = llm.get(a["doc_id"])
                 if not rec or rec["status"] != "ok":
                     continue
-                gold = {(g["start"], g["end"]) for g in a["gold"] if g["level"] == level}
+                # "reference" gold (FGLOCTweet) does not say toponym or description: a
+                # candidate of either level is correct when it matches such a span exactly.
+                gold = {(g["start"], g["end"]) for g in a["gold"]
+                        if g["level"] in (level, "reference")}
+                sc = ds.SCORING[name]
                 for c in place_mentions(a["text"], rec["mentions"], rec.get("confidence"),
                                         rec.get("nested_confidence")):
+                    # Under view "units" (FGLOCTweet) a description outside the dataset's
+                    # unit is scored through its toponyms, so it has no label of its own.
+                    if (sc.view == "units" and c.level == "description"
+                            and c.category not in sc.whole_categories + sc.whole_if_single):
+                        continue
                     if c.level == level and c.confidence is not None:
                         rows[level].append((a["doc_id"], c.confidence, int((c.start, c.end) in gold)))
     return rows
@@ -130,7 +139,9 @@ def cmd_run(a, s) -> int:
         if adjudicator and disputed:
             adj_stats = adjudicate(decisions, by_id, adjudicator, s2)
         meta = {"dataset": name, "part": a.part, "split_provisional": split.get("provisional"),
-                "llm_model": a.llm_model, "members": members, "use_llm": not a.no_llm,
+                "llm_model": a.llm_model, "members": ds.members_for(name, members),
+                "members_excluded": [m for m in members if m not in ds.members_for(name, members)],
+                "use_llm": not a.no_llm,
                 "adjudicated": bool(adjudicator), "adjudicator_model": a.adjudicator_model,
                 "overrides": overrides, "provenance": s2.provenance(),
                 "decisions": n_dec, "disputed": len(disputed),

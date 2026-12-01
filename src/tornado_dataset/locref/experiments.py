@@ -76,7 +76,7 @@ class Layout:
 
 
 TOPONYM_SETS = ("lgl", "geovirus", "trnews", "geowebnews")
-DESCRIPTION_SETS = ("harvey2017",)
+DESCRIPTION_SETS = ("harvey2017", "fgloctweet")      # FGLOCTweet: one "reference" level (datasets.py)
 
 
 def development_sets(settings: Settings, names: Iterable[str]) -> list[str]:
@@ -168,6 +168,7 @@ def run_ensemble(lay: Layout, settings: Settings, dataset: str, part: str, llm_m
     if use_llm and llm_model and not llm:
         raise FileNotFoundError(f"no LLM output for {dataset}/{part} from {llm_model} "
                                 "(run scripts/63_run_llm_extractor.py)")
+    members = ds.members_for(dataset, members)        # never a member trained on this dataset
     spans = member_spans(lay, members, dataset, part) if members else {}
     s = settings.with_overrides({"vote.members": members, "vote.use_llm": use_llm})
     cal = calibration.load(lay.calibration())
@@ -221,14 +222,15 @@ def gold_spans(article: dict[str, Any], sc: ds.Scoring) -> list[dict[str, Any]]:
 
 
 def score_system(arts: list[dict[str, Any]], refs: dict[str, list[Decision]], dataset: str,
-                 settings: Settings, mode: str) -> dict[str, Any]:
-    sc = ds.SCORING.get(dataset, ds.SCORING["test"])
+                 settings: Settings, mode: str, sc: ds.Scoring | None = None) -> dict[str, Any]:
+    sc = sc or ds.SCORING.get(dataset, ds.SCORING["test"])
     ev = settings["evaluation"]
     per_doc, cats_g, cats_p, usage_rows = [], [], [], []
     for a in arts:
         g = gold_spans(a, sc)
         gs = [(x["start"], x["end"]) for x in g]
-        ps = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+        ps = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival,
+                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
         per_doc.append((ps, gs, a["text"]))
         cats_g.append((ps, gs, [x.get("category") or x.get("source_type") or "none" for x in g]))
         by_span = {(d.start, d.end): d for d in refs.get(a["doc_id"], [])}
