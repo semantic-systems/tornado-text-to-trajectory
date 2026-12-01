@@ -889,6 +889,35 @@ places highlighted. Strengths and checks start hidden (`b` shows them), so
 browsing does not bias the hand check; a sheet row id (`s012`) in the search
 finds its tornado.
 
+### Validation slice and held-out rest — `scripts/45_silver_validation_split.py`
+
+The silver news is split once into a ~10% **validation slice** for development
+and a **held-out rest** for a later, pre-registered evaluation (agreed with Kai,
+2026-11-29). The pool is news with usable text at strength strong, medium or
+episode (`text.silver_slice.in_pool`). The unit is the **episode group**: copy
+groups (stage 39's `story_id`) and episodes are joined whenever one text or one
+copy group touches several episodes, so no held-out text shares an episode with
+the slice. The slice is the best-balanced of 5,000 random draws (rerandomisation;
+link level, corpus, period, geometry, strength, publication lag), seed 20261129.
+
+The split is **frozen** in git: `outputs/annotation/wikipedia_silver_split.csv`
+(ids only) and `wikipedia_silver_split.json` (the draw's parameters). A rerun
+applies the list and never redraws: listed texts keep their side, texts new
+since a stage 44 rerun take the side of their episodes and are appended. Only
+`--refreeze` draws anew, which spends the held-out rest.
+
+```bash
+python scripts/45_silver_validation_split.py              # apply the frozen split
+python scripts/45_silver_validation_split.py --refreeze   # draw anew (only before anything is read)
+```
+
+Analyses read the slice through `text.silver_slice.load()` — one row per copy
+group with title, body, lead, the target's hazards, places, counties and true
+dates — which reads the side from the frozen list, refuses a pool text the list
+does not know, and refuses the held-out side unless `allow_heldout=True`.
+Checking the silver *labels* by hand (the stage 44 sheet, the viewer) is not
+reading in this sense and may cover both sides (decided 2026-12-01).
+
 
 ### Full-text quality — `33_fetch_fulltext.py quality`
 

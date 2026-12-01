@@ -110,6 +110,7 @@ python scripts/41_qa_links.py          # score annotations -> outputs/link_qa_re
 python scripts/42_analyze_news_time.py # the corpus in time -> news_time_report.md
 python scripts/43_corpus_atlas.py --events-only  # all three corpora as a set
 python scripts/44_wikipedia_silver_links.py  # silver links: Wikipedia text + cited news -> tornadoes, via NCEI ids
+python scripts/45_silver_validation_split.py  # frozen 10% validation slice / held-out rest, by episode group
 python scripts/figures_wikipedia.py          # figures for docs/WIKIPEDIA.md
 
 # 5x  method studies

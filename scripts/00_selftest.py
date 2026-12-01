@@ -53,6 +53,7 @@ MODULES = [
     "tornado_dataset.text.overlap", "tornado_dataset.text.wikipedia",
     "tornado_dataset.text.refcoverage", "tornado_dataset.text.citednews",
     "tornado_dataset.text.wikifacts", "tornado_dataset.text.silver",
+    "tornado_dataset.text.silver_slice",
     "tornado_dataset.text.records",
     "tornado_dataset.text.same_source", "tornado_dataset.text.same_source_view",
     "tornado_dataset.text.official",
@@ -628,6 +629,26 @@ def silver_links_check_against_storm_events() -> None:
     got = dict(zip(items.item_id, zip(items.tornado_key, items.strength)))
     assert got == {"m2": ("t1", "medium"), "m3": ("t2", "strong")} and conflicts == 1, \
         "a story two links tie to different tornadoes is dropped; rejected links name nothing"
+
+
+
+def silver_split_keeps_episodes_on_one_side() -> None:
+    """The pool rule and the side of a text, as stage 45 and silver_slice.load use them."""
+    import pandas as pd
+    from tornado_dataset.text import silver_slice as ss
+    val = {"e1", "e2"}
+    assert ss.split_of(["e1", "e2"], val) == "validation"
+    assert ss.split_of(["e1", "e9"], val) == "straddle", "one episode outside is not validation"
+    assert ss.split_of(["e9"], val) == "heldout"
+    assert ss.split_of([], val) == "heldout", "a text without an episode is held out, not guessed"
+    rows = pd.DataFrame({
+        "text_uid": ["a", "b", "c", "d", "e"], "story_id": ["s1", None, None, None, None],
+        "text_kind": ["cited_news", "lexisnexis", "wikipedia_passage", "cited_news", "cited_news"],
+        "strength": ["strong", "episode", "strong", "weak", "medium"],
+        "text_quality": ["good", "lexisnexis", "", "good", "partial"]})
+    assert ss.in_pool(rows).tolist() == [True, True, False, False, False], \
+        "pool: news with usable text at strong, medium or episode"
+    assert ss.copy_group(rows).tolist() == ["s1", "b", "c", "d", "e"]
 
 
 def kappa_corrects_for_rare_flags() -> None:
@@ -1595,6 +1616,7 @@ for name, fn in [
     ("citations know prose from tables", citations_know_prose_from_tables),
     ("table rows match their section", table_rows_match_their_section),
     ("silver links check against Storm Events", silver_links_check_against_storm_events),
+    ("silver split keeps episodes on one side", silver_split_keeps_episodes_on_one_side),
     ("kappa corrects for rare flags", kappa_corrects_for_rare_flags),
     ("full-text bodies keep both labels apart", fulltext_bodies_keep_both_labels_apart),
     ("cross-corpus reads either edge direction", cross_corpus_reads_either_edge_direction),

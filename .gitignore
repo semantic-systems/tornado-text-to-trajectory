@@ -26,6 +26,9 @@ venv/
 !/outputs/annotation/
 /outputs/annotation/*
 !/outputs/annotation/*_labels.csv
+# The frozen silver validation/held-out split (ids only, stage 45)
+!/outputs/annotation/wikipedia_silver_split.csv
+!/outputs/annotation/wikipedia_silver_split.json
 /outputs/figures/
 
 # Scratch space, never shared

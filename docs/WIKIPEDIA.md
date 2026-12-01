@@ -251,6 +251,16 @@ duplicates are flagged, not removed (61 tornadoes have both an article and a
 summarising outbreak section, see `summarises`; syndicated copies, see
 `story_primary`).
 
+**Validation slice (stage 45).** The news of the pool (strong, medium and
+episode links with usable text: 2,337 texts in 2,301 copy groups) is split by
+episode group into a validation slice of 231 copy groups (10.0%; 21 episode
+groups, 37 episodes) and a held-out rest that is not read until a pre-registered
+evaluation. The split is frozen in `outputs/annotation/wikipedia_silver_split.csv`;
+read the slice with `text.silver_slice.load()`. With only 21 episode groups the
+balance is fair, not exact: SPC-track-only links are 3% of the slice against 13%
+of the rest, 2016–20 is 16% against 25% (`outputs/wikipedia_silver_split_report.md`).
+Hand-checking the labels is not reading and may cover both sides.
+
 ## Where to look
 
 ### Tools
