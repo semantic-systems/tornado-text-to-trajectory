@@ -12,6 +12,7 @@ infer a disaster's spatial footprint from text.
    Geometry, and how text attaches to it.
 3. [docs/PIPELINE.md](docs/PIPELINE.md) — per-stage detail.
 4. [docs/FINDINGS.md](docs/FINDINGS.md) — what the project has measured so far.
+5. [docs/WIKIPEDIA.md](docs/WIKIPEDIA.md) — Wikipedia as text source, coverage yardstick and silver labels: files, viewers, numbers; [docs/methods_wikipedia.md](docs/methods_wikipedia.md) is its draft methods section.
 
 ## Data sources
 
@@ -86,6 +87,10 @@ python scripts/23_import_lexisnexis.py # LexisNexis RTF exports (by hand) -> art
 python scripts/24_import_record_text.py # Storm Events narratives + DAT comments (oracle)
 python scripts/25_find_same_source_edits.py # which official texts are edits of one account
 python scripts/25_find_same_source_edits.py samples # ...a page of samples to check by eye
+python scripts/26_discover_wikipedia.py  # Wikipedia tornado pages + list census
+python scripts/27_wikipedia_reference_coverage.py match  # cited news vs LexisNexis (after extract, fetch)
+python scripts/28_wikipedia_passages.py  # Wikipedia passages as text records
+python scripts/29_wikipedia_cited_news.py  # news cited by Wikipedia, not in LexisNexis, as text records
 
 # 3x  text selection, enrichment, linking
 python scripts/30_filter_media_cloud.py run    # LLM relevance labels
@@ -103,6 +108,8 @@ python scripts/40_sample_annotation.py # blind validation sheets
 python scripts/41_qa_links.py          # score annotations -> outputs/link_qa_report.md
 python scripts/42_analyze_news_time.py # the corpus in time -> news_time_report.md
 python scripts/43_corpus_atlas.py --events-only  # all three corpora as a set
+python scripts/44_wikipedia_silver_links.py  # silver links: Wikipedia text + cited news -> tornadoes, via NCEI ids
+python scripts/figures_wikipedia.py          # figures for docs/WIKIPEDIA.md
 
 # 5x  method studies
 python scripts/50_watch_systems.py run        # SPC watch systems (fetch + link)
@@ -112,6 +119,8 @@ python scripts/50_watch_systems.py sheets     # hand checks, then: review, check
 # tool
 python scripts/viewer.py               # browse the corpus at localhost:8799
 python scripts/viewer.py --corpus mediacloud  # inspect retrieved full texts
+python scripts/viewer.py --corpus silver      # silver links: tornado path + linked Wikipedia and news
+python scripts/browse_wikipedia.py    # browse the Wikipedia tables at localhost:8001 (Datasette)
 ```
 
 Numbers are not contiguous: gaps leave room for stages to come. The

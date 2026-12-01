@@ -337,3 +337,96 @@ LINK_HAZARD_MIN_SCORE = 0.3
 OVERLAP_DATE_TOLERANCE_DAYS = 3
 OVERLAP_TITLE_SIMILARITY = 0.72     # same story, different desk edit
 OVERLAP_TITLE_SIMILARITY_STRICT = 0.90   # accept without a source match
+
+# ── Wikipedia (stage 26) ─────────────────────────────────────────────────────
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
+# Wikimedia asks for serial requests and no hard rate; 0.2 s keeps a full
+# discovery run to a few minutes. Wikidata is stricter: its query service was
+# refusing everything above 1 req/min during probing (2026-10-21), so discovery
+# uses the ordinary Wikidata search API instead, at 1 s.
+WIKIPEDIA_MIN_REQUEST_INTERVAL = 0.2
+WIKIDATA_MIN_REQUEST_INTERVAL = 1.0
+
+# Only these two kinds of page are text sources. Per-tornado rows in the monthly
+# and per-outbreak "List of …" pages paraphrase the NCEI narrative they cite, so
+# they would enter the corpus as near-oracle text dressed as independent text;
+# they are kept for lookup (the NCEI event ids they cite) and nothing else.
+# The yearly "Tornadoes of <year>" pages are global; only their US event
+# sections are text (see wikipedia.yearly_sections).
+WIKIPEDIA_TEXT_KINDS = ("tornado", "outbreak", "yearly")
+
+# Where the census lists live: every monthly/seasonal US list, and the lists
+# split off from large outbreak articles. Their rows are the tornado census.
+WIKIPEDIA_CENSUS_CATEGORIES = (
+    "Category:Lists of tornadoes in the United States by time",
+    "Category:Lists of tornadoes by outbreak",
+)
+# Hand-curated overview pages whose links are a discovery channel of their
+# own — suggested as entry points and checked on 2026-10-26, when none of them
+# linked an in-scope page the other channels had missed.
+WIKIPEDIA_HUB_PAGES = (
+    "List of North American tornadoes and tornado outbreaks",
+    "List of F5, EF5, and IF5 tornadoes",
+    "List of F4, EF4, and IF4 tornadoes",
+    "List of F4, EF4, and IF4 tornadoes (2020–present)",
+    "List of F3, EF3, and IF3 tornadoes (2020–present)",
+)
+
+# Wikidata classes whose items are discovery candidates: tornado (Q8081) and
+# tornado outbreak (Q2696963), checked against known articles on 2026-10-21.
+WIKIDATA_CLASSES = ("Q8081", "Q2696963")
+
+# Full-text search catches articles that are missing from the year categories
+# and navboxes. Each query is kept narrow; anything off-topic it returns is
+# classified out later rather than trusted.
+WIKIPEDIA_SEARCH_QUERIES = (
+    'hastemplate:"Infobox weather event/Tornado"',
+    'hastemplate:"Infobox weather event" intitle:outbreak',
+    'intitle:"tornado outbreak"',
+    'intitle:tornado incategory:"Tornado outbreaks in the United States"',
+)
+
+# The parent heading under which an outbreak article gives each significant
+# tornado its own subsection. Matched case-insensitively against level-2
+# headings; an outbreak article with none of these is listed in the report.
+WIKIPEDIA_TORNADO_SECTION_PARENTS = (
+    "confirmed tornadoes", "notable tornadoes", "tornadoes",
+    "tornado summary", "significant tornadoes",
+)
+
+# ── Wikipedia reference coverage (stage 27) ─────────────────────────────────
+# The title tiers reuse OVERLAP_DATE_TOLERANCE_DAYS and the OVERLAP_TITLE_*
+# thresholds above, so "same story" means the same thing here as in the atlas.
+# The weak tier widens the window to a week — print editions run a day or two
+# behind the web copy Wikipedia cites, and corrections run later still — and
+# accepts partial headline agreement, but only within the same outlet.
+WIKI_REF_FUZZY_DATE_DAYS = 7
+WIKI_REF_FUZZY_JACCARD = 0.5
+WIKI_REF_FUZZY_CONTAINMENT = 0.75
+# A near-identical headline from a *different* outlet is accepted as syndicated
+# copy only when it is long enough to be distinctive: "Tornado hits town" is
+# five words and matches a dozen unrelated stories.
+WIKI_REF_SYNDICATED_MIN_TOKENS = 5
+# Content tier: 8-word shingles, one in eight kept by hash, so the LexisNexis
+# index fits in memory. Half the cited article's sampled shingles must appear in
+# one LexisNexis body — wire copy trimmed by a local desk still clears that, a
+# different article about the same tornado does not — and the dates must be
+# within two weeks, so a later article quoting the first does not count.
+WIKI_REF_SHINGLE_WORDS = 8
+WIKI_REF_SHINGLE_SAMPLE = 8
+WIKI_REF_MIN_SHINGLES = 8          # ≈ 70 words of text before a containment means anything
+WIKI_REF_CONTENT_CONTAINMENT = 0.5
+WIKI_REF_CONTENT_DATE_DAYS = 14
+
+# ── Stage 28: Wikipedia passages ─────────────────────────────────────────────
+# A passage counts as post-survey when its pinned revision is at least this many
+# days after the event: NWS surveys finish within days and Storm Data is final
+# about two months after the month ends, so 90 days is past both.
+WIKI_SURVEY_LAG_DAYS = 90
+# Shorter passages are headings over a table, not prose.
+WIKI_MIN_PASSAGE_WORDS = 30
+# A passage is flagged derived_from_oracle when at least this share of the
+# references cited from it are NWS/NOAA products (provisional rule; the real
+# test, text overlap with the NCEI narrative, needs the hazard tables).
+WIKI_ORACLE_REF_SHARE = 0.5
