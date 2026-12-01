@@ -50,7 +50,11 @@ MODULES = [
     "tornado_dataset.text.fulltext_corpus",
     "tornado_dataset.text.linking", "tornado_dataset.text.matching",
     "tornado_dataset.text.corpora",
-    "tornado_dataset.text.overlap", "tornado_dataset.text.records",
+    "tornado_dataset.text.overlap", "tornado_dataset.text.wikipedia",
+    "tornado_dataset.text.refcoverage", "tornado_dataset.text.citednews",
+    "tornado_dataset.text.wikifacts", "tornado_dataset.text.silver",
+    "tornado_dataset.text.silver_slice",
+    "tornado_dataset.text.records",
     "tornado_dataset.text.same_source", "tornado_dataset.text.same_source_view",
     "tornado_dataset.text.official",
 ]
@@ -115,7 +119,10 @@ from tornado_dataset.text import fulltext, labelling, lexisnexis_filter  # noqa:
 from tornado_dataset.text import matching, mediacloud                    # noqa: E402
 from tornado_dataset.text import gdelt                                   # noqa: E402
 from tornado_dataset.text import corpora                                 # noqa: E402
+from tornado_dataset.text import wikipedia                               # noqa: E402
+from tornado_dataset.text import refcoverage                             # noqa: E402
 from tornado_dataset.text import fulltext_corpus                         # noqa: E402
+from tornado_dataset.text import wikifacts, silver                         # noqa: E402
 
 
 def evidence_windows_reach_late_mentions() -> None:
@@ -244,6 +251,466 @@ def body_key_is_content_derived() -> None:
     a = lexisnexis_filter.body_key(pd.Series(["A tornado struck the town."]))
     b = lexisnexis_filter.body_key(pd.Series(["a  TORNADO struck the town!"]))
     assert a.iloc[0] == b.iloc[0], "normalisation should make these identical"
+
+
+def wikipedia_sections_are_per_tornado() -> None:
+    text = ("== Meteorological synopsis ==\nA trough.\n"
+            "== Confirmed tornadoes ==\n{{Main|List of tornadoes in X}}\n"
+            "=== Tuscaloosa–Birmingham, Alabama ===\n{{Main|2011 Tuscaloosa–Birmingham tornado}}\n"
+            "The tornado touched down<ref>{{cite news|title=T}}</ref> southwest of town.\n"
+            "==== Aftermath ====\nMore words here.\n"
+            "=== April 27 event ===\n{| class=wikitable\n|-\n| EF4 \n|}\n"
+            "=== Cullman–Arab, Alabama ===\nAn EF4 struck Cullman.\n"
+            "== Aftermath ==\nRecovery.\n")
+    secs = wikipedia.tornado_sections(text)
+    assert [(s["heading"], s["section_type"]) for s in secs] == [
+        ("Tuscaloosa–Birmingham, Alabama", "tornado"), ("April 27 event", "day"),
+        ("Cullman–Arab, Alabama", "tornado")], secs
+    assert secs[1]["prose_words"] == 0, "a day section that is only a table is empty"
+    assert secs[0]["main_article"] == "2011 Tuscaloosa–Birmingham tornado"
+    assert secs[0]["prose_words"] == 11, secs[0]     # level-4 child kept, ref stripped
+
+
+def wikipedia_pages_are_classified_and_scoped() -> None:
+    page = {"title": "Tornado outbreak of April 25–28, 2024", "templates": set(),
+            "categories": {"Category:Tornadoes in Iowa", "Category:Tornadoes of 2024"}}
+    page.update(kind=wikipedia.classify(page), year=wikipedia.event_year(page),
+                us_states=wikipedia.us_states(page))
+    assert (page["kind"], page["year"], page["us_states"]) == ("outbreak", 2024, ["Iowa"])
+    assert wikipedia.scope(page, range(2010, 2026)) == "in_scope"
+    canada = {"title": "2011 Goderich tornado", "templates": set(),
+              "categories": {"Category:Tornadoes in Ontario"}}
+    assert wikipedia.us_states(canada) == []
+    georgia = {"categories": {"Category:Tornadoes in Georgia (country)"}}
+    assert wikipedia.us_states(georgia) == [], "the country is not the state"
+    assert wikipedia.classify({"title": "List of United States tornadoes in May 2024",
+                               "templates": set()}) == "list"
+    assert wikipedia.classify({"title": "December 2021 tornado outbreak", "templates": set(),
+                               "categories": {"Category:Disambiguation pages"}}) == "disambiguation"
+    box = {"Template:Infobox weather event/Tornado"}
+    assert wikipedia.classify({"title": "2013 Moore tornado", "templates": box}) == "tornado"
+    assert wikipedia.classify({"title": "February 13–17, 2021 North American winter storm",
+                               "templates": box}) == "other", \
+        "a winter storm's tornado infobox does not make the storm a tornado article"
+
+
+def cited_news_is_found_in_media_cloud() -> None:
+    """A citation is in Media Cloud by its URL, or by headline in its own outlet;
+    another outlet's copy is only the syndicated story."""
+    import pandas as pd
+    from tornado_dataset.text import refcoverage as rc
+    mc = rc.mediacloud_frame(pd.DataFrame({
+        "id": ["m1", "m2", "m3"], "publish_date": ["2013-05-20", "2013-05-21", "2013-05-21"],
+        "title": ["Tornado hits Moore", "Moore tornado death toll rises to 24 after search",
+                  "Moore tornado death toll rises to 24 after search"],
+        "url": ["https://www.koco.com/a/1?utm_source=x", "https://koco.com/b-new",
+                "https://wral.com/c"],
+        "media_name": ["koco.com", "www.koco.com", "wral.com"],
+        "primary": ["EVENT", "EVENT", "EVENT"]}))
+    base = {"work": "", "publisher": "", "agency": "", "via": "", "date_precision": "day",
+            "page_years": "2013"}
+    articles = pd.DataFrame([
+        {**base, "article_key": "a", "url": "http://koco.com/a/1", "domain": "koco.com",
+         "title": "Something else entirely here", "pub_date": "2013-05-20"},
+        {**base, "article_key": "b", "url": "https://koco.com/b-old", "domain": "koco.com",
+         "title": "Moore tornado death toll rises to 24 after search", "pub_date": "2013-05-21"},
+        {**base, "article_key": "c", "url": "https://kfor.com/c", "domain": "kfor.com",
+         "title": "Moore tornado death toll rises to 24 after search", "pub_date": "2013-05-21"}])
+    m = rc.mediacloud_matches(articles, mc)
+    tiers = m.groupby("article_key").tier.agg(set).to_dict()
+    assert tiers["a"] == {"url"}, "scheme, www and tracking parameters do not hide a URL"
+    assert "title_outlet" in tiers["b"], "a moved URL is still the outlet's article"
+    assert tiers["c"] == {"title_syndicated"}, "another outlet's copy is the story, not the article"
+    assert rc.DomainOutlets(["www.koco.com"]).sources_for("koco.com") == {"koco.com"}
+
+
+def wikipedia_references_keep_their_section() -> None:
+    text = ("Lead.<ref name=nws>{{cite web|url=https://www.weather.gov/x|title=Survey"
+            "|publisher=National Weather Service}}</ref>\n"
+            "== Confirmed tornadoes ==\n=== Cullman, Alabama ===\n"
+            "Hit.<ref>{{cite news|url=https://web.archive.org/web/2011/http://al.com/a"
+            "|title=Cullman hit|work=AL.com|date=April 28, 2011}}</ref>"
+            "<ref name=nws/><ref group=note>An aside.</ref>\n")
+    refs = {r["ref_key"]: r for r in wikipedia.extract_references(text)}
+    assert len(refs) == 2, "the footnote group is not a source"
+    nws = refs["name:nws"]
+    assert nws["n_citations"] == 2 and nws["sections"] == "(lead) | Confirmed tornadoes > Cullman, Alabama"
+    assert wikipedia.classify_reference(nws) == "nws"
+    news = next(r for k, r in refs.items() if k.startswith("anon:"))
+    assert news["url"] == "http://al.com/a" and news["archive_url"].startswith("https://web.archive.org")
+    assert (news["pub_date"], news["date_precision"]) == ("2011-04-28", "day")
+    assert wikipedia.classify_reference(news) == "news"
+    assert wikipedia.parse_cite_date("April 2011") == ("2011-04-01", "month")
+    # A heading followed by an HTML comment is still a heading: its references
+    # are not credited to the section before it.
+    text = ("== Confirmed tornadoes ==\n=== Saloma, Kentucky ===\nHit.<ref>{{cite news|url=https://a.com/1"
+            "|title=Saloma|work=A}}</ref>\n==Non-tornadic effects== <!--keep this title-->\n"
+            "Snow.<ref>{{cite news|url=https://b.com/2|title=Snow|work=B}}</ref>\n")
+    snow = next(r for r in wikipedia.extract_references(text) if r["title"] == "Snow")
+    assert snow["sections"] == "Non-tornadic effects", snow["sections"]
+
+
+def yearly_sections_keep_us_events_only() -> None:
+    text = ("== Events ==\n=== United States ===\nYear overview in Kansas.\n"
+            "== April ==\n=== April 9–11 (United States) ===\nAn EF3 struck Waxia, Louisiana.\n"
+            "=== April 17 (Indonesia) ===\nA tornado in Java.\n"
+            "== August ==\n=== August 29 – September 2 (Hurricane Ida) ===\n"
+            "Tornadoes in Maryland and New Jersey.\n"
+            "=== September 9 (Typhoon Chanthu) ===\nA waterspout off Taiwan.\n")
+    secs = wikipedia.yearly_sections(text)
+    assert [(s["heading"], s["us_basis"]) for s in secs] == [
+        ("April 9–11 (United States)", "region"),
+        ("August 29 – September 2 (Hurricane Ida)", "storm_prose")], secs
+    assert wikipedia.classify({"title": "Tornadoes of 2021", "templates": set()}) == "yearly"
+
+
+def census_reads_all_three_list_layouts() -> None:
+    old = ("{| class=\"wikitable\"\n|+ List of confirmed tornadoes – Thursday, May 2, 2013\n|-\n"
+           "! EF# !! Location !! County !! State !! Start Coord. !! Time (UTC) !! Path length "
+           "!! Max width !! Summary\n|-\n|bgcolor=#ccc | EF0\n|NE of [[Boca Raton, Florida|Boca Raton]]\n"
+           "|[[Palm Beach County, Florida|Palm Beach]]\n|[[Florida|FL]]\n|{{Coord|26.37|-80.08}}\n"
+           "|1725 – 1727\n|{{convert|0.4|mi|km}}\n|{{convert|50|yd|m}}\n|Roof damage."
+           "<ref>{{cite web|url=https://www.ncei.noaa.gov/access/storm-events-database/event-details/454080}}</ref>\n|}")
+    new = ("{| class=\"wikitable\"\n|+ List of confirmed tornadoes – Wednesday, May 1, 2024\n"
+           "! scope=\"col\" |[[Enhanced Fujita scale|EF#]]\n! Location\n! County / Parish\n! State\n"
+           "! Start Coord.\n! Time (UTC)\n! Path length\n! Max width\n|-\n"
+           "! scope=\"row\" rowspan=\"2\" style=\"background-color:#{{#invoke:Storm categories|color|unk}}\" | EF3\n"
+           "|S of [[Fort Stockton, Texas|Fort Stockton]]\n|[[Pecos County, Texas|Pecos]]\n|[[Texas|TX]]\n"
+           "|{{#invoke:Coordinates|coord|30.87|-102.89}}\n|18:52–18:57\n|unknown\n|unknown\n"
+           "|- class=\"expand-child\"\n| colspan=\"8\" style=\"x\" |A landspout.<ref>"
+           "{{cite report|url=https://www.ncei.noaa.gov/access/storm-events-database/event-details/1175793}}</ref>\n|}")
+    oldest = ("{| class=\"wikitable collapsible\"\n"
+              "!colspan=\"7\"|List of reported tornadoes - Saturday, July 2, 2011\n"
+              "|-\n! [[Enhanced Fujita scale|EF#]] || Location || County || Coord. || Time (UTC) "
+              "|| Path length || Comments/Damage\n|-\n|colspan=\"7\" align=center|[[Colorado]]\n|-\n"
+              "|bgcolor=#{{storm colour|storm}} | " + "'" * 3 + "EF0" + "'" * 3 + "\n"
+              "|SW of [[Akron, Colorado|Akron]]\n|[[Washington County, Colorado|Washington]]\n"
+              "|{{Coord|40.15|-103.20}}\n|2311\n|unknown\n|Brief touchdown.\n|}")
+    c, = wikipedia.list_census(oldest, 2011)
+    assert (c["rating"], c["date"], c["state"], c["county"], c["summary"], c["is_us"]) == (
+        "EF0", "2011-07-02", "Colorado", "Washington", "Brief touchdown.", True), c
+    undated = "===July 4 event===\n" + old.replace(
+        "|+ List of confirmed tornadoes – Thursday, May 2, 2013\n", "").replace("! EF#", " ! EF#")
+    d, = wikipedia.list_census(undated, 2012)
+    assert d["date"] == "2012-07-04", "date from the heading above; indented header still read"
+    a, = wikipedia.list_census(old, 2013)
+    b, = wikipedia.list_census(new, 2024)
+    assert (a["rating"], a["date"], a["county"], a["state"], a["lat"], a["path_length"],
+            a["ncei_event_ids"]) == ("EF0", "2013-05-02", "Palm Beach", "FL", 26.37, "0.4 mi", "454080"), a
+    assert (b["rating"], b["date"], b["location"], b["lon"], b["summary"], b["ncei_event_ids"],
+            b["is_us"]) == ("EF3", "2024-05-01", "S of Fort Stockton", -102.89, "A landspout.",
+                            "1175793", True), b
+
+
+def wikipedia_prose_keeps_path_numbers() -> None:
+    text = ("[[File:Track.png|thumb|left|Map of the track]]The tornado touched down at "
+            "{{convert|1|mi|km}} west of town, moved northeast on a "
+            "{{convert|13.85|mi|km|adj=on}} path with winds of {{convert|120|-|135|mph|abbr=on}}"
+            "{{sfn|NWS|2013}}<ref>{{cite web|url=x}}</ref>.\n"
+            "{{Tornado table start}}\n|-\n| EF1 || Town || 2.1 mi\n|}\nIt lifted near Moore.")
+    plain = wikipedia.plain_text(text)
+    assert plain == ("The tornado touched down at 1 mile west of town, moved northeast on a "
+                     "13.85-mile path with winds of 120–135 mph.\n\nIt lifted near Moore."), plain
+    assert wikipedia.path_cues(plain) == ["touchdown", "motion", "dimension", "lifting"]
+    assert wikipedia.first_date("as in the May 3, 1999 tornado, on May 20 it struck", 2013,
+                                within=("2013-05-19", "2013-06-02")) == "2013-05-20"
+
+
+def wikipedia_article_prose_drops_apparatus() -> None:
+    text = ("{{Infobox weather event|formed=May 20, 2013|path-length={{convert|13.85|mi|km}}}}"
+            "Lead about the outbreak.\n== Synopsis ==\nA trough.\n"
+            "== Confirmed tornadoes ==\nThere were 50.\n=== May 20 event ===\nA busy day.\n"
+            "=== Moore, Oklahoma ===\nThe tornado touched down.\n"
+            "== References ==\n{{Reflist}}\n== See also ==\n* Other\n")
+    whole, spans, _ = wikipedia.article_prose(text)
+    assert "References" not in whole and "Other" not in whole and "touched down" in whole, whole
+    overview, _, kept = wikipedia.article_prose(text, skip_tornado_sections=True)
+    assert "touched down" not in overview and "A busy day." in overview, overview
+    assert "Confirmed tornadoes > Moore, Oklahoma" not in kept
+    assert "Confirmed tornadoes > May 20 event" in kept and "(lead)" in kept
+    assert wikipedia.infobox(text) == {"formed": "May 20, 2013", "path_length": "13.85 miles"}
+
+
+def outlet_names_match_only_their_own_paper() -> None:
+    import pandas as pd
+
+    lexis = pd.DataFrame({"source": [
+        "The Courier-Journal (Louisville, Kentucky)", "The Leader", "Daily News (New York)",
+        "Associated Press State & Local", "The Associated Press", "The Gazette (Montreal)",
+        "CBS News Transcripts CBS EVENING NEWS 6:30 PM EST"], "body": ""})
+    idx = refcoverage.OutletIndex(lexis)
+    assert idx.sources_for("courier-journal.com", ["Courier Journal"]) == {
+        "The Courier-Journal (Louisville, Kentucky)"}
+    assert idx.sources_for("apnews.com", ["Associated Press"]) == {
+        "Associated Press State & Local", "The Associated Press"}
+    assert not idx.sources_for("kentucky.com", ["Lexington Herald-Leader"]), "Leader is not it"
+    assert not idx.sources_for("daytondailynews.com", ["Dayton Daily News"])
+    assert not idx.sources_for("thegazette.com", ["The Gazette"]), "one generic word"
+    assert not idx.sources_for("cbsnews.com", ["CBS News"]), "transcripts are not web articles"
+
+
+def content_tier_sees_through_a_new_headline() -> None:
+    import pandas as pd
+
+    body = ("A powerful tornado tore through the town late Wednesday, destroying dozens of "
+            "homes along Main Street and injuring at least twelve people, officials said. "
+            "The National Weather Service rated the storm EF3 after a survey on Thursday, "
+            "with peak winds estimated at 150 miles per hour along a path of nine miles. ") * 2
+    lexis = pd.DataFrame({"textref_uid": ["a", "b"], "headline": ["x", "y"],
+                          "source": ["S", "S"], "pub_date": ["2020-03-03", "2020-03-03"],
+                          "body": [body + " Local reaction followed.", "An unrelated budget story. " * 30]})
+    best = refcoverage.ShingleIndex(lexis).best(body)
+    assert best["textref_uid"] == "a" and best["containment"] > 0.9, best
+    # The archive copy is requested for the citation's date, else mid-year.
+    assert refcoverage.fetch_date("2021-12-11", "2021") == "2021-12-11"
+    assert refcoverage.fetch_date("", "2013|2014") == "2013-06-01"
+    assert refcoverage.fetch_date("", "") == ""
+
+
+def wikipedia_dates_and_infobox_groups() -> None:
+    assert wikipedia.first_date("February 2025 North American storm complex", 2025) is None
+    assert wikipedia.first_date("from 19 December 2013") == "2013-12-19"
+    assert wikipedia.first_date("May 20–23, 2019") == "2019-05-20"
+    assert wikipedia.plain_text("{{start date|2020|8|10}}") == "August 10, 2020"
+    storm = ("{{Infobox weather event|image=x.png|width=300|formed={{start date|2021|2|13}}}}"
+             "{{Infobox weather event/Winter storm|winds=65}}"
+             "{{Infobox weather event|name=Tornado|formed=February 15, 2021}}"
+             "{{Infobox weather event/Tornado|fujita-scale=EF3|width=880 yards}}")
+    assert wikipedia.infobox(storm)["formed"] == "February 13, 2021"
+    box = wikipedia.infobox(storm, prefer="/tornado")
+    assert box["formed"] == "February 15, 2021" and box["path_width"] == "880 yards", box
+    assert "path_width" not in wikipedia.infobox(storm.split("{{Infobox weather event/Tornado")[0])
+
+
+def cited_news_quality_flags() -> None:
+    from tornado_dataset.text import citednews as cn
+
+    body = ("Tornado rips through Pilger, killing one\nPILGER, Neb. - A tornado destroyed "
+            "much of the small town on Monday, officials said, as storms swept the state.")
+    assert cn.assess("Tornado rips through Pilger, killing one", "", body,
+                     "omaha.com")["text_quality"] == "good"
+    later = cn.assess("Two dead as storms hit Nebraska", "Pilger cleans up", body, "omaha.com")
+    assert later["text_quality"] == "doubtful" and "title_not_found" in later["quality_reasons"]
+    other = cn.assess("Tornado hits Pilger", "Car prices",
+                      "Why are car prices still so high? Dealers say supply is short.", "x.com")
+    assert other["text_quality"] == "unusable" and "different_article" in other["quality_reasons"]
+    wall = cn.assess("Tornado hits Pilger", "", "Before you continue to YouTube\nWe use "
+                     "cookies", "youtube.com")
+    assert wall["text_quality"] == "unusable" and "video_page" in wall["quality_reasons"]
+    victims = "Names of the victims\n" + "\n".join(f"- Person {i}" for i in range(20))
+    assert cn.assess("Names of the victims", "", victims, "x.com")["text_quality"] == "good"
+    assert cn.assess("Tornado hits Pilger", "", "", "x.com")["text_quality"] == "none"
+
+
+def cited_news_story_groups() -> None:
+    from tornado_dataset.text import citednews as cn
+
+    wire = ("A powerful tornado tore through the town late Wednesday destroying dozens of "
+            "homes along Main Street and injuring at least twelve people officials said "
+            "while crews searched the rubble overnight for anyone still trapped inside")
+    texts = {"a": wire, "b": "Local station adds a line. " + wire, "c": "Unrelated " * 40,
+             "d": wire}
+    pairs = cn.overlaps(texts)
+    assert pairs[("a", "b")][0] == 1.0
+    dates = {"a": "2014-06-16", "b": "2014-06-17", "c": "2014-06-16", "d": "2015-06-16"}
+    groups = cn.story_groups(list(texts), {k: "" for k in texts}, dates, pairs)
+    assert groups["a"][0] == groups["b"][0] != groups["c"][0], groups
+    assert groups["d"][0] != groups["a"][0], "a year apart is another story"
+    walls = cn.story_groups(list(texts), {k: "" for k in texts}, dates, pairs, exclude={"b"})
+    assert walls["a"][0] != walls["b"][0]
+
+
+def citations_know_prose_from_tables() -> None:
+    """An NCEI id cited in a day table or an infobox is a fact's, not the prose's."""
+    text = ("{{Infobox weather event|fatalities=3<ref name=box>{{cite web|url=https://www.ncei."
+            "noaa.gov/access/storm-events-database/event-details/111|title=A}}</ref>}}\n"
+            "Lead prose.<ref>{{cite news|url=https://x.com/a|title=News A}}</ref>\n"
+            "== Confirmed tornadoes ==\n=== March 2 event ===\n{| class=wikitable\n|-\n! EF#\n"
+            "|-\n| EF1 <ref>{{cite web|url=https://www.ncei.noaa.gov/access/storm-events-"
+            "database/event-details/222|title=B}}</ref>\n|}\n"
+            "=== Townville, Alabama ===\n{{Infobox weather event/Tornado|fujita-scale=EF3"
+            "<ref>{{cite web|url=https://www.ncei.noaa.gov/access/storm-events-database/event-"
+            "details/333|title=C}}</ref>}}\nThe tornado struck Townville.<ref name=box/>\n")
+    refs = {r["title"]: r for r in wikipedia.extract_references(text)}
+    assert refs["A"]["infobox_sections"] == "(lead)", refs["A"]
+    assert refs["A"]["prose_sections"] == "Confirmed tornadoes > Townville, Alabama", \
+        "a named reuse in prose counts where it is reused"
+    assert refs["News A"]["prose_sections"] == "(lead)"
+    assert refs["B"]["table_sections"] == "Confirmed tornadoes > March 2 event"
+    assert refs["B"]["prose_sections"] == ""
+    assert refs["C"]["infobox_sections"] == "Confirmed tornadoes > Townville, Alabama"
+
+
+def table_rows_match_their_section() -> None:
+    assert wikifacts.place_names("Rolling Fork–Midnight–Silver City, Mississippi") == \
+        ["rolling fork", "midnight", "silver city"]
+    assert wikifacts.place_names("2021 Western Kentucky tornado") == []
+    assert wikifacts.place_names("2011 Joplin tornado") == ["joplin"]
+    assert wikifacts.place_share(["north west point"], "NW of West Point to Pine Mountain")[1] == 1
+    row = lambda d, loc, st="MS", r="EF3", ids="", lat=None: {
+        "date": d, "location": loc, "county": "", "state": st, "rating": r,
+        "ncei_event_ids": ids, "lat": lat, "lon": lat}
+    window = ("2023-03-24", "2023-04-07")
+    rows = [row("2023-03-24", "SW of Rolling Fork to Midnight to NE of Silver City", r="EF4", lat=32.9),
+            row("2023-03-24", "Amory", ids="555", lat=33.9),
+            row("2023-03-26", "NW of West Point to NE of Pine Mountain", st="GA", lat=32.8),
+            row("2023-03-24", "Winona", lat=33.4), row("2023-03-25", "Winona", r="EF1", lat=33.5)]
+    best, how = wikifacts.match_rows("Rolling Fork–Midnight–Silver City, Mississippi",
+                                     {"Mississippi"}, window, rows)
+    assert how == "by_places" and best[0]["rating"] == "EF4", (how, best)
+    assert wikifacts.match_rows("Egypt–Amory, Mississippi", {"Mississippi"}, window, rows,
+                                ids={"555"})[1] == "by_id"
+    assert wikifacts.match_rows("North West Point–Smiths Mill, Georgia", {"Georgia"}, window,
+                                rows)[1] == "by_one_place"
+    assert wikifacts.match_rows("Rolling Fork, Georgia", {"Georgia"}, window, rows)[1] == \
+        "no_match", "a row in another state is not the heading's"
+    assert wikifacts.match_rows("Black Hawk–Winona, Mississippi", {"Mississippi"}, window,
+                                rows)[1] == "ambiguous", "two Winona tornadoes, no rating to choose"
+    assert wikifacts.match_rows("Black Hawk–Winona, Mississippi", {"Mississippi"}, window,
+                                rows, rating="EF3")[1] == "by_one_place"
+
+
+def silver_links_check_against_storm_events() -> None:
+    import pandas as pd
+    se = pd.DataFrame({
+        "EVENT_ID": [1, 2, 3], "TORNADO_KEY": ["setor_1", "setor_1", "setor_3"],
+        "BEGIN_DATE_TIME": ["27-APR-11 15:43:00", "27-APR-11 15:59:00", "20-JUN-25 19:00:00"],
+        "begin_utc": ["2011-04-27 21:43", "2011-04-27 21:59", "2025-06-21 01:00"],
+        "STATE": ["ALABAMA", "ALABAMA", "NORTH DAKOTA"], "CZ_NAME": ["TUSCALOOSA", "JEFFERSON", "CASS"],
+        "TOR_F_SCALE": ["EF3", "EF4", "EF5"], "TOR_LENGTH": [20, 60, 12], "DEATHS_DIRECT": [10, 54, 3],
+        "EVENT_NARRATIVE": ["The tornado entered Tuscaloosa.", "", "Near Enderlin."],
+        "BEGIN_LOCATION": ["TUSCALOOSA", "BIRMINGHAM", "ENDERLIN"],
+        "END_LOCATION": ["COKER", "PINSON", "ENDERLIN"]})
+    assert silver.local_date("27-APR-11 15:43:00") == "2011-04-27"
+    tors = silver.tornadoes(se)
+    assert tors["setor_1"]["rating"] == "EF4" and tors["setor_1"]["event_ids"] == ["1", "2"]
+    good = silver.checks(date="2011-04-27", states={"Alabama"}, places=["tuscaloosa"],
+                         rating="EF4", tornado=tors["setor_1"])
+    assert good["corroborated"] and not good["conflict"] and not good["soft_disagree"]
+    assert silver.status(good) == "linked"
+    far = silver.checks(date="2025-05-16", states={"Illinois"}, places=["marion"], rating="EF4",
+                        tornado=tors["setor_3"])
+    assert far["conflict"] and silver.status(far) == "rejected", "a comparison tornado is caught"
+    start = silver.checks(date="2011-04-25", states={"Alabama"}, places=["tuscaloosa"],
+                          rating="", tornado=tors["setor_1"], within_days=14)
+    assert start["date_ok"], "a section dated by its outbreak's start may be any day of it"
+    gnis = silver.checks(date="2011-04-27", states={"Alabama"}, places=["holt"], rating="",
+                         tornado=tors["setor_1"])
+    assert gnis["place_ok"] is False and gnis["soft_disagree"] and not gnis["conflict"], \
+        "a place the record does not name disagrees softly, it does not reject"
+    gnis = silver.checks(date="2011-04-27", states={"Alabama"}, places=["holt"], rating="",
+                         tornado=tors["setor_1"], path_towns={"Holt"})
+    assert gnis["place_ok"] and gnis["place_basis"] == "near", \
+        "a town on the path (stage 16) is a place of the tornado's"
+    ev = lambda c, *kinds: {**c, "evidence": set(kinds) or {"prose"}}
+    assert silver.choose({"setor_1": ev(good)}) == ("setor_1", "single")
+    assert silver.choose({"setor_1": ev(good, "prose", "infobox"), "setor_3": ev(far)}) \
+        == ("setor_1", "picked"), "one corroborated tornado among a comparison: picked"
+    twin = {**good, "rating_ok": False}
+    assert silver.choose({"a": ev(twin), "b": ev(good)}) == ("b", "close"), \
+        "two corroborated tornadoes: the one more checks agree with, as a close call"
+    assert silver.choose({"a": ev(good), "b": ev(good)}) == (None, "ambiguous")
+    lone = {**good, "rating_ok": None, "place_basis": "near"}
+    other = {**gnis, "rating_ok": None}
+    assert silver.choose({"a": ev(good), "b": ev(other)}) == ("a", "picked"), \
+        "a town near both paths does not tell neighbours apart; a record place does"
+    assert silver.choose({"a": ev(lone), "b": ev(far)}) == ("a", "picked"), \
+        "a town near the path corroborates a tornado whose rival conflicts"
+    assert silver.is_family("2014 Pilger tornado family") and silver.is_family("Northwest Iowa tornadoes")
+    assert not silver.is_family("2011 Joplin tornado")
+    assert silver.family({"a": ev(good), "b": ev(twin), "c": ev(far)}) == ["a", "b"], \
+        "a family is the tornadoes that do not conflict"
+    at = lambda hhmm, lat, lon: (lat, lon, pd.Timestamp(f"2012-03-02 {hhmm}", tz="UTC"))
+    seg = lambda county, b, e: {"county": ("INDIANA", county), "begin": b, "end": e}
+    washington = {"segments": [seg("WASHINGTON", at("19:50", 38.43, -86.19), at("20:08", 38.510, -85.885))]}
+    clark = {"segments": [seg("CLARK", at("20:09", 38.516, -85.868), at("20:25", 38.606, -85.581))]}
+    assert silver.possible_split(washington, clark), "one tornado, its county pieces left unchained"
+    cyclic = {"segments": [seg("WASHINGTON", at("20:09", 38.516, -85.868), at("20:20", 38.6, -85.7))]}
+    assert not silver.possible_split(washington, cyclic), \
+        "a new tornado beside a dying one in the same county is another tornado"
+    later = {"segments": [seg("CLARK", at("20:40", 38.516, -85.868), at("20:50", 38.6, -85.7))]}
+    assert not silver.possible_split(washington, later), "half an hour later is not a continuation"
+    late = silver.news_checks(published="2021-12-09", event_date="2011-04-27",
+                              text="Ten years after Tuscaloosa", places=["tuscaloosa"], counties=[])
+    assert late["timing"] == "retrospective" and late["article_place"] is True, \
+        "an anniversary piece is about the tornado; its timing is recorded, not held against it"
+    assert silver.timing(-3) == "before" and silver.timing(1) == "within_60d" \
+        and silver.timing(None) == "unknown"
+    assert silver.least_certain(["single", "close", "picked"]) == "close"
+    assert "pinson" in tors["setor_1"]["places"], "Storm Data's end towns are places"
+    town = silver.news_checks(published="2011-04-28", event_date="2011-04-27",
+                              text="Damage in Pinson was severe", places=[], counties=[],
+                              towns=tors["setor_1"]["places"])
+    assert town["article_place"] is True
+    off = silver.news_checks(published="2025-07-04", event_date="2025-06-20",
+                             text="Grant County remembers the 1978 Elgin tornado",
+                             places=["enderlin"], counties=tors["setor_3"]["counties"],
+                             towns=tors["setor_3"]["places"])
+    assert off["article_place"] is False and silver.reject_reason("cited_news", off), \
+        "an intact article naming none of the tornado's places is cited for something else"
+    unread = silver.news_checks(published="2025-06-21", event_date="2025-06-20", text="",
+                                places=["enderlin"], counties=[])
+    assert unread["article_place"] is None, "no intact text: absence cannot be shown"
+    headline = silver.news_checks(published="2025-06-21", event_date="2025-06-20", text="",
+                                  title="Enderlin tornado kills three", places=["enderlin"],
+                                  counties=[])
+    assert headline["article_place"] is True, "a headline naming the place counts"
+    comma = silver.news_checks(published="2024-05-22", event_date="2024-05-21",
+                               text="Greenfield, Iowa was hit.", places=["greenfield"], counties=[])
+    assert comma["article_place"] is True, "punctuation after a name does not hide it"
+    assert silver.names_in_prose(["Brimfield"], "The campground in Brimfield was hit.")
+    assert silver.leads_headline(["Brimfield"], "Brimfield Campground Owner: Victim Refused To Leave",
+                                 "The owner said the camper stayed."), "a headline leads with its town"
+    assert not silver.leads_headline(["Power"], "Power outages spread", "power lines fell"), \
+        "a town that is also a word does not count at a headline's start"
+    lead = silver.news_checks(published="2011-06-02", event_date="2011-06-01",
+                              text="The owner said the camper stayed.", places=[], counties=[],
+                              title="Brimfield Campground Owner: Victim Refused To Leave",
+                              path_towns={"Brimfield"})
+    assert lead["article_place"] is True
+    assert not silver.names_in_prose(["Power"], "Power lines fell. The power was out."), \
+        "a gazetteer town that is also a word counts only as a proper name"
+    links = pd.DataFrame({
+        "link_level": ["hazard"] * 4, "text_uid": ["n1", "n2", "n3", "n4"],
+        "tornado_key": ["t1", "t1", "t2", "t3"], "target": ["single", "picked", "single", "single"],
+        "status": ["linked", "linked", "linked", "rejected"],
+        "corroborated": [True, True, True, True],
+        "mediacloud_ids": ["m1|m2", "m2", "m3|m1", "m9"]})
+    items, conflicts = silver.corpus_items(links, "mediacloud_ids")
+    got = dict(zip(items.item_id, zip(items.tornado_key, items.target)))
+    assert got == {"m2": ("t1", "picked"), "m3": ("t2", "single")} and conflicts == 1, \
+        "a story two links tie to different tornadoes is dropped; rejected links name nothing"
+
+
+def silver_split_keeps_episodes_on_one_side() -> None:
+    """The pool rule and the side of a text, as stage 45 and silver_slice.load use them."""
+    import pandas as pd
+    from tornado_dataset.text import silver_slice as ss
+    val = {"e1", "e2"}
+    assert ss.split_of(["e1", "e2"], val) == "validation"
+    assert ss.split_of(["e1", "e9"], val) == "straddle", "one episode outside is not validation"
+    assert ss.split_of(["e9"], val) == "heldout"
+    assert ss.split_of([], val) == "heldout", "a text without an episode is held out, not guessed"
+    rows = pd.DataFrame({
+        "text_uid": list("abcdefgh"), "story_id": ["s1"] + [None] * 7,
+        "text_kind": ["cited_news", "lexisnexis", "wikipedia_passage", "cited_news",
+                      "cited_news", "cited_news", "cited_news", "cited_news"],
+        "link_level": ["hazard", "episode", "hazard", "hazard", "hazard", "hazard",
+                       "tornado_set", "hazard"],
+        "target": ["single", "episode", "single", "close", "picked", "single", "family", "picked"],
+        "status": ["linked", "linked", "linked", "linked", "linked", "rejected", "linked", "linked"],
+        "corroborated": [True, None, True, True, True, True, None, False],
+        "text_quality": ["good", "lexisnexis", "", "good", "partial", "good", "good", "good"]})
+    assert ss.in_pool(rows).tolist() == [True, True, False, False, False, False, True, False], \
+        "pool: news with usable text, linked, single/picked and corroborated, or family/episode"
+    assert ss.copy_group(rows).tolist() == ["s1"] + list("bcdefgh")
+    # A copy group spanning both sides (the drone video) pulls its held-out copy
+    # into validation, and that copy's episode group follows; never the reverse.
+    sides = pd.Series(["validation", "heldout", "heldout", "heldout", "validation", "heldout"])
+    episode_group = pd.Series(["eA", "eB", "eB", "eC", "", ""])
+    copy = pd.Series(["drone", "drone", "x", "y", "z", "z2"])
+    got = ss.keep_groups_whole(sides, episode_group, copy).tolist()
+    assert got == ["validation", "validation", "validation", "heldout", "validation", "heldout"], got
 
 
 def kappa_corrects_for_rare_flags() -> None:
@@ -1195,6 +1662,23 @@ for name, fn in [
     ("dedup groups collapse syndication", dedup_groups_collapse_syndication),
     ("title similarity separates stories", title_similarity_separates_stories),
     ("body key is content-derived", body_key_is_content_derived),
+    ("wikipedia sections are per tornado", wikipedia_sections_are_per_tornado),
+    ("wikipedia pages are classified and scoped", wikipedia_pages_are_classified_and_scoped),
+    ("wikipedia references keep their section", wikipedia_references_keep_their_section),
+    ("cited news is found in Media Cloud", cited_news_is_found_in_media_cloud),
+    ("yearly sections keep US events only", yearly_sections_keep_us_events_only),
+    ("census reads all three list layouts", census_reads_all_three_list_layouts),
+    ("wikipedia prose keeps path numbers", wikipedia_prose_keeps_path_numbers),
+    ("wikipedia article prose drops apparatus", wikipedia_article_prose_drops_apparatus),
+    ("outlet names match only their own paper", outlet_names_match_only_their_own_paper),
+    ("content tier sees through a new headline", content_tier_sees_through_a_new_headline),
+    ("wikipedia dates and infobox groups", wikipedia_dates_and_infobox_groups),
+    ("cited news quality flags", cited_news_quality_flags),
+    ("cited news story groups", cited_news_story_groups),
+    ("citations know prose from tables", citations_know_prose_from_tables),
+    ("table rows match their section", table_rows_match_their_section),
+    ("silver links check against Storm Events", silver_links_check_against_storm_events),
+    ("silver split keeps episodes on one side", silver_split_keeps_episodes_on_one_side),
     ("kappa corrects for rare flags", kappa_corrects_for_rare_flags),
     ("full-text bodies keep both labels apart", fulltext_bodies_keep_both_labels_apart),
     ("cross-corpus reads either edge direction", cross_corpus_reads_either_edge_direction),

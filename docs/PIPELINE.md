@@ -751,6 +751,214 @@ articles) and `tulsaworld.com/…/articlepath.aspx?id=…` (2,253) into single
 identifiers that then matched indiscriminately, fabricating 6,559 of 14,018
 Media Cloud ↔ GDELT edges.
 
+### Wikipedia — `scripts/26_…` to `29_…`
+
+English Wikipedia enters twice: as a text source, and as an outside yardstick for
+the news corpora. US tornadoes only, inside the dataset window.
+
+- **Stage 36 (discovery).** Finds the dedicated tornado articles, outbreak
+  articles and yearly "Tornadoes of <year>" pages through six independent
+  channels, pins each page to one revision and stores its wikitext. The "List of
+  … tornadoes" pages are parsed into a **census** (one row per confirmed
+  tornado, with its NCEI event id) — lookup only, never text, since a list row
+  paraphrases the NCEI narrative it cites.
+- **Stage 37 (reference coverage).** Every news article those pages cite is
+  matched against the LexisNexis export (title, syndicated title, full text via
+  publisher or archive.org). A blind hand-check measures each match tier;
+  `outputs/wikipedia_reference_coverage_report.md` has the figures, and the
+  labels are kept in `outputs/annotation/wikipedia_ref_handcheck_labels.csv`.
+  The same `match` checks Media Cloud when `data/processed/mediacloud_filtered.csv.gz`
+  is present — by normalised URL first, since Media Cloud keeps URLs, then by
+  the title tiers with outlets as domains (no content tier: the export has no
+  text) — and reports each held article's stage 30 label and both corpora side
+  by side in `outputs/wikipedia_reference_coverage_mediacloud_report.md`. GDELT
+  is left out: its sweep covers a fraction of the window.
+- **Stage 38 (passages).** Cuts the pinned revisions into text records:
+  `tornado_article` and `tornado_section` (one tornado → hazard level),
+  `outbreak_overview` and `yearly_event` (→ episode level). Each record keeps the
+  text, revision permalink and licence (CC BY-SA 4.0, so the text may be stored),
+  the event date, the NCEI event ids **its own prose** cites, and the
+  independence axes. Wikipedia is never the surveying organisation; a
+  revision at least 90 days after the event is `post_survey`, so these are
+  `independent_retrospective`. `derived_from_oracle` flags passages whose
+  citations are mostly NWS products — a provisional rule until the text can be
+  compared with the NCEI narratives.
+
+  Tables and infoboxes are kept out of the text and become **fact records**
+  (`wikipedia_facts.csv`): every infobox (the page's own, and the one an
+  outbreak article gives each significant tornado) and every row of the
+  confirmed-tornado tables, with date, UTC time, rating, location, counties,
+  path length and width, NCEI ids and the page's Wikidata id. Every citation
+  has a context (prose, table, infobox), so an id cited in a day table is the
+  row's evidence, not the section's. `wikipedia_fact_links.csv` links facts to
+  passages: `infobox_of`; `listed_in_outbreak` (a row of the outbreak's own
+  tables); `same_tornado`, the table row about the tornado a section or article
+  describes, graded by how it was found (`by_id`, `by_places`, `by_one_place`;
+  ambiguous ones get no row). A section whose prose has no date of its own takes
+  its row's. Facts are copied from the surveys and NCEI: oracle data, for
+  labelling and checking links, never the linker's input.
+- **Stage 39 (cited news).** The cited news articles LexisNexis does not hold
+  become text records of their own (`collection = wikipedia_citations`), with
+  or without text; the ones it holds go to a cross-reference table with the
+  LexisNexis `textref_uid`. Each fetched text gets a `text_quality` (good ·
+  doubtful · unusable · none) from the cited headline and the known failure
+  pages (consent walls, site fronts, the same text back for different
+  citations, another article altogether); syndicated copies share a
+  `story_id`; the citing passages are written out as a long table, each with
+  its event date and NCEI ids, as link hints. Bodies stay in `data/`
+  (copyright); the timing axis is provisional until linking.
+
+```bash
+python scripts/36_discover_wikipedia.py
+python scripts/37_wikipedia_reference_coverage.py extract
+python scripts/37_wikipedia_reference_coverage.py fetch      # resumable, hours
+python scripts/37_wikipedia_reference_coverage.py match
+python scripts/38_wikipedia_passages.py                      # no network
+python scripts/39_wikipedia_cited_news.py                    # no network
+python scripts/browse_wikipedia.py                           # browse it all at localhost:8001
+```
+
+`browse_wikipedia.py` loads the Wikipedia tables (passages, cited news, the
+citations between them, pages, refs, census, facts and their links, and the
+silver links of stage 44) into one SQLite file,
+`data/processed/wikipedia_browse.db`, with full-text search on the texts, and
+serves it with [Datasette](https://datasette.io): click a value to filter,
+facet counts above each table, one page per record with its full text. It binds
+to 127.0.0.1 only, since the cited news texts are copyrighted.
+
+### Silver links for the linker — `scripts/44_wikipedia_silver_links.py`
+
+An evaluation set for the news → tornado linker, from links Wikipedia's editors
+drew: a passage's NCEI ids (from its prose, its infobox, or its matched table
+row) resolve through Storm Events' county-segment chains (stage 14) to one
+tornado, and through stage 14's links to DAT hazards and their polygons. The
+news a passage cites inherits its tornado when every tornado-level passage
+citing it agrees.
+
+Each link carries its tornado's best **geometry**: a DAT damage polygon, else
+DAT's track line, else SPC's straight start–end track (stage 15's SPC hazard,
+for a tornado DAT has no survey of), else none; DAT hazards are also found
+through the SPC track the Storm Events chain matches (`dat_via`), and the
+stage 15 episode is given (`episode_uids`).
+
+Each link records three things apart (`text.silver`), not one grade:
+
+- **`target`**, how its tornado was identified. `single`: the passage's NCEI
+  ids name one tornado. `picked`: they name several (a comparison, a satellite
+  tornado, a wrong second id) and exactly one is corroborated. `close`: several
+  are, and the one more checks agree with is taken. `family`: the heading is
+  about several tornadoes ("Pilger tornado family"); the link is to the set
+  (`link_level = tornado_set`). `episode`: outbreak overviews and yearly events.
+- **The checks** against the Storm Events record: the passage's date (±1 day,
+  or within the outbreak for a section dated by its start) and state are
+  *hard* — a disagreement rejects the link; a heading place and the rating are
+  *soft* — `corroborated` when one agrees, `soft_disagree` when one does not. A
+  place agrees when the record names it (counties, Storm Data's begin and end
+  towns, narrative: `place_basis = record`) or else when it is one of stage
+  16's towns within 25 km of the path (`near`). A nearby town corroborates a
+  lone tornado but is near a neighbouring tornado's too, so only the rating or
+  a record place decides between several. A candidate is flagged
+  `possible_split_with` when a segment of one record ends, across a county
+  line, within 10 km and 15 minutes of where the other record begins, and its
+  own chain does not go on there: probably one tornado stage 14 did not chain
+  (2012 Henryville, 2016 Dunbrooke into Maryland). Two records in one county
+  are left alone: NWS files one record per tornado per county, so they are a
+  cyclic supercell's two tornadoes (Minden–Harlan 2024).
+- **For news**, `article_place` (its headline or intact text names a place of
+  the tornado's; a headline may lead with a nearby town when the article never
+  writes it in lower case, so "Brimfield …" counts and "Power outages …" does not) and `timing` (`before`, `within_60d`, `retrospective`): an
+  anniversary piece is about the same tornado, so timing is recorded, not
+  held against the link. A news article takes the least certain target among
+  its citing passages. A news article whose intact text names
+none of the tornado's places — heading towns, counties, Storm Data's begin and
+end towns anywhere; stage 16's GNIS towns within 25 km of the path only as
+capitalised proper names, since many are also words ("Power", North Dakota) —
+is **rejected**: Wikipedia cites it for something else (the Enderlin article
+cites a retrospective on the 1978 Elgin tornado for "deadliest since"). So is a
+passage whose cited record disagrees on date or state (the 2025 Marion,
+Illinois article cites Enderlin's record). Rejected links stay in the file with
+a `reject_reason`, out of the evaluation set.
+Outbreak overviews and yearly events link at episode level, to the set of
+tornadoes they cite.
+
+```bash
+python scripts/13_fetch_references.py          # Storm Events (SPC by hand)
+python scripts/14_match_references.py          # needs stage 12's hazards
+python scripts/15_build_episodes.py            # SPC hazards and episodes
+python scripts/16_enrich_geography.py          # towns near each path (optional)
+python scripts/44_wikipedia_silver_links.py    # offline
+```
+
+Writes `data/processed/wikipedia_silver_links.csv`, the report, and a blind,
+stratified hand-check sheet (`outputs/annotation/wikipedia_silver_handcheck.csv`,
+key in `data/interim/`). Label it `same_tornado` · `other_tornado` ·
+`outbreak_only` · `not_about_a_tornado` · `unsure` and save it as
+`wikipedia_silver_handcheck_labels.csv`; until then targets and checks
+describe links, they do not measure precision. The sheet is stratified by
+kind × target (rejected apart).
+
+The same links, as **Media Cloud stories**: stage 37 finds a cited article in
+Media Cloud (URL, same-outlet headline, or wire copy), stage 39 carries the
+story ids (`mc_ids`, `mc_tier`, `mc_label`), and stage 44 writes
+`data/processed/wikipedia_silver_mediacloud.csv` — one row per Media Cloud
+story with its tornado, target and stage 30 label. A story several links
+name takes its tornado only when they agree, the least certain target, and is
+corroborated only when all of them are.
+Count by `mc_dup_group`: one wire story is often dozens of rows.
+
+`python scripts/viewer.py --corpus silver` shows the set one tornado at a time:
+its path on a map (DAT polygon and line, SPC track, Storm Events' county
+segments), the Storm Events narrative, and every linked passage and news
+article with its URL and full text, the tornado's counties and the heading's
+places highlighted. Targets and checks start hidden (`b` shows them), so
+browsing does not bias the hand check; a sheet row id (`s012`) in the search
+finds its tornado.
+
+### Validation slice and held-out rest — `scripts/45_silver_validation_split.py`
+
+The silver news is split once into a ~10% **validation slice** for development
+and a **held-out rest** for a later, pre-registered evaluation (agreed with Kai,
+2026-11-29). The pool (`text.silver_slice.in_pool`) is news with usable text
+whose link is not rejected and whose target is `single` or `picked`
+(corroborated), `family` or `episode`; close calls are left out. The unit is
+the **episode group**: copy
+groups (stage 39's `story_id`) and episodes are joined whenever one text or one
+copy group touches several episodes, so no held-out text shares an episode with
+the slice. The slice is the best-balanced of 5,000 random draws (rerandomisation;
+link level, corpus, period, geometry, target, publication lag), seed 20261129.
+
+The split is **frozen** in git: `outputs/annotation/wikipedia_silver_split.csv`
+(ids only) and `wikipedia_silver_split.json` (the draw's parameters). A rerun
+applies the list and never redraws: listed texts keep their side, texts new
+since a stage 44 rerun take the side of their episodes and are appended. The
+list's `in_pool` column follows the pool rule of the day. Groups stay whole:
+when a changed pool joins an episode group or a copy group across the split,
+its held-out members join validation (`silver_slice.keep_groups_whole`), never
+the other way, since a validation text may have been read; each such move is
+logged with its text ids in `wikipedia_silver_split.json`. Only `--refreeze`
+draws anew, which spends the held-out rest.
+
+The slice was drawn on the pool of the old strength rule (strong, medium,
+episode); the target rule (2026-12-01) added 324 texts to the pool, 52 of them
+on the validation side (45 about the 2010 Yazoo City tornado, whose episode was
+already in the slice). It also joined the Greenfield tornado's news (held out)
+to a syndicated story with a copy in the slice, so 36 held-out texts about
+Greenfield 2024 joined validation to keep that group whole. The split was
+otherwise kept, so the slice's balance against the pool fell (imbalance
+0.26 → 0.64: more 2010–15, 2021–25 and DAT-line texts, fewer SPC-track ones).
+
+```bash
+python scripts/45_silver_validation_split.py              # apply the frozen split
+python scripts/45_silver_validation_split.py --refreeze   # draw anew (only before anything is read)
+```
+
+Analyses read the slice through `text.silver_slice.load()` — one row per copy
+group with title, body, lead, the target's hazards, places, counties and true
+dates — which reads the side from the frozen list, refuses a pool text the list
+does not know, and refuses the held-out side unless `allow_heldout=True`.
+Checking the silver *labels* by hand (the stage 44 sheet, the viewer) is not
+reading in this sense and may cover both sides (decided 2026-12-01).
+
 
 ### Full-text quality — `33_fetch_fulltext.py quality`
 
