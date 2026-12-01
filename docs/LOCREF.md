@@ -142,8 +142,11 @@ and weights; members then run with `--network none`, one container per dataset p
      the original checkpoint's own args, tensor names and order and fp16 storage
      (`fairseq_args.json`, read from the truncated archive; the authors' save_dir removed),
      and stops unless the rebuilt model loads through GazPNE2's own call and its logits equal
-     the Hugging Face model's on fixed sentences (max |diff| ≤ 1e-4, same top token at every
-     position; `hf_to_fairseq.py`). Checked on 1 Dec 2026 against what survives of the
+     the Hugging Face model's on fixed sentences (max |diff| ≤ 1e-3, the tolerance of transformers'
+     own RoBERTa conversion check; same top token at every
+     position; `hf_to_fairseq.py`). A first limit of 1e-4, set without a reference, was
+     exceeded by rounding alone on the server (max 1.75e-4 on logits of order 10; a wrong
+     tensor changes them by order 1), so the published tolerance is used. Checked on 1 Dec 2026 against what survives of the
      original: bpe.codes is byte-identical, and the 81 original tensors in the truncated file
      (39.0 M of 184.1 M values; layers 2–11 and the LM head's layer norm) equal the rebuilt
      ones exactly. Hugging Face's `lm_head.bias` is all zeros; the trained output bias is

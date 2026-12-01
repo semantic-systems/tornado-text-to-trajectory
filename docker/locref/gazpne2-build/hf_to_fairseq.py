@@ -17,8 +17,8 @@ transformers 3.1.0), maps the Hugging Face weights back to fairseq's names (the 
 transformers' convert_roberta_original_pytorch_checkpoint_to_pytorch.py), writes model.pt with
 the original checkpoint's own args (fairseq_args.json), dict.txt and bpe.codes, and then
 proves the rebuild: GazPNE2's own loading call must succeed, and on fixed sentences the
-fairseq model's output logits must equal the Hugging Face model's (max |diff| <= 1e-4, same
-top prediction at every position). Any failure stops the build.
+fairseq model's output logits must equal the Hugging Face model's within ATOL (below) and give
+the same top prediction at every position. Any failure stops the build.
 
     python hf_to_fairseq.py <hf_dir> <fairseq_args.json> <out_dir>
 """
@@ -57,6 +57,11 @@ TOP_MAP = {
     "decoder.lm_head.layer_norm.weight": "lm_head.layer_norm.weight",
     "decoder.lm_head.layer_norm.bias": "lm_head.layer_norm.bias",
 }
+# The tolerance of transformers' own RoBERTa conversion check (convert_roberta_original_
+# pytorch_checkpoint_to_pytorch.py: torch.allclose(..., atol=1e-3)). Two implementations of the
+# same fp32 network differ by rounding (fairseq scales q before q·k, transformers after; logits
+# are of order 10), about 1e-4 here; a wrong or missing tensor changes logits by order 1.
+ATOL = 1e-3
 SENTENCES = [
     "Tornado damage reported near Joplin , Missouri this evening",
     "Flooding on I-45 near exit 4 , avoid the area",
@@ -144,11 +149,15 @@ def verify(hf_dir, out_dir):
             b = hfm(ids)[0].float()
             d = (a - b).abs().max().item()
             worst = max(worst, d)
-            if d > 1e-4 or not torch.equal(a.argmax(-1), b.argmax(-1)):
-                fail("logits differ on %r: max |diff| %.3g" % (s, d))
+            same_top = torch.equal(a.argmax(-1), b.argmax(-1))
+            print("  %r: max |logit diff| %.2e, logit range %.1f..%.1f, same top token: %s"
+                  % (s, d, b.min().item(), b.max().item(), same_top))
+            if d > ATOL or not same_top:
+                fail("logits differ on %r: max |diff| %.3g (tolerance %g), same top token: %s"
+                     % (s, d, ATOL, same_top))
         top = fs.fill_mask("Tornado damage reported near <mask> , Missouri", topk=3)
-    print("rebuild verified: %d sentences, max |logit diff| %.2e; fill_mask: %s"
-          % (len(SENTENCES), worst, [t[2] for t in top]))
+    print("rebuild verified: %d sentences, max |logit diff| %.2e (tolerance %g); fill_mask: %s"
+          % (len(SENTENCES), worst, ATOL, [t[2] for t in top]))
 
 
 if __name__ == "__main__":
