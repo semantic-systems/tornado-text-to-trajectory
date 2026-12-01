@@ -161,6 +161,13 @@ and weights; members then run with `--network none`, one container per dataset p
      document (`CUDNN_STATUS_EXECUTION_FAILED`). GazPNE2 catches such exceptions itself and
      returns no places, so the adapter counts them and the run fails (`--max-errors`,
      default 0), and stage 62 rejects 0 spans on a part of 20 or more documents.
+   - **Offsets**: GazPNE2 strips each input text before counting offsets, so the adapter sends
+     stripped pieces; and it returns a normalised string for the span it located ("John
+     School" for "John's School", "23 rd St", "Harvey 2017"). Offsets are authoritative for
+     every member: a span whose string has the same letters and digits as the text at its
+     offsets (ignoring case, spaces, punctuation, possessive 's) keeps the original text and is
+     counted `normalised_repaired`; any other mismatch is dropped (`dropped_mismatch`); both
+     with examples in the run's `.meta.json`.
    The image also fixes the cache folders (TORCH_HOME, STANZA_RESOURCES_DIR) and pre-downloads
    GazPNE2's Stanza 1.3 models, because members run offline with HOME=/tmp.
 3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the

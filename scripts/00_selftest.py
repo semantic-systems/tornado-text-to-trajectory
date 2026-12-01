@@ -1408,6 +1408,23 @@ def locref_member_errors_fail_the_run() -> None:
     assert "--gpus" not in cmd, cmd
 
 
+def locref_member_spans_repair_only_normalised_forms() -> None:
+    """Offsets are authoritative: normalised member strings (GazPNE2) are repaired, shifted
+    offsets are dropped (cases from the Harvey2017 smoke run, 1 Dec 2026)."""
+    from tornado_dataset.locref.members.protocol import checked
+    t = "at St. John's School near 23rd St , #Harvey2017 SH73 westbound, 5041 S Main"
+    cases = [("John's School", "John School"), ("23rd St", "23 rd St"),
+             ("Harvey2017", "Harvey 2017"), ("SH73 westbound", "SH 73 westbound")]
+    spans = [{"start": t.index(o), "end": t.index(o) + len(o), "text": m} for o, m in cases]
+    i = t.index("5041 S")
+    spans.append({"start": i - 1, "end": i + 5, "text": "5041 S"})          # shifted by one
+    spans.append({"start": t.index("Main"), "end": t.index("Main") + 4, "text": "Maine"})
+    st = {}
+    out = checked(t, spans, st, [], [])
+    assert [o["text"] for o in out] == [o for o, _ in cases], out
+    assert st == {"normalised_repaired": 4, "dropped_mismatch": 2}, st
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1631,6 +1648,7 @@ for name, fn in [
     ("locref: member package runs on Python 3.7", locref_member_package_runs_on_python_37),
     ("locref: member commands parse in the member CLI", locref_member_commands_parse_in_the_member_cli),
     ("locref: member errors fail the run", locref_member_errors_fail_the_run),
+    ("locref: member spans repair only normalised forms", locref_member_spans_repair_only_normalised_forms),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

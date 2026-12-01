@@ -40,10 +40,23 @@ def read_articles(path: str | Path) -> Iterator[dict[str, Any]]:
                 yield {"doc_id": rec["doc_id"], "text": rec["text"]}
 
 
+_POSSESSIVE = re.compile(r"['’]s\b", re.IGNORECASE)
+
+
+def _letters_digits(s: str) -> str:
+    """Letters and digits only, lower case, possessive 's removed: the comparison key for a
+    member that returns a normalised form of the span it located ("John School" for
+    "John's School", "23 rd St" for "23rd St", "Harvey 2017" for "#Harvey2017")."""
+    return "".join(c for c in _POSSESSIVE.sub("", s).lower() if c.isalnum())
+
+
 def checked(text: str, spans: Iterable[Span], stats: dict[str, int],
-            examples: list[dict[str, Any]] | None = None) -> list[Span]:
-    """Keep spans whose text is exact at their offsets; repair case-only mismatches.
-    The first dropped spans are kept in ``examples`` (for the sidecar)."""
+            examples: list[dict[str, Any]] | None = None,
+            repaired: list[dict[str, Any]] | None = None) -> list[Span]:
+    """Keep spans whose text is exact at their offsets. Offsets are authoritative: a span whose
+    member text differs only in case, or only in spaces, punctuation and a possessive 's
+    (same letters and digits), keeps the text at its offsets and is counted as repaired; any
+    other mismatch is dropped. The first examples of each go to the sidecar."""
     out = []
     for s in spans:
         a, b = int(s["start"]), int(s["end"])
@@ -53,6 +66,13 @@ def checked(text: str, spans: Iterable[Span], stats: dict[str, int],
         if text[a:b] != s.get("text", text[a:b]):
             if text[a:b].lower() == str(s.get("text", "")).lower():
                 stats["case_repaired"] = stats.get("case_repaired", 0) + 1
+            elif (text[a:b] == text[a:b].strip()
+                  and _letters_digits(text[a:b]) == _letters_digits(str(s.get("text", "")))
+                  and _letters_digits(text[a:b])):
+                stats["normalised_repaired"] = stats.get("normalised_repaired", 0) + 1
+                if repaired is not None and len(repaired) < 10:
+                    repaired.append({"start": a, "end": b, "member_text": s.get("text"),
+                                     "text_at_offsets": text[a:b]})
             else:
                 stats["dropped_mismatch"] = stats.get("dropped_mismatch", 0) + 1
                 if examples is not None and len(examples) < 10:
@@ -100,6 +120,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
     output_path.parent.mkdir(parents=True, exist_ok=True)
     stats: dict[str, int] = {}
     dropped: list[dict[str, Any]] = []
+    repaired: list[dict[str, Any]] = []
     wanted = set(labels)
     n_docs = n_words = n_spans = 0
     t0 = time.perf_counter()
@@ -116,7 +137,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
                 raise RuntimeError(f"member returned {len(results)} results for {len(buffer)} documents")
             for doc, spans in zip(buffer, results):
                 spans = [s for s in spans if s.get("label") in wanted]
-                spans = checked(doc["text"], spans, stats, dropped)
+                spans = checked(doc["text"], spans, stats, dropped, repaired)
                 n_spans += len(spans)
                 out.write(json.dumps({"doc_id": doc["doc_id"], "member": member, "spans": spans},
                                      ensure_ascii=False) + "\n")
@@ -140,7 +161,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
             "device": device, "documents": n_docs, "words": n_words, "spans": n_spans,
             "wall_seconds": round(elapsed, 3),
             "seconds_per_1000_words": round(1000 * elapsed / max(n_words, 1), 4),
-            "span_checks": stats, "dropped_examples": dropped, "member_errors": len(errors), "member_error_examples": errors[:5],
+            "span_checks": stats, "dropped_examples": dropped, "repaired_examples": repaired, "member_errors": len(errors), "member_error_examples": errors[:5],
             "input": str(input_path)}
     Path(str(output_path) + ".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta
