@@ -35,7 +35,7 @@ def command_for(settings: Settings, member: str, input_path: Path, output_path: 
         member_args += ["--model", cfg["model"]]
     if runner == "local":
         return [sys.executable, "-m", "tornado_dataset.locref.members.cli", *member_args,
-                str(input_path), str(output_path)]
+                "--", str(input_path), str(output_path)]
     if runner == "docker":
         # Member images carry their models (downloaded at build time), so the
         # image digest pins code and weights together; nothing is fetched at run time.
@@ -46,7 +46,7 @@ def command_for(settings: Settings, member: str, input_path: Path, output_path: 
         cmd += ["-v", f"{in_dir}:/in:ro", "-v", f"{out_dir}:/out", "-e", "HOME=/tmp",
                 "--user", f"{os.getuid()}:{os.getgid()}",
                 cfg["image"], *member_args,
-                f"/in/{input_path.name}", f"/out/{output_path.name}"]
+                "--", f"/in/{input_path.name}", f"/out/{output_path.name}"]  # "--" ends --labels
         return cmd
     raise ConfigError(f"member {member!r}: unknown runner {runner!r}")
 

@@ -1353,6 +1353,33 @@ def locref_member_package_runs_on_python_37() -> None:
                 raise AssertionError(f"{f.name}:{n.lineno}: zip(strict=) needs Python 3.10")
 
 
+def locref_member_commands_parse_in_the_member_cli() -> None:
+    """Every configured member's command, as the runner builds it, parses in the member CLI with
+    the right labels and files (a trailing --labels once swallowed the file names)."""
+    from tornado_dataset.locref import runner, settings as ls
+    from tornado_dataset.locref.members.cli import parser
+    s = ls.load(None)
+    i, o = Path("/x/in/a.jsonl"), Path("/x/out/a.jsonl")
+    checked = 0
+    for m in s.member_names():
+        cfg = s.get(f"members.{m}")
+        if cfg["runner"] not in ("docker", "local"):
+            continue
+        for run_as in ("docker", "local"):
+            s2 = s.with_overrides({f"members.{m}.runner": run_as})
+            cmd = runner.command_for(s2, m, i, o, gpu=False)
+            argv = cmd[cmd.index(cfg["image"]) + 1:] if run_as == "docker" else cmd[3:]
+            try:
+                a = parser().parse_args(argv)
+            except SystemExit:                # argparse exits instead of raising
+                raise AssertionError(f"{m} ({run_as}): the member CLI rejects {argv}") from None
+            assert a.labels == list(cfg["labels"]), (m, run_as, a.labels)
+            assert a.input.endswith("a.jsonl") and a.output.endswith("a.jsonl"), (m, run_as, a)
+            assert a.model == (cfg.get("model") or ""), (m, run_as, a.model)
+            checked += 1
+    assert checked >= 6, checked
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1574,6 +1601,7 @@ for name, fn in [
     ("locref: FGLOCTweet reader handles BIOES and duplicates", locref_fgloctweet_reader_handles_bioes_and_duplicates),
     ("locref: units view follows the FGLOCTweet definition", locref_units_view_follows_fgloctweet_definition),
     ("locref: member package runs on Python 3.7", locref_member_package_runs_on_python_37),
+    ("locref: member commands parse in the member CLI", locref_member_commands_parse_in_the_member_cli),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

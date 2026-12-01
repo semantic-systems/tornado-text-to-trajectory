@@ -1,7 +1,10 @@
 """Run one NER member over an articles file — the entry point inside each container.
 
     python -m tornado_dataset.locref.members.cli --member stanza --adapter stanza \
-        --model en --labels GPE LOC FAC articles.jsonl spans.jsonl
+        --model en --labels GPE LOC FAC -- articles.jsonl spans.jsonl
+
+``--`` ends the label list; without it, ``--labels`` (one or more values) would also take the
+two file names when it is the last option.
 
 In a member image the package is installed as ``locref_members`` and the same
 arguments apply (``python -m locref_members.cli ...``).
@@ -16,7 +19,7 @@ from .adapters import FACTORIES
 from .protocol import run
 
 
-def main(argv: list[str] | None = None) -> int:
+def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--member", required=True, help="name written into the output")
     p.add_argument("--adapter", required=True, choices=sorted(FACTORIES))
@@ -25,7 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("input")
     p.add_argument("output")
-    a = p.parse_args(argv)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parser().parse_args(argv)
     factory = FACTORIES[a.adapter]
     tag, versions, device = factory(a.model) if a.model else factory()
     meta = run(a.member, a.model, a.labels, a.input, a.output, tag, versions, device, a.batch)
