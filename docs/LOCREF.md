@@ -131,8 +131,11 @@ and weights; members then run with `--network none`, one container per dataset p
    - `model.zip`: the trained model from the Google Drive link in the GazPNE2 README
      (github.com/xukehu/GazPNE2). Google Drive needs a browser: download it on your laptop and
      copy it over (`scp model.zip you@server:<repo>/docker/locref/gazpne2/`).
-   - `BERTweet_base_fairseq.tar.gz`: on the server,
-     `curl -L -o docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz https://public.vinai.io/BERTweet_base_fairseq.tar.gz`
+   - `BERTweet_base_fairseq.tar.gz` (1.24 GB): its host public.vinai.io no longer resolves, so
+     take the complete Internet Archive copy of 12 Mar 2022 and check it against the md5 in
+     BERTweet's README_fairseq.md (`692cd647e630c9f5de5d3a6ccfea6eb2`; the build checks it too):
+     `curl -L -o docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz https://web.archive.org/web/20220312085051id_/https://public.vinai.io/BERTweet_base_fairseq.tar.gz`
+     then `md5sum docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz`
    Then `docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .`
    (Python 3.7 image, GazPNE2 pinned to commit 41ccc8f).
 3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the

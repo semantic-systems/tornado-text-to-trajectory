@@ -3,13 +3,17 @@
 # Two files cannot be fetched non-interactively and must be placed in
 # docker/locref/gazpne2/ before building (see docs/LOCREF.md):
 #   model.zip                    the trained model from the Google Drive link in the GazPNE2 README
-#   BERTweet_base_fairseq.tar.gz from https://public.vinai.io/BERTweet_base_fairseq.tar.gz
+#   BERTweet_base_fairseq.tar.gz the fairseq checkpoint GazPNE2 loads (SentWrapper.py). Its host
+#                                public.vinai.io no longer resolves (1 Dec 2026); the Internet
+#                                Archive copy of 12 Mar 2022 is complete and is checked below
+#                                against the md5 in BERTweet's README_fairseq.md:
+#     https://web.archive.org/web/20220312085051id_/https://public.vinai.io/BERTweet_base_fairseq.tar.gz
 #
 #   docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .
 FROM python:3.7-slim-bullseye
 
 ARG GAZPNE2_COMMIT=41ccc8f0d26c11e20a6b071ef225c31227001947
-ENV PIP_NO_CACHE_DIR=1 GAZPNE2_HOME=/opt/GazPNE2 GAZPNE2_COMMIT=${GAZPNE2_COMMIT} \
+ENV PIP_NO_CACHE_DIR=1 PIP_ROOT_USER_ACTION=ignore GAZPNE2_HOME=/opt/GazPNE2 GAZPNE2_COMMIT=${GAZPNE2_COMMIT} \
     HF_HOME=/opt/models/hf
 
 RUN apt-get update && apt-get install -y --no-install-recommends git default-jre-headless unzip \
@@ -20,6 +24,7 @@ RUN git clone https://github.com/xukehu/GazPNE2.git /opt/GazPNE2 \
 
 COPY docker/locref/gazpne2/model.zip /tmp/model.zip
 COPY docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz /tmp/bertweet.tar.gz
+RUN echo "692cd647e630c9f5de5d3a6ccfea6eb2  /tmp/bertweet.tar.gz" | md5sum -c -
 RUN mkdir -p /opt/GazPNE2/model && unzip -q /tmp/model.zip -d /opt/GazPNE2/model \
  && tar -xzf /tmp/bertweet.tar.gz -C /opt/GazPNE2 && rm /tmp/model.zip /tmp/bertweet.tar.gz
 # Warm the BERT download cache at build time, so runs need no network.

@@ -7,7 +7,7 @@
 # Versions are pinned; record the image digest (docker images --digests) in the release notes.
 FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
 
-ENV PIP_NO_CACHE_DIR=1 \
+ENV PIP_NO_CACHE_DIR=1 PIP_ROOT_USER_ACTION=ignore \
     STANZA_RESOURCES_DIR=/opt/models/stanza \
     FLAIR_CACHE_ROOT=/opt/models/flair \
     HF_HOME=/opt/models/hf \
