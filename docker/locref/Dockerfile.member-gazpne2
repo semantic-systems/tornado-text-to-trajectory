@@ -1,33 +1,54 @@
 # NER member GazPNE2 (Hu et al.), Python 3.7 + Java, pinned to a commit of its repository.
 #
-# Two files cannot be fetched non-interactively and must be placed in
+# One file cannot be fetched non-interactively and must be placed in
 # docker/locref/gazpne2/ before building (see docs/LOCREF.md):
-#   model.zip                    the trained model from the Google Drive link in the GazPNE2 README
-#   BERTweet_base_fairseq.tar.gz the fairseq checkpoint GazPNE2 loads (SentWrapper.py). Its host
-#                                public.vinai.io no longer resolves (1 Dec 2026); the Internet
-#                                Archive copy of 12 Mar 2022 is complete and is checked below
-#                                against the md5 in BERTweet's README_fairseq.md:
-#     https://web.archive.org/web/20220312085051id_/https://public.vinai.io/BERTweet_base_fairseq.tar.gz
+#   model.zip   the trained model from the Google Drive link in the GazPNE2 README
+#
+# BERTweet: GazPNE2 loads the fairseq checkpoint BERTweet_base_fairseq/ (SentWrapper.py). Its
+# host public.vinai.io no longer resolves and the only Internet Archive copy is truncated, so
+# the checkpoint is rebuilt from VinAI's Hugging Face release vinai/bertweet-base at a pinned
+# commit, and the build proves the rebuild (docker/locref/gazpne2-build/hf_to_fairseq.py).
+# transformers 3.1's weight host cdn.huggingface.co is gone too; it is pointed at the S3
+# bucket that still serves the same files (gazpne2-build/patch_transformers_cdn.py).
 #
 #   docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .
 FROM python:3.7-slim-bullseye
 
 ARG GAZPNE2_COMMIT=41ccc8f0d26c11e20a6b071ef225c31227001947
+ARG BERTWEET_REVISION=b349c1243407b0dcffeabb2337497477286e27ab
+# TORCH_HOME holds the caches of torch, fairseq (GPT-2 BPE files) and transformers 3.1 (which
+# ignores HF_HOME), and STANZA_RESOURCES_DIR the Stanza 1.3 models GazPNE2's place_tagger loads, so
+# the files fetched at build time are found at run time, offline and with HOME=/tmp as the runner sets it.
 ENV PIP_NO_CACHE_DIR=1 PIP_ROOT_USER_ACTION=ignore GAZPNE2_HOME=/opt/GazPNE2 GAZPNE2_COMMIT=${GAZPNE2_COMMIT} \
-    HF_HOME=/opt/models/hf
+    HF_HOME=/opt/models/hf TORCH_HOME=/opt/models/torch STANZA_RESOURCES_DIR=/opt/models/stanza
 
-RUN apt-get update && apt-get install -y --no-install-recommends git default-jre-headless unzip \
+# build-essential: fastBPE and fairseq compile C++/Cython extensions on install.
+RUN apt-get update && apt-get install -y --no-install-recommends git default-jre-headless unzip build-essential \
  && rm -rf /var/lib/apt/lists/*
 RUN git clone https://github.com/xukehu/GazPNE2.git /opt/GazPNE2 \
  && cd /opt/GazPNE2 && git checkout ${GAZPNE2_COMMIT} \
- && pip install -r requirements.txt
+ && pip install "numpy==1.17.2" "cython<3" \
+ && pip install -r requirements.txt \
+ && pip freeze > /opt/pip-freeze.txt
+
+COPY docker/locref/gazpne2-build /opt/gazpne2-build
+# transformers 3.1 downloads weights from cdn.huggingface.co, which is gone; same files from S3.
+RUN python /opt/gazpne2-build/patch_transformers_cdn.py
 
 COPY docker/locref/gazpne2/model.zip /tmp/model.zip
-COPY docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz /tmp/bertweet.tar.gz
-RUN echo "692cd647e630c9f5de5d3a6ccfea6eb2  /tmp/bertweet.tar.gz" | md5sum -c -
-RUN mkdir -p /opt/GazPNE2/model && unzip -q /tmp/model.zip -d /opt/GazPNE2/model \
- && tar -xzf /tmp/bertweet.tar.gz -C /opt/GazPNE2 && rm /tmp/model.zip /tmp/bertweet.tar.gz
-# Warm the BERT download cache at build time, so runs need no network.
+RUN mkdir -p /opt/GazPNE2/model && unzip -q /tmp/model.zip -d /opt/GazPNE2/model && rm /tmp/model.zip
+
+# BERTweet from Hugging Face at a pinned commit, each file checked against its sha256 (1 Dec 2026).
+# One step, so the 540 MB download does not stay in an image layer.
+RUN python /opt/gazpne2-build/fetch_hf.py ${BERTWEET_REVISION} /tmp/bertweet-hf \
+ && cd /opt/gazpne2-build && python hf_to_fairseq.py /tmp/bertweet-hf fairseq_args.json /opt/GazPNE2/BERTweet_base_fairseq \
+ && rm -rf /tmp/bertweet-hf
+
+# Stanza 1.3 does not fetch missing models itself; place_tagger.py builds an English
+# tokenize+ner pipeline at import.
+RUN python -c "import stanza; stanza.download('en', processors='tokenize,ner')"
+
+# Warm the remaining download caches at build time, so runs need no network.
 RUN cd /opt/GazPNE2 && python -c "from main import GazPNE2; GazPNE2()" && chmod -R a+rwX /opt/GazPNE2 /opt/models
 
 COPY src/tornado_dataset/locref/members /opt/locref_members

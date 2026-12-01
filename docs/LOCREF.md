@@ -127,17 +127,32 @@ and weights; members then run with `--network none`, one container per dataset p
 
 1. **Stanza + both Flair models** (no manual files; downloads about 3 GB at build time):
    `docker build -f docker/locref/Dockerfile.member-stanza-flair -t locref-member-stanza-flair:0.1 .`
-2. **GazPNE2** needs two files placed by hand in `docker/locref/gazpne2/` (gitignored):
-   - `model.zip`: the trained model from the Google Drive link in the GazPNE2 README
-     (github.com/xukehu/GazPNE2). Google Drive needs a browser: download it on your laptop and
-     copy it over (`scp model.zip you@server:<repo>/docker/locref/gazpne2/`).
-   - `BERTweet_base_fairseq.tar.gz` (1.24 GB): its host public.vinai.io no longer resolves, so
-     take the complete Internet Archive copy of 12 Mar 2022 and check it against the md5 in
-     BERTweet's README_fairseq.md (`692cd647e630c9f5de5d3a6ccfea6eb2`; the build checks it too):
-     `curl -L -o docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz https://web.archive.org/web/20220312085051id_/https://public.vinai.io/BERTweet_base_fairseq.tar.gz`
-     then `md5sum docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz`
-   Then `docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .`
-   (Python 3.7 image, GazPNE2 pinned to commit 41ccc8f).
+2. **GazPNE2** needs one file placed by hand in `docker/locref/gazpne2/` (gitignored):
+   `model.zip`, the trained model from the Google Drive link in the GazPNE2 README
+   (github.com/xukehu/GazPNE2). Google Drive needs a browser: download it on your laptop and
+   copy it over (`scp model.zip you@server:<repo>/docker/locref/gazpne2/`). Then
+   `docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .`
+   (Python 3.7 image, GazPNE2 pinned to commit 41ccc8f). Two of GazPNE2's downloads are dead,
+   and the build handles both (`docker/locref/gazpne2-build/`):
+   - **BERTweet** (fairseq checkpoint `BERTweet_base_fairseq/`): public.vinai.io no longer
+     resolves, and the only Internet Archive snapshot (12 Mar 2022) is truncated after
+     247,698,005 of 1,237,836,670 bytes (its index records that length; ranges beyond it
+     return nothing). The build rebuilds the checkpoint from VinAI's Hugging Face release
+     `vinai/bertweet-base` at commit b349c12, every file sha256-checked (`fetch_hf.py`), with
+     the original checkpoint's own args, tensor names and order and fp16 storage
+     (`fairseq_args.json`, read from the truncated archive; the authors' save_dir removed),
+     and stops unless the rebuilt model loads through GazPNE2's own call and its logits equal
+     the Hugging Face model's on fixed sentences (max |diff| ≤ 1e-4, same top token at every
+     position; `hf_to_fairseq.py`). Checked on 1 Dec 2026 against what survives of the
+     original: bpe.codes is byte-identical, and the 81 original tensors in the truncated file
+     (39.0 M of 184.1 M values; layers 2–11 and the LM head's layer norm) equal the rebuilt
+     ones exactly. Hugging Face's `lm_head.bias` is all zeros; the trained output bias is
+     `lm_head.decoder.bias`, which transformers loads last and the rebuild uses.
+   - **transformers 3.1 weights**: its weight host cdn.huggingface.co is gone; the build points
+     it at the S3 bucket that still serves the same legacy files for the three models GazPNE2
+     loads (`patch_transformers_cdn.py`).
+   The image also fixes the cache folders (TORCH_HOME, STANZA_RESOURCES_DIR) and pre-downloads
+   GazPNE2's Stanza 1.3 models, because members run offline with HOME=/tmp.
 3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the
    release notes. Then a dry run prints the exact `docker run` commands without running them:
    `python scripts/62_run_ner_members.py --members stanza gazpne2 --datasets geowebnews --part dev --dry-run`,
@@ -245,7 +260,7 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
 | 3 | Served model ids, HF repository + revision per candidate, pinned vLLM tag; check per family that `enable_thinking=false` is the key its template reads | phase 5 |
 | 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
 | 5 | `pip install` pinned `tabpfn` (TabPFN-3.5 weights need licence acceptance) and `tabicl`; record versions in `[stacking]` | phase 6 |
-| 6 | GazPNE2 model zip and BERTweet into `docker/locref/gazpne2/`; nLORE code from its authors (FGLOCTweet: placed and pinned 1 Dec) | phase 4 |
+| 6 | GazPNE2 model zip into `docker/locref/gazpne2/` (BERTweet is rebuilt in the build); nLORE code from its authors (FGLOCTweet: placed and pinned 1 Dec) | phase 4 |
 | 7 | Few-shot examples (train parts only) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
 | 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |
 | 9 | Corpus size and long articles: `max_tokens_extract = 4096` will truncate the longest (recorded, never parsed partially) | phase 5 |

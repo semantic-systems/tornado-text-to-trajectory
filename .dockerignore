@@ -1,0 +1,9 @@
+# Build context for docker/locref/Dockerfile.*: only what they COPY (data/, .venv/, .git/ stay out).
+*
+!requirements.txt
+!src/
+!scripts/
+!docker/locref/gazpne2-build/
+!docker/locref/gazpne2/model.zip
+**/__pycache__
+**/.DS_Store
