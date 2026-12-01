@@ -40,8 +40,10 @@ def read_articles(path: str | Path) -> Iterator[dict[str, Any]]:
                 yield {"doc_id": rec["doc_id"], "text": rec["text"]}
 
 
-def checked(text: str, spans: Iterable[Span], stats: dict[str, int]) -> list[Span]:
-    """Keep spans whose text is exact at their offsets; repair case-only mismatches."""
+def checked(text: str, spans: Iterable[Span], stats: dict[str, int],
+            examples: list[dict[str, Any]] | None = None) -> list[Span]:
+    """Keep spans whose text is exact at their offsets; repair case-only mismatches.
+    The first dropped spans are kept in ``examples`` (for the sidecar)."""
     out = []
     for s in spans:
         a, b = int(s["start"]), int(s["end"])
@@ -53,6 +55,9 @@ def checked(text: str, spans: Iterable[Span], stats: dict[str, int]) -> list[Spa
                 stats["case_repaired"] = stats.get("case_repaired", 0) + 1
             else:
                 stats["dropped_mismatch"] = stats.get("dropped_mismatch", 0) + 1
+                if examples is not None and len(examples) < 10:
+                    examples.append({"start": a, "end": b, "member_text": s.get("text"),
+                                     "text_at_offsets": text[a:b]})
                 continue
         out.append({"start": a, "end": b, "text": text[a:b], "label": s.get("label", "LOC"),
                     **({"score": float(s["score"])} if s.get("score") is not None else {})})
@@ -94,6 +99,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     stats: dict[str, int] = {}
+    dropped: list[dict[str, Any]] = []
     wanted = set(labels)
     n_docs = n_words = n_spans = 0
     t0 = time.perf_counter()
@@ -110,7 +116,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
                 raise RuntimeError(f"member returned {len(results)} results for {len(buffer)} documents")
             for doc, spans in zip(buffer, results):
                 spans = [s for s in spans if s.get("label") in wanted]
-                spans = checked(doc["text"], spans, stats)
+                spans = checked(doc["text"], spans, stats, dropped)
                 n_spans += len(spans)
                 out.write(json.dumps({"doc_id": doc["doc_id"], "member": member, "spans": spans},
                                      ensure_ascii=False) + "\n")
@@ -134,7 +140,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
             "device": device, "documents": n_docs, "words": n_words, "spans": n_spans,
             "wall_seconds": round(elapsed, 3),
             "seconds_per_1000_words": round(1000 * elapsed / max(n_words, 1), 4),
-            "span_checks": stats, "member_errors": len(errors), "member_error_examples": errors[:5],
+            "span_checks": stats, "dropped_examples": dropped, "member_errors": len(errors), "member_error_examples": errors[:5],
             "input": str(input_path)}
     Path(str(output_path) + ".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta

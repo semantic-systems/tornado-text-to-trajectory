@@ -102,7 +102,11 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
     def tag(docs: list[dict[str, Any]]) -> list[list[Span]]:
         out = []
         for d in docs:
-            pieces = chunks(d["text"])
+            # GazPNE2 strips each input text (place_tagger.py: tweet = tweet.strip()) and counts
+            # its offsets from the stripped text, so pieces are sent stripped and their start
+            # moved past the leading whitespace.
+            pieces = [(a + len(p) - len(p.lstrip()), p.strip()) for a, p in chunks(d["text"])]
+            pieces = [(a, p) for a, p in pieces if p]
             spans: list[Span] = []
             if pieces:
                 os.chdir(home)
