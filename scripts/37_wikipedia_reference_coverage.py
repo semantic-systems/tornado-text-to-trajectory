@@ -1,16 +1,16 @@
 #!/usr/bin/env python
-"""Stage 27 — what share of the news Wikipedia cites about US tornadoes do we hold?
+"""Stage 37 — what share of the news Wikipedia cites about US tornadoes do we hold?
 
-Reads the pinned revisions stage 26 stored, extracts every reference with the
+Reads the pinned revisions stage 36 stored, extracts every reference with the
 section it is cited from, keeps the news ones, and matches them against the
 LexisNexis export in the tiers defined in :mod:`tornado_dataset.text.refcoverage`.
 
 Subcommands, in order::
 
-    python scripts/27_wikipedia_reference_coverage.py extract   # refs from wikitext (seconds)
-    python scripts/27_wikipedia_reference_coverage.py fetch     # cited-article text (hours, resumable)
-    python scripts/27_wikipedia_reference_coverage.py status    # what the fetch store holds
-    python scripts/27_wikipedia_reference_coverage.py match     # tiers, report, hand-check sheet
+    python scripts/37_wikipedia_reference_coverage.py extract   # refs from wikitext (seconds)
+    python scripts/37_wikipedia_reference_coverage.py fetch     # cited-article text (hours, resumable)
+    python scripts/37_wikipedia_reference_coverage.py status    # what the fetch store holds
+    python scripts/37_wikipedia_reference_coverage.py match     # tiers, report, hand-check sheet
 
 ``match`` runs on whatever ``fetch`` has stored so far, so it can be run before
 the fetch finishes; the report states how many cited articles had text, and the
@@ -199,7 +199,7 @@ def match(args) -> None:
     write_handcheck(articles, matches, lexis, texts)
     write_report(articles, refs, matches, titled, content, lexis, texts)
     write_manifest(config.PROCESSED_DIR / "manifest_wikipedia_reference_coverage.json",
-                   "27_wikipedia_reference_coverage",
+                   "37_wikipedia_reference_coverage",
                    counts={"references": len(refs), "news_articles": len(articles),
                            "in_universe": int(articles.in_universe.sum()),
                            "text_retrieved": int(articles.text_retrieved.sum()),
@@ -261,7 +261,7 @@ def write_mc_report(articles: pd.DataFrame, matches: pd.DataFrame, mc: pd.DataFr
         "# Wikipedia reference coverage — Media Cloud",
         "",
         f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} by "
-        "`scripts/27_wikipedia_reference_coverage.py match`.",
+        "`scripts/37_wikipedia_reference_coverage.py match`.",
         "",
         "> **Question.** Of the news articles English Wikipedia cites about US tornadoes "
         f"({config.WINDOW_START.year}–{config.WINDOW_END.year}), how many are in our Media "
@@ -272,7 +272,7 @@ def write_mc_report(articles: pd.DataFrame, matches: pd.DataFrame, mc: pd.DataFr
         "",
         "## Coverage",
         "",
-        f"**{n:,} distinct cited articles** (stage 27 `extract`). **In universe:** "
+        f"**{n:,} distinct cited articles** (stage 37 `extract`). **In universe:** "
         f"{len(uni):,} ({len(uni) / n:.0%}) come from an outlet (domain) with at least one "
         "story in our export — a proxy, as for LexisNexis, so in-universe recall is "
         "optimistic and overall recall the conservative figure.",
@@ -599,7 +599,7 @@ def write_report(articles, refs, matches, titled, content, lexis, texts) -> None
         "# Wikipedia reference coverage — LexisNexis",
         "",
         f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} by "
-        "`scripts/27_wikipedia_reference_coverage.py match`.",
+        "`scripts/37_wikipedia_reference_coverage.py match`.",
         "",
         "> **Question.** Of the news articles English Wikipedia cites about US "
         f"tornadoes ({config.WINDOW_START.year}–{config.WINDOW_END.year}), how many are in "
@@ -611,7 +611,7 @@ def write_report(articles, refs, matches, titled, content, lexis, texts) -> None
         "## The references",
         "",
         f"{len(refs):,} distinct references on {refs.pageid.nunique()} pages "
-        "(dedicated tornado articles and outbreak articles from stage 26):",
+        "(dedicated tornado articles and outbreak articles from stage 36):",
         "",
         _table(refs.ref_class.value_counts().rename_axis("class").reset_index(name="references")),
         "",

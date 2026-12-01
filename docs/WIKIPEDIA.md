@@ -26,12 +26,12 @@ news → tornado-path linker.
 
 ```mermaid
 flowchart LR
-  subgraph WP["Wikipedia (stages 26–29)"]
-    D["26 discover<br/>247 pages, pinned revisions<br/>census of 19,585 tornadoes"]
-    R["27 extract + fetch<br/>15,392 references<br/>4,720 cited news articles"]
-    M["27 match<br/>LexisNexis 4.6%<br/>Media Cloud 20.7%"]
-    P["28 passages + facts<br/>853 passages<br/>20,886 fact records"]
-    N["29 cited news records<br/>4,502 records + 218 in LexisNexis<br/>Media Cloud ids on 977"]
+  subgraph WP["Wikipedia (stages 36–39)"]
+    D["36 discover<br/>247 pages, pinned revisions<br/>census of 19,585 tornadoes"]
+    R["37 extract + fetch<br/>15,392 references<br/>4,720 cited news articles"]
+    M["37 match<br/>LexisNexis 4.6%<br/>Media Cloud 20.7%"]
+    P["38 passages + facts<br/>853 passages<br/>20,886 fact records"]
+    N["39 cited news records<br/>4,502 records + 218 in LexisNexis<br/>Media Cloud ids on 977"]
     D --> R --> M --> N
     D --> P
     P --> N
@@ -55,10 +55,10 @@ flowchart LR
 
 | Stage | Script | What it does |
 |---|---|---|
-| 26 | `scripts/26_discover_wikipedia.py` | Finds the pages through seven channels (categories, year navboxes, yearly-page links, search, Wikidata, list-page links, `{{Main}}` links), classifies them, pins each to its revision and stores the wikitext; parses the list pages into a census. |
-| 27 | `scripts/27_wikipedia_reference_coverage.py extract · fetch · match` | Extracts every reference with the section and context (prose, table, infobox) it is cited from; fetches the cited news text (publisher, else Wayback Machine); matches the cited articles against LexisNexis and Media Cloud. |
-| 28 | `scripts/28_wikipedia_passages.py` | Cuts the pinned revisions into passages; tables and infoboxes become fact records linked to the passages. |
-| 29 | `scripts/29_wikipedia_cited_news.py` | Turns cited news into text records (or a LexisNexis cross-reference), with text quality, syndication groups, citing passages and Media Cloud ids. |
+| 36 | `scripts/36_discover_wikipedia.py` | Finds the pages through seven channels (categories, year navboxes, yearly-page links, search, Wikidata, list-page links, `{{Main}}` links), classifies them, pins each to its revision and stores the wikitext; parses the list pages into a census. |
+| 37 | `scripts/37_wikipedia_reference_coverage.py extract · fetch · match` | Extracts every reference with the section and context (prose, table, infobox) it is cited from; fetches the cited news text (publisher, else Wayback Machine); matches the cited articles against LexisNexis and Media Cloud. |
+| 38 | `scripts/38_wikipedia_passages.py` | Cuts the pinned revisions into passages; tables and infoboxes become fact records linked to the passages. |
+| 39 | `scripts/39_wikipedia_cited_news.py` | Turns cited news into text records (or a LexisNexis cross-reference), with text quality, syndication groups, citing passages and Media Cloud ids. |
 | 44 | `scripts/44_wikipedia_silver_links.py` | Links passages and cited news to tornadoes through NCEI ids, checks every link against Storm Events, grades it, adds the geometry; writes the hand-check sheet. |
 | – | `scripts/figures_wikipedia.py` | Draws the figures on this page into `docs/figures/`. |
 
@@ -67,7 +67,7 @@ rerun locally from the server's DAT cache, the NCEI Storm Events files, SPC's
 `1950-2025_actual_tornadoes.csv` (saved by hand: spc.noaa.gov's robots.txt
 disallows automated download) and the server's gazetteer cache.
 
-## 1 · Which pages (stage 26)
+## 1 · Which pages (stage 36)
 
 1,030 candidate pages, **247 in scope**: 111 dedicated tornado articles, 120
 outbreak articles and 16 yearly pages. Every in-scope page was found by at
@@ -81,7 +81,7 @@ wikitext is stored, so every later stage reads the same text.
 The list pages and the tables inside 86 outbreak articles form a **census of
 19,585 US tornadoes**, most with an NCEI event id. It is used only for lookup.
 
-## 2 · Cited news and corpus coverage (stage 27)
+## 2 · Cited news and corpus coverage (stage 37)
 
 15,392 references on the 247 pages; 5,278 are news, which are **4,720 distinct
 cited articles** (one URL cited from several pages counts once). Text was
@@ -118,7 +118,7 @@ corpus. Of the 977 cited articles Media Cloud holds, stage 30's headline label
 is `EVENT` for 69%. The rest are mostly context articles (outages, relief),
 plus some tornado stories the headline filter misses.
 
-## 3 · Passages and facts (stage 28)
+## 3 · Passages and facts (stage 38)
 
 | unit | links to | passages | median words |
 |---|---|---:|---:|
@@ -154,7 +154,7 @@ ids are kept apart (`ncei_event_ids_tables`), and the ids of matched facts are
 in `ncei_event_ids_facts`. Before this split, an outbreak overview was credited
 with every id in its tables.
 
-## 4 · Cited news records (stage 29)
+## 4 · Cited news records (stage 39)
 
 The 218 cited articles LexisNexis holds get no second copy. They go to
 `wikipedia_cited_lexisnexis.csv` with the LexisNexis id. The other **4,502
@@ -178,7 +178,7 @@ flowchart LR
   C -- "stage 14 links" --> D["DAT hazard<br/>polygon or line"]
   C -- "SPC track (stage 14)" --> E["DAT hazard, or<br/>SPC hazard (straight line)"]
   A -- "cites" --> F["news article<br/>(inherits the tornado)"]
-  F -- "stage 27 match" --> G["Media Cloud story"]
+  F -- "stage 37 match" --> G["Media Cloud story"]
 ```
 
 **Passages.** A passage's evidence is the NCEI ids in its prose, in its own
@@ -281,12 +281,12 @@ Both servers bind to 127.0.0.1 only: they serve copyrighted news text.
 |---|---|
 | `raw/wikipedia/pages/<pageid>/<revid>.json` | pinned wikitext per page |
 | `raw/wikipedia/ref_fulltext.jsonl` | fetched cited-news texts (copyrighted) |
-| `interim/wikipedia_pages.csv`, `wikipedia_sections.csv`, `wikipedia_census.csv` | stage 26 |
-| `interim/wikipedia_refs.csv`, `wikipedia_news_articles.csv` | stage 27 references and cited articles (with LexisNexis and `mc_*` columns) |
-| `interim/wikipedia_ref_matches.csv`, `wikipedia_ref_matches_mediacloud.csv` | stage 27 match pairs |
-| `processed/wikipedia_passages.jsonl`, `wikipedia_textrefs.csv` | stage 28 passages (with and without text) |
-| `processed/wikipedia_facts.csv`, `wikipedia_fact_links.csv` | stage 28 facts |
-| `processed/wikipedia_cited_news.jsonl`, `…_textrefs.csv`, `…_citations.csv`, `wikipedia_cited_lexisnexis.csv` | stage 29 |
+| `interim/wikipedia_pages.csv`, `wikipedia_sections.csv`, `wikipedia_census.csv` | stage 36 |
+| `interim/wikipedia_refs.csv`, `wikipedia_news_articles.csv` | stage 37 references and cited articles (with LexisNexis and `mc_*` columns) |
+| `interim/wikipedia_ref_matches.csv`, `wikipedia_ref_matches_mediacloud.csv` | stage 37 match pairs |
+| `processed/wikipedia_passages.jsonl`, `wikipedia_textrefs.csv` | stage 38 passages (with and without text) |
+| `processed/wikipedia_facts.csv`, `wikipedia_fact_links.csv` | stage 38 facts |
+| `processed/wikipedia_cited_news.jsonl`, `…_textrefs.csv`, `…_citations.csv`, `wikipedia_cited_lexisnexis.csv` | stage 39 |
 | `processed/wikipedia_silver_links.csv` | stage 44: every link with strength, checks, `reject_reason`, geometry, Media Cloud ids |
 | `processed/wikipedia_silver_mediacloud.csv` | stage 44: one row per Media Cloud story |
 | `interim/wikipedia_silver_handcheck_key.csv` | key to the blind sheet |
@@ -306,12 +306,12 @@ this machine only until uploaded.
 ## Rerun
 
 ```bash
-python scripts/26_discover_wikipedia.py                 # from cache; --refresh asks Wikipedia again
-python scripts/27_wikipedia_reference_coverage.py extract
-python scripts/27_wikipedia_reference_coverage.py fetch # hours, resumable; skips what is stored
-python scripts/27_wikipedia_reference_coverage.py match # LexisNexis + Media Cloud
-python scripts/28_wikipedia_passages.py
-python scripts/29_wikipedia_cited_news.py
+python scripts/36_discover_wikipedia.py                 # from cache; --refresh asks Wikipedia again
+python scripts/37_wikipedia_reference_coverage.py extract
+python scripts/37_wikipedia_reference_coverage.py fetch # hours, resumable; skips what is stored
+python scripts/37_wikipedia_reference_coverage.py match # LexisNexis + Media Cloud
+python scripts/38_wikipedia_passages.py
+python scripts/39_wikipedia_cited_news.py
 python scripts/44_wikipedia_silver_links.py             # needs stages 12, 14 (15, 16 optional)
 python scripts/figures_wikipedia.py
 python scripts/00_selftest.py                           # 140 checks, no data needed

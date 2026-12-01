@@ -756,13 +756,13 @@ Media Cloud ↔ GDELT edges.
 English Wikipedia enters twice: as a text source, and as an outside yardstick for
 the news corpora. US tornadoes only, inside the dataset window.
 
-- **Stage 26 (discovery).** Finds the dedicated tornado articles, outbreak
+- **Stage 36 (discovery).** Finds the dedicated tornado articles, outbreak
   articles and yearly "Tornadoes of <year>" pages through six independent
   channels, pins each page to one revision and stores its wikitext. The "List of
   … tornadoes" pages are parsed into a **census** (one row per confirmed
   tornado, with its NCEI event id) — lookup only, never text, since a list row
   paraphrases the NCEI narrative it cites.
-- **Stage 27 (reference coverage).** Every news article those pages cite is
+- **Stage 37 (reference coverage).** Every news article those pages cite is
   matched against the LexisNexis export (title, syndicated title, full text via
   publisher or archive.org). A blind hand-check measures each match tier;
   `outputs/wikipedia_reference_coverage_report.md` has the figures, and the
@@ -773,7 +773,7 @@ the news corpora. US tornadoes only, inside the dataset window.
   text) — and reports each held article's stage 30 label and both corpora side
   by side in `outputs/wikipedia_reference_coverage_mediacloud_report.md`. GDELT
   is left out: its sweep covers a fraction of the window.
-- **Stage 28 (passages).** Cuts the pinned revisions into text records:
+- **Stage 38 (passages).** Cuts the pinned revisions into text records:
   `tornado_article` and `tornado_section` (one tornado → hazard level),
   `outbreak_overview` and `yearly_event` (→ episode level). Each record keeps the
   text, revision permalink and licence (CC BY-SA 4.0, so the text may be stored),
@@ -797,7 +797,7 @@ the news corpora. US tornadoes only, inside the dataset window.
   ambiguous ones get no row). A section whose prose has no date of its own takes
   its row's. Facts are copied from the surveys and NCEI: oracle data, for
   labelling and checking links, never the linker's input.
-- **Stage 29 (cited news).** The cited news articles LexisNexis does not hold
+- **Stage 39 (cited news).** The cited news articles LexisNexis does not hold
   become text records of their own (`collection = wikipedia_citations`), with
   or without text; the ones it holds go to a cross-reference table with the
   LexisNexis `textref_uid`. Each fetched text gets a `text_quality` (good ·
@@ -809,12 +809,12 @@ the news corpora. US tornadoes only, inside the dataset window.
   (copyright); the timing axis is provisional until linking.
 
 ```bash
-python scripts/26_discover_wikipedia.py
-python scripts/27_wikipedia_reference_coverage.py extract
-python scripts/27_wikipedia_reference_coverage.py fetch      # resumable, hours
-python scripts/27_wikipedia_reference_coverage.py match
-python scripts/28_wikipedia_passages.py                      # no network
-python scripts/29_wikipedia_cited_news.py                    # no network
+python scripts/36_discover_wikipedia.py
+python scripts/37_wikipedia_reference_coverage.py extract
+python scripts/37_wikipedia_reference_coverage.py fetch      # resumable, hours
+python scripts/37_wikipedia_reference_coverage.py match
+python scripts/38_wikipedia_passages.py                      # no network
+python scripts/39_wikipedia_cited_news.py                    # no network
 python scripts/browse_wikipedia.py                           # browse it all at localhost:8001
 ```
 
@@ -873,8 +873,8 @@ key in `data/interim/`). Label it `same_tornado` · `other_tornado` ·
 `wikipedia_silver_handcheck_labels.csv`; until then the strengths rank links,
 they do not measure them.
 
-The same links, as **Media Cloud stories**: stage 27 finds a cited article in
-Media Cloud (URL, same-outlet headline, or wire copy), stage 29 carries the
+The same links, as **Media Cloud stories**: stage 37 finds a cited article in
+Media Cloud (URL, same-outlet headline, or wire copy), stage 39 carries the
 story ids (`mc_ids`, `mc_tier`, `mc_label`), and stage 44 writes
 `data/processed/wikipedia_silver_mediacloud.csv` — one row per Media Cloud
 story with its tornado, strength and stage 30 label. A story several links

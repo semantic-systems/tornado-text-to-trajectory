@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""Stage 28 — Wikipedia passages as text records.
+"""Stage 38 — Wikipedia passages as text records.
 
-Cuts the pinned revisions from stage 26 into the units the dataset keeps as
+Cuts the pinned revisions from stage 36 into the units the dataset keeps as
 text, one record each:
 
 ``tornado_article``    a dedicated article about one tornado      → links to a hazard
@@ -22,10 +22,10 @@ attribution: every record names its revision permalink and licence.
 
 Usage::
 
-    python scripts/28_wikipedia_passages.py
+    python scripts/38_wikipedia_passages.py
 
 Reads ``data/interim/wikipedia_pages.csv``, the stored revisions and
-``data/interim/wikipedia_refs.csv`` (stage 27 extract); writes
+``data/interim/wikipedia_refs.csv`` (stage 37 extract); writes
 ``data/processed/wikipedia_passages.jsonl`` (with text),
 ``data/processed/wikipedia_textrefs.csv`` (without) and
 ``outputs/wikipedia_passages_report.md``. Needs no network.
@@ -229,7 +229,7 @@ def record(page, rev: dict, unit: dict, by_context: dict[str, pd.DataFrame]) -> 
         "words": len(text.split()),
         "n_refs": len(refs), "n_nws_refs": int(nws.sum()),
         "n_news_refs": int(refs.ref_class.eq("news").sum()),
-        # The cited news articles, keyed as stage 27 keys them (stage 29 reads
+        # The cited news articles, keyed as stage 37 keys them (stage 39 reads
         # this back to know which passage cites which article). News cited only
         # inside a table is a row's source, not the passage's.
         "cited_article_keys": sorted(_news_keys(refs) | _news_keys(by_context["infobox"])),
@@ -255,7 +255,7 @@ def build() -> tuple[pd.DataFrame, Counter, pd.DataFrame, pd.DataFrame]:
     refs = pd.read_csv(REFS_CSV, keep_default_na=False)
     if "prose_sections" not in refs.columns:
         raise SystemExit(f"{REFS_CSV.name} predates citation contexts — rerun "
-                         "scripts/27_wikipedia_reference_coverage.py extract")
+                         "scripts/37_wikipedia_reference_coverage.py extract")
     by_page = {pid: g for pid, g in refs.groupby("pageid")}
     empty = refs.iloc[0:0]
     rows, dropped = [], Counter()
@@ -292,7 +292,7 @@ def load_table_rows() -> pd.DataFrame:
                          dtype={"ncei_event_ids": str, "list_pageid": str, "list_revid": str})
     if "table_no" not in census.columns:
         raise SystemExit(f"{CENSUS_CSV.name} predates table sections — rerun "
-                         "scripts/26_discover_wikipedia.py")
+                         "scripts/36_discover_wikipedia.py")
     census = census[census.is_us.astype(str) == "True"].copy()
     census["fact_uid"] = [uid("fact", "wikipedia_table", r.list_pageid, r.list_revid, r.table_no,
                               r.date, r.location, r.time_utc, r.lat, r.lon)
@@ -490,7 +490,7 @@ def write_report(frame: pd.DataFrame, dropped: Counter, facts: pd.DataFrame,
         "# Wikipedia passages",
         "",
         f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} by "
-        "`scripts/28_wikipedia_passages.py`.",
+        "`scripts/38_wikipedia_passages.py`.",
         "",
         f"**{len(frame):,} passages, {frame.words.sum():,} words** from "
         f"{frame.pageid.nunique()} pinned revisions, each a text record in "
@@ -565,7 +565,7 @@ def write_report(frame: pd.DataFrame, dropped: Counter, facts: pd.DataFrame,
         "section's first date is usually its own, but can be a date it compares with.",
         "2. **A tornado section** may describe a family of tornadoes from one storm; "
         "it links to a hazard only when the linker finds exactly one.",
-        "3. **Revisions are pinned** at discovery (stage 26). Re-running discovery "
+        "3. **Revisions are pinned** at discovery (stage 36). Re-running discovery "
         "pins newer ones and changes the `textref_uid`s, by design.",
         "",
     ]
@@ -583,7 +583,7 @@ def main() -> None:
     links.to_csv(FACT_LINKS_CSV, index=False)
     write_report(frame, dropped, facts, links)
     write_manifest(config.PROCESSED_DIR / "manifest_wikipedia_passages.json",
-                   "28_wikipedia_passages",
+                   "38_wikipedia_passages",
                    counts={"passages": len(frame), "words": int(frame.words.sum()),
                            **frame.unit_kind.value_counts().to_dict(),
                            "dropped_short": sum(dropped.values()),

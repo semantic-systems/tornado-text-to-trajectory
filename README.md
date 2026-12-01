@@ -87,10 +87,6 @@ python scripts/23_import_lexisnexis.py # LexisNexis RTF exports (by hand) -> art
 python scripts/24_import_record_text.py # Storm Events narratives + DAT comments (oracle)
 python scripts/25_find_same_source_edits.py # which official texts are edits of one account
 python scripts/25_find_same_source_edits.py samples # ...a page of samples to check by eye
-python scripts/26_discover_wikipedia.py  # Wikipedia tornado pages + list census
-python scripts/27_wikipedia_reference_coverage.py match  # cited news vs LexisNexis (after extract, fetch)
-python scripts/28_wikipedia_passages.py  # Wikipedia passages as text records
-python scripts/29_wikipedia_cited_news.py  # news cited by Wikipedia, not in LexisNexis, as text records
 
 # 3x  text selection, enrichment, linking
 python scripts/30_filter_media_cloud.py run    # LLM relevance labels
@@ -102,6 +98,11 @@ python scripts/33_fetch_fulltext.py quality    # is each body the right article?
 python scripts/33_fetch_fulltext.py refetch    # archive copies for failed bodies
 python scripts/34_label_fulltext.py run        # label bodies, compare with headlines
 python scripts/35_qa_text.py           # outputs/text_qa_report.md
+# 36-39 Wikipedia: pages, cited news, passages (text records + silver evidence)
+python scripts/36_discover_wikipedia.py  # Wikipedia tornado pages + list census
+python scripts/37_wikipedia_reference_coverage.py match  # cited news vs LexisNexis (after extract, fetch)
+python scripts/38_wikipedia_passages.py  # Wikipedia passages as text records
+python scripts/39_wikipedia_cited_news.py  # news cited by Wikipedia, not in LexisNexis, as text records
 
 # 4x  annotation and analysis
 python scripts/40_sample_annotation.py # blind validation sheets

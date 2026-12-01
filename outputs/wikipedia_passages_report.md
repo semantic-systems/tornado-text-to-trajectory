@@ -1,6 +1,6 @@
 # Wikipedia passages
 
-Generated 2026-11-13T18:13:05+00:00 by `scripts/28_wikipedia_passages.py`.
+Generated 2026-11-13T18:13:05+00:00 by `scripts/38_wikipedia_passages.py`.
 
 **853 passages, 637,141 words** from 247 pinned revisions, each a text record in `data/processed/wikipedia_textrefs.csv` (text in `data/processed/wikipedia_passages.jsonl`). Wikipedia is CC BY-SA 4.0; every record carries its revision permalink and licence.
 
@@ -77,5 +77,5 @@ Of the 506 EF3+ tornadoes in the list census, 399 carry an NCEI event id there, 
 
 1. **Event dates** come from the infobox, the heading, the section's first date, or the title, in that order; 0 passages have none. A tornado section's first date is usually its own, but can be a date it compares with.
 2. **A tornado section** may describe a family of tornadoes from one storm; it links to a hazard only when the linker finds exactly one.
-3. **Revisions are pinned** at discovery (stage 26). Re-running discovery pins newer ones and changes the `textref_uid`s, by design.
+3. **Revisions are pinned** at discovery (stage 36). Re-running discovery pins newer ones and changes the `textref_uid`s, by design.
 

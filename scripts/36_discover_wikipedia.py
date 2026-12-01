@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Stage 26 — Wikipedia's US tornado text sources, and the census to measure them by.
+"""Stage 36 — Wikipedia's US tornado text sources, and the census to measure them by.
 
 Three kinds of text: dedicated tornado articles, the per-tornado sections of
 outbreak articles, and the US event sections of the yearly "Tornadoes of
@@ -20,8 +20,8 @@ revision's wikitext is stored, so every later stage reads the same text.
 
 Usage::
 
-    python scripts/26_discover_wikipedia.py            # from cache where possible
-    python scripts/26_discover_wikipedia.py --refresh  # re-ask Wikipedia
+    python scripts/36_discover_wikipedia.py            # from cache where possible
+    python scripts/36_discover_wikipedia.py --refresh  # re-ask Wikipedia
 
 Outputs ``data/interim/wikipedia_pages.csv`` (every candidate, with the reason
 it is in or out), ``data/interim/wikipedia_sections.csv`` (per-tornado and day
@@ -146,7 +146,7 @@ def add_outbreak_tables(census: pd.DataFrame, pages: dict[int, dict]) -> pd.Data
 
     Many outbreaks keep their table in the article itself (the "day sections")
     instead of a separate list page, and those tornadoes appear in no list.
-    The revisions are the pinned ones stage 26 already stored."""
+    The revisions are the pinned ones stage 36 already stored."""
     rows = []
     for page in pages.values():
         if page["scope"] != "in_scope" or page["kind"] != "outbreak":
@@ -227,7 +227,7 @@ def main() -> None:
     write_report(frame, sections, hits, added_by_main, pages, census, n_lists)
     inscope = frame[frame.scope == "in_scope"]
     write_manifest(config.PROCESSED_DIR / "manifest_wikipedia_discovery.json",
-                   "26_discover_wikipedia",
+                   "36_discover_wikipedia",
                    counts={"candidates": len(frame), "in_scope": len(inscope),
                            "by_kind": inscope.kind.value_counts().to_dict(),
                            "sections": sections.section_type.value_counts().to_dict()
@@ -311,7 +311,7 @@ def write_report(frame, sections, hits, added_by_main, pages, census, n_lists) -
         "",
         f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')}. "
         f"Window {config.WINDOW_START.year}–{config.WINDOW_END.year}, English Wikipedia, "
-        "US only. Produced by `scripts/26_discover_wikipedia.py`.",
+        "US only. Produced by `scripts/36_discover_wikipedia.py`.",
         "",
         "> **Scope.** Text sources are dedicated tornado articles, the per-tornado "
         "sections of outbreak articles, and the US event sections of the yearly "

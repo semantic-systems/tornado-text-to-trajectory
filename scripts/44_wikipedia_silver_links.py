@@ -15,7 +15,7 @@ DAT has no survey for, stage 15's SPC hazards), else none; and its stage 15
 episode.
 
 A passage's evidence is the NCEI ids its own prose cites, the ids its own
-infobox cites, and the ids of the table row it was matched to (stage 28). Each
+infobox cites, and the ids of the table row it was matched to (stage 38). Each
 id resolves to a whole tornado through Storm Events' county-segment chains;
 the passage's tornado is checked against what the passage says (date, state,
 places, rating) and gets a **strength** (``silver.strength``). A cited news
@@ -35,7 +35,7 @@ counted in the report, not dropped silently.
     python scripts/44_wikipedia_silver_links.py
     python scripts/44_wikipedia_silver_links.py --sample 100
 
-Reads stage 28 (passages, facts, fact links), stage 29 (cited news, citations,
+Reads stage 38 (passages, facts, fact links), stage 39 (cited news, citations,
 LexisNexis cross-reference), stage 23's LexisNexis articles, stage 14 (Storm
 Events tornadoes, their DAT and SPC links), stage 15 (episodes and SPC hazards,
 optional: without them links stop at DAT) and stage 12 (hazards). Writes
@@ -93,7 +93,7 @@ def load(tag: str) -> dict:
                         LEXIS_XREF_CSV, refs.SE_TORNADOES, refs.se_links_path(tag), hazards_csv)
     passages = pd.DataFrame([json.loads(l) for l in PASSAGES_JSONL.open(encoding="utf-8")])
     if "ncei_event_ids_facts" not in passages.columns:
-        raise SystemExit("passages predate facts — rerun scripts/28_wikipedia_passages.py")
+        raise SystemExit("passages predate facts — rerun scripts/38_wikipedia_passages.py")
     se = pd.read_csv(refs.SE_TORNADOES, low_memory=False)
     links = pd.read_csv(refs.se_links_path(tag))
     hazards = pd.read_csv(hazards_csv, low_memory=False,
@@ -282,7 +282,7 @@ def link_passages(d: dict) -> tuple[pd.DataFrame, Counter]:
 
 
 # ── news ─────────────────────────────────────────────────────────────────────
-MC_COLUMNS = ("mc_ids", "mc_tier", "mc_label")       # stage 29, from stage 27's Media Cloud tiers
+MC_COLUMNS = ("mc_ids", "mc_tier", "mc_label")       # stage 39, from stage 37's Media Cloud tiers
 MC_ORDER = {"url": 0, "title_outlet": 1, "title_syndicated": 2}
 
 
@@ -489,7 +489,7 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         .reset_index().to_markdown(index=False),
         "",
         "`prose`: an NCEI id the passage's own text cites; `infobox`: one its infobox cites; "
-        "`table_row`: one its matched table row cites (stage 28).",
+        "`table_row`: one its matched table row cites (stage 38).",
         "",
         "## Episode-level links",
         "",
@@ -531,7 +531,7 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
 # ── Media Cloud ──────────────────────────────────────────────────────────────
 def mediacloud_items(links: pd.DataFrame) -> tuple[pd.DataFrame | None, int]:
     """The tornado-level links as Media Cloud stories (``silver.corpus_items``),
-    with how each was found and stage 30's label; ``None`` without stage 27's
+    with how each was found and stage 30's label; ``None`` without stage 37's
     Media Cloud matches."""
     if "mediacloud_ids" not in links or not MC_MATCHES_CSV.exists():
         return None, 0
@@ -576,7 +576,7 @@ def mediacloud_lines(items: pd.DataFrame, conflicts: int, links: pd.DataFrame) -
         f"**linked to one of {items.tornado_key.nunique()} tornadoes**, {len(event):,} of them "
         "labelled `EVENT` by stage 30 (the ones the linker is run on; `mc_representative` "
         "marks the row stage 30 labelled). A story is found through a cited article "
-        "(stage 27: its URL, the same headline in its outlet, or wire copy in another); one "
+        "(stage 37: its URL, the same headline in its outlet, or wire copy in another); one "
         "story found through several cited articles takes its tornado only when they agree "
         f"({conflicts} dropped because they do not) and the weakest strength.",
         "",

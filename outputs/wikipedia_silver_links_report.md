@@ -40,7 +40,7 @@ Wikipedia passages about one tornado cite its NCEI Storm Events record; Storm Ev
 | prose|table_row         |       88 |        2 |      6 |          0 |
 | table_row               |       53 |        3 |      7 |          0 |
 
-`prose`: an NCEI id the passage's own text cites; `infobox`: one its infobox cites; `table_row`: one its matched table row cites (stage 28).
+`prose`: an NCEI id the passage's own text cites; `infobox`: one its infobox cites; `table_row`: one its matched table row cites (stage 38).
 
 ## Episode-level links
 
@@ -71,7 +71,7 @@ Wikipedia passages about one tornado cite its NCEI Storm Events record; Storm Ev
 
 ## On Media Cloud
 
-`data/processed/wikipedia_silver_mediacloud.csv`: the tornado-level news links as stories of our Media Cloud export — **499 distinct headlines** (Media Cloud's `dup_group`; 2,137 rows, since one wire story runs in many outlets — one cited article reaches up to 199) **linked to one of 101 tornadoes**, 404 of them labelled `EVENT` by stage 30 (the ones the linker is run on; `mc_representative` marks the row stage 30 labelled). A story is found through a cited article (stage 27: its URL, the same headline in its outlet, or wire copy in another); one story found through several cited articles takes its tornado only when they agree (0 dropped because they do not) and the weakest strength.
+`data/processed/wikipedia_silver_mediacloud.csv`: the tornado-level news links as stories of our Media Cloud export — **499 distinct headlines** (Media Cloud's `dup_group`; 2,137 rows, since one wire story runs in many outlets — one cited article reaches up to 199) **linked to one of 101 tornadoes**, 404 of them labelled `EVENT` by stage 30 (the ones the linker is run on; `mc_representative` marks the row stage 30 labelled). A story is found through a cited article (stage 37: its URL, the same headline in its outlet, or wire copy in another); one story found through several cited articles takes its tornado only when they agree (0 dropped because they do not) and the weakest strength.
 
 Distinct headlines, by how the first was found and the link's strength:
 

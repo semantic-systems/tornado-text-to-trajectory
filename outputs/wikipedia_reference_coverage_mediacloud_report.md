@@ -1,12 +1,12 @@
 # Wikipedia reference coverage — Media Cloud
 
-Generated 2026-11-13T18:57:16+00:00 by `scripts/27_wikipedia_reference_coverage.py match`.
+Generated 2026-11-13T18:57:16+00:00 by `scripts/37_wikipedia_reference_coverage.py match`.
 
 > **Question.** Of the news articles English Wikipedia cites about US tornadoes (2010–2025), how many are in our Media Cloud export (491,432 stories from the US national and state & local collections matching `tornado* AND (wind? OR storm? OR rain? OR damage? OR emergency)`, stage 22)? And would our filter keep them? The same question as the LexisNexis report, so the two can be set side by side.
 
 ## Coverage
 
-**4,720 distinct cited articles** (stage 27 `extract`). **In universe:** 3,093 (66%) come from an outlet (domain) with at least one story in our export — a proxy, as for LexisNexis, so in-universe recall is optimistic and overall recall the conservative figure.
+**4,720 distinct cited articles** (stage 37 `extract`). **In universe:** 3,093 (66%) come from an outlet (domain) with at least one story in our export — a proxy, as for LexisNexis, so in-universe recall is optimistic and overall recall the conservative figure.
 
 | tier                                   |   articles | overall             | in universe         |
 |:---------------------------------------|-----------:|:--------------------|:--------------------|

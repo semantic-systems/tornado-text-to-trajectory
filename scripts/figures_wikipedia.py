@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """Figures for the Wikipedia write-up (docs/WIKIPEDIA.md, docs/methods_wikipedia.md).
 
-A tool, not a pipeline stage: it reads what stages 27 and 44 wrote and draws
+A tool, not a pipeline stage: it reads what stages 37 and 44 wrote and draws
 
 * ``wikipedia_coverage_by_year`` — cited articles per year, and the share held
-  by LexisNexis, by Media Cloud and by either (stage 27);
+  by LexisNexis, by Media Cloud and by either (stage 37);
 * ``wikipedia_coverage_by_outlet`` — the same shares by kind of outlet;
 * ``wikipedia_silver_set`` — the silver links by kind and strength, and the
   linked tornadoes by best geometry (stage 44).
@@ -191,7 +191,7 @@ def main() -> None:
     config.require_data(ARTICLES_CSV, SILVER_CSV)
     articles = pd.read_csv(ARTICLES_CSV, keep_default_na=False, low_memory=False)
     if "mc_matched_strong" not in articles:
-        raise SystemExit("no Media Cloud columns — run scripts/27_wikipedia_reference_coverage.py match")
+        raise SystemExit("no Media Cloud columns — run scripts/37_wikipedia_reference_coverage.py match")
     links = pd.read_csv(SILVER_CSV, keep_default_na=False, low_memory=False)
     mc = (pd.read_csv(SILVER_MC_CSV, keep_default_na=False, dtype=str)
           if SILVER_MC_CSV.exists() else None)

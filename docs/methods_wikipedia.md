@@ -10,7 +10,7 @@ We collected English Wikipedia articles on US tornadoes from 2010–2025 through
 seven independent channels: year categories, year navigation boxes, links from
 the *Tornadoes of <year>* pages, full-text search, Wikidata items of the
 classes tornado and tornado outbreak, links from list pages, and `{{Main}}`
-links inside outbreak articles (`26_discover_wikipedia.py`). Pages were
+links inside outbreak articles (`36_discover_wikipedia.py`). Pages were
 classified by title and infobox into dedicated tornado articles (n = 111),
 outbreak articles (120) and yearly overview pages (16). List pages were
 excluded as text, since their rows paraphrase the NCEI records they cite, and
@@ -21,7 +21,7 @@ least two channels.
 
 ## Passages and facts
 
-We segmented each pinned revision into passages (`28_wikipedia_passages.py`):
+We segmented each pinned revision into passages (`38_wikipedia_passages.py`):
 a dedicated article is one passage about one tornado; an outbreak article
 yields one passage per tornado section and an overview of the remaining text;
 a yearly page yields its US event sections. This gave 853 passages (347 about
@@ -43,7 +43,7 @@ passages were matched this way.
 ## Cited news and corpus coverage
 
 All references were extracted from the pinned revisions and classified by
-domain and citation template (`27_wikipedia_reference_coverage.py`). The
+domain and citation template (`37_wikipedia_reference_coverage.py`). The
 5,278 news references correspond to 4,720 distinct articles after URL
 normalisation. Article text was retrieved from the publisher or, failing that,
 from the Internet Archive capture nearest the citation date, honouring
@@ -143,12 +143,12 @@ the linker on the news.
 ## Reproduction
 
 ```bash
-python scripts/26_discover_wikipedia.py
-python scripts/27_wikipedia_reference_coverage.py extract
-python scripts/27_wikipedia_reference_coverage.py fetch
-python scripts/27_wikipedia_reference_coverage.py match
-python scripts/28_wikipedia_passages.py
-python scripts/29_wikipedia_cited_news.py
+python scripts/36_discover_wikipedia.py
+python scripts/37_wikipedia_reference_coverage.py extract
+python scripts/37_wikipedia_reference_coverage.py fetch
+python scripts/37_wikipedia_reference_coverage.py match
+python scripts/38_wikipedia_passages.py
+python scripts/39_wikipedia_cited_news.py
 python scripts/44_wikipedia_silver_links.py
 python scripts/figures_wikipedia.py
 ```

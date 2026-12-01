@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Browse the Wikipedia tables (stages 26–29, 44) in the browser, with Datasette.
+"""Browse the Wikipedia tables (stages 36–39, 44) in the browser, with Datasette.
 
 Loads the passages, the cited news, the citations between them, the
 LexisNexis cross-reference, and the discovery tables into one SQLite file,
@@ -38,53 +38,53 @@ TABLES = {
     "passages": (
         config.PROCESSED_DIR / "wikipedia_passages.jsonl", "textref_uid", ["title", "text"],
         ["unit_kind", "temporal_class", "derived_from_oracle"],
-        "Stage 28: Wikipedia passages as text records (tornado articles, tornado "
+        "Stage 38: Wikipedia passages as text records (tornado articles, tornado "
         "sections of outbreak articles, outbreak overviews, US events on yearly pages)."),
     "cited_news": (
         config.PROCESSED_DIR / "wikipedia_cited_news.jsonl", "textref_uid", ["title", "text"],
         ["text_quality", "outlet_type", "retrieval_via"],
-        "Stage 29: news articles cited by those pages and not in LexisNexis, with "
+        "Stage 39: news articles cited by those pages and not in LexisNexis, with "
         "text_quality (is the fetched text the cited article?) and story groups."),
     "cited_news_citations": (
         config.PROCESSED_DIR / "wikipedia_cited_news_citations.csv", None, [],
         ["unit_kind", "link_level"],
-        "Stage 29: which passage cites which news article (one row per pair), with "
+        "Stage 39: which passage cites which news article (one row per pair), with "
         "the passage's event date and NCEI event ids."),
     "cited_in_lexisnexis": (
         config.PROCESSED_DIR / "wikipedia_cited_lexisnexis.csv", "article_key", ["title"],
         ["match_tiers", "outlet_type", "lexis_source"],
-        "Stage 27/29: cited articles LexisNexis already holds, with the matching "
+        "Stage 37/29: cited articles LexisNexis already holds, with the matching "
         "LexisNexis record."),
     "pages": (
         config.INTERIM_DIR / "wikipedia_pages.csv", "pageid", ["title"],
         ["kind", "scope", "year"],
-        "Stage 26: every candidate page found, its kind and whether it is in scope."),
+        "Stage 36: every candidate page found, its kind and whether it is in scope."),
     "sections": (
         config.INTERIM_DIR / "wikipedia_sections.csv", None, ["heading"],
         ["section_type", "year", "us_basis"],
-        "Stage 26: sections of outbreak and yearly pages and how they were classified."),
+        "Stage 36: sections of outbreak and yearly pages and how they were classified."),
     "refs": (
         config.INTERIM_DIR / "wikipedia_refs.csv", None, ["title", "work"],
         ["ref_class", "page_kind", "domain"],
-        "Stage 27: every reference on the in-scope pages."),
+        "Stage 37: every reference on the in-scope pages."),
     "ref_matches": (
         config.INTERIM_DIR / "wikipedia_ref_matches.csv", None, ["lexis_headline"],
         ["tier", "outlet_match", "lexis_source"],
-        "Stage 27: candidate LexisNexis matches per cited article, by tier."),
+        "Stage 37: candidate LexisNexis matches per cited article, by tier."),
     "census": (
         config.INTERIM_DIR / "wikipedia_census.csv", None, ["location", "summary"],
         ["state", "rating", "year"],
-        "Stage 26: rows of the 'List of … tornadoes' pages with NCEI ids. Lookup only, "
+        "Stage 36: rows of the 'List of … tornadoes' pages with NCEI ids. Lookup only, "
         "never text: the summaries paraphrase the NCEI narrative."),
     "facts": (
         config.PROCESSED_DIR / "wikipedia_facts.csv", "fact_uid", ["location", "source_title"],
         ["fact_kind", "rating", "state"],
-        "Stage 28: infoboxes and table rows as fact records, apart from the prose. Copied "
+        "Stage 38: infoboxes and table rows as fact records, apart from the prose. Copied "
         "from NWS surveys and NCEI: oracle data, never linker input."),
     "fact_links": (
         config.PROCESSED_DIR / "wikipedia_fact_links.csv", None, [],
         ["relation", "match"],
-        "Stage 28: which fact describes which passage (infobox_of, same_tornado, "
+        "Stage 38: which fact describes which passage (infobox_of, same_tornado, "
         "listed_in_outbreak), and how a table row was matched."),
     "silver_links": (
         config.PROCESSED_DIR / "wikipedia_silver_links.csv", None, ["title"],
@@ -139,7 +139,7 @@ def build() -> None:
 
     metadata = {
         "title": "Tornado text-to-trajectory: Wikipedia tables",
-        "description": "Stages 26–29 and 44. Local only: the cited news texts are copyrighted.",
+        "description": "Stages 36–39 and 44. Local only: the cited news texts are copyrighted.",
         "license": "Wikipedia text: CC BY-SA 4.0; news text: copyright of the publishers",
         "databases": {DB.stem: {"tables": {
             name: {"description": description, "facets": facets,

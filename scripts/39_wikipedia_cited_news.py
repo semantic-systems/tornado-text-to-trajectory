@@ -1,7 +1,7 @@
 #!/usr/bin/env python
-"""Stage 29 — news articles cited by Wikipedia, as text records.
+"""Stage 39 — news articles cited by Wikipedia, as text records.
 
-The tornado pages cite 4,832 distinct news articles (stage 27). The ones
+The tornado pages cite 4,832 distinct news articles (stage 37). The ones
 LexisNexis already holds get no second copy: they go to a cross-reference
 table instead. Every other cited article becomes one text record, whether or
 not its text could be fetched — a TextRef is a reference first.
@@ -14,7 +14,7 @@ Each record carries:
 * **whether the text is the article** (``text_quality`` and its reasons —
   see ``citednews``): nothing is dropped, an experiment picks its threshold;
 * **one story across outlets** (``story_id``): syndicated copies grouped;
-* **who cites it**: the Wikipedia passages (stage 28) whose references
+* **who cites it**: the Wikipedia passages (stage 38) whose references
   include it, written out as a separate long table. Each gives an event date
   and, often, NCEI event ids — a candidate link for the hazard linker and the
   event date the timing axis needs.
@@ -28,11 +28,11 @@ wire and online outlets, mostly for notable tornadoes. Every record is tagged
 
 Usage::
 
-    python scripts/29_wikipedia_cited_news.py
+    python scripts/39_wikipedia_cited_news.py
 
 Reads ``data/interim/wikipedia_news_articles.csv`` and
-``wikipedia_ref_matches.csv`` (stage 27), ``data/raw/wikipedia/ref_fulltext.jsonl``
-(the fetched texts) and ``data/processed/wikipedia_passages.jsonl`` (stage 28);
+``wikipedia_ref_matches.csv`` (stage 37), ``data/raw/wikipedia/ref_fulltext.jsonl``
+(the fetched texts) and ``data/processed/wikipedia_passages.jsonl`` (stage 38);
 writes ``data/processed/wikipedia_cited_news.jsonl`` (with text),
 ``wikipedia_cited_news_textrefs.csv`` (without), ``wikipedia_cited_news_citations.csv``
 (article × citing passage), ``wikipedia_cited_lexisnexis.csv`` and
@@ -66,7 +66,7 @@ NEWS_JSONL = config.PROCESSED_DIR / "wikipedia_cited_news.jsonl"
 TEXTREFS_CSV = config.PROCESSED_DIR / "wikipedia_cited_news_textrefs.csv"
 CITATIONS_CSV = config.PROCESSED_DIR / "wikipedia_cited_news_citations.csv"
 LEXIS_XREF_CSV = config.PROCESSED_DIR / "wikipedia_cited_lexisnexis.csv"
-# Stage 27's Media Cloud matches (optional): which Media Cloud stories a cited
+# Stage 37's Media Cloud matches (optional): which Media Cloud stories a cited
 # article is, so the silver links can be evaluated on that corpus too.
 MC_MATCHES_CSV = config.INTERIM_DIR / "wikipedia_ref_matches_mediacloud.csv"
 MC_COLUMNS = ("mc_ids", "mc_tier", "mc_label")
@@ -98,7 +98,7 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, dict, list[dict]]:
     passages = [json.loads(line) for line in PASSAGES_JSONL.open(encoding="utf-8")]
     if passages and "cited_article_keys" not in passages[0]:
         raise SystemExit(f"{PASSAGES_JSONL.name} predates cited_article_keys — "
-                         "rerun scripts/28_wikipedia_passages.py")
+                         "rerun scripts/38_wikipedia_passages.py")
     return articles, matches, store, passages
 
 
@@ -220,7 +220,7 @@ def build() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
             "retrieval_status": r.get("status", "no_url" if not a.url else "not_attempted"),
             "retrieval_via": r.get("via", "") if text else "",
             "retrieval_error": r.get("error", "") if not text else "",
-            # The snapshot stage 27 requested: archive.org redirects it to the
+            # The snapshot stage 37 requested: archive.org redirects it to the
             # capture nearest that date. The capture time was not recorded.
             "wayback_snapshot_url": fulltext.wayback_url(
                 a.url, rc.fetch_date(a.pub_date, a.page_years) or None)
@@ -259,7 +259,7 @@ def build() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     mcx = (rc.mediacloud_xref(pd.read_csv(MC_MATCHES_CSV, keep_default_na=False))
            .set_index("article_key") if MC_MATCHES_CSV.exists() else None)
     if mcx is None:
-        print(f"no {MC_MATCHES_CSV.name} — no Media Cloud ids (run stage 27 match)")
+        print(f"no {MC_MATCHES_CSV.name} — no Media Cloud ids (run stage 37 match)")
     for table in (frame, xref):
         for col in MC_COLUMNS:
             table[col] = table.article_key.map(mcx[col]).fillna("") if mcx is not None else ""
@@ -296,10 +296,10 @@ def write_report(frame: pd.DataFrame, cites: pd.DataFrame, xref: pd.DataFrame) -
         "# News articles cited by Wikipedia",
         "",
         f"Generated {datetime.now(timezone.utc).isoformat(timespec='seconds')} by "
-        "`scripts/29_wikipedia_cited_news.py`.",
+        "`scripts/39_wikipedia_cited_news.py`.",
         "",
         f"The tornado pages cite **{len(frame) + len(xref):,} distinct news articles**. "
-        f"**{len(xref):,}** are already in LexisNexis (strong match, stage 27) and get no "
+        f"**{len(xref):,}** are already in LexisNexis (strong match, stage 37) and get no "
         f"second copy: they are listed in `{LEXIS_XREF_CSV.relative_to(config.REPO_ROOT)}` "
         f"with the LexisNexis `textref_uid`. The other **{len(frame):,}** are new text "
         f"records (`collection = {COLLECTION}`), "
@@ -369,10 +369,10 @@ def write_report(frame: pd.DataFrame, cites: pd.DataFrame, xref: pd.DataFrame) -
         f"{len(cites):,} (article, citing passage) pairs in "
         f"`{CITATIONS_CSV.relative_to(config.REPO_ROOT)}`. " +
         (f"{(frame.n_citing_passages > 0).sum():,} articles are cited from at least one "
-         "stage 28 passage; the rest are cited only from tables or sections that are not "
+         "stage 38 passage; the rest are cited only from tables or sections that are not "
          "passages (confirmed-tornado tables, references to other events)."
          if (frame.n_citing_passages == 0).any() else
-         "Every article is cited from at least one stage 28 passage."),
+         "Every article is cited from at least one stage 38 passage."),
         "",
         pd.DataFrame({"event date taken from": hint.index, "articles": hint.values})
         .to_markdown(index=False),
@@ -405,12 +405,12 @@ def write_report(frame: pd.DataFrame, cites: pd.DataFrame, xref: pd.DataFrame) -
         "1. **A curated sample, not a census.** Editors cite what they find online, for "
         "the tornadoes notable enough to have an article: national, wire and TV-station "
         "sites over small papers, recent years over early ones.",
-        "2. **LexisNexis overlap is excluded at stage 27's precision.** The title tiers "
+        "2. **LexisNexis overlap is excluded at stage 37's precision.** The title tiers "
         "were 100% right in the hand-check and the content tier 95%, so about 10 of the "
         f"{len(xref)} excluded articles may not be in LexisNexis after all.",
         "3. **The title check misses** an article quoted under a different headline and "
         "can pass a site front that happens to contain the headline in a list of links; "
-        "see the examples in stage 27's hand-check.",
+        "see the examples in stage 37's hand-check.",
         "",
     ]
     held = frame[frame.mc_ids != ""]
@@ -420,7 +420,7 @@ def write_report(frame: pd.DataFrame, cites: pd.DataFrame, xref: pd.DataFrame) -
             "",
             f"{len(held):,} of these records and {(xref.mc_ids != '').sum()} of the "
             "LexisNexis cross-references are also stories in our Media Cloud export "
-            "(stage 27's strong tiers: `mc_ids`, best first; `mc_tier`; `mc_label` is stage "
+            "(stage 37's strong tiers: `mc_ids`, best first; `mc_tier`; `mc_label` is stage "
             "30's label). They stay records here — Media Cloud holds no text — and carry "
             "the ids so the silver links (stage 44) can be evaluated on Media Cloud.",
             "",
@@ -442,7 +442,7 @@ def main() -> None:
     xref.to_csv(LEXIS_XREF_CSV, index=False)
     write_report(frame, cites, xref)
     write_manifest(config.PROCESSED_DIR / "manifest_wikipedia_cited_news.json",
-                   "29_wikipedia_cited_news",
+                   "39_wikipedia_cited_news",
                    counts={"records": len(frame), "in_lexisnexis": len(xref),
                            "with_text": int((frame.words > 0).sum()),
                            **{f"quality_{k}": int(v) for k, v in

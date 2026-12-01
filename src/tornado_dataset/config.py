@@ -338,7 +338,7 @@ OVERLAP_DATE_TOLERANCE_DAYS = 3
 OVERLAP_TITLE_SIMILARITY = 0.72     # same story, different desk edit
 OVERLAP_TITLE_SIMILARITY_STRICT = 0.90   # accept without a source match
 
-# ── Wikipedia (stage 26) ─────────────────────────────────────────────────────
+# ── Wikipedia (stage 36) ─────────────────────────────────────────────────────
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 # Wikimedia asks for serial requests and no hard rate; 0.2 s keeps a full
@@ -395,7 +395,7 @@ WIKIPEDIA_TORNADO_SECTION_PARENTS = (
     "tornado summary", "significant tornadoes",
 )
 
-# ── Wikipedia reference coverage (stage 27) ─────────────────────────────────
+# ── Wikipedia reference coverage (stage 37) ─────────────────────────────────
 # The title tiers reuse OVERLAP_DATE_TOLERANCE_DAYS and the OVERLAP_TITLE_*
 # thresholds above, so "same story" means the same thing here as in the atlas.
 # The weak tier widens the window to a week — print editions run a day or two
@@ -419,7 +419,7 @@ WIKI_REF_MIN_SHINGLES = 8          # ≈ 70 words of text before a containment m
 WIKI_REF_CONTENT_CONTAINMENT = 0.5
 WIKI_REF_CONTENT_DATE_DAYS = 14
 
-# ── Stage 28: Wikipedia passages ─────────────────────────────────────────────
+# ── Stage 38: Wikipedia passages ─────────────────────────────────────────────
 # A passage counts as post-survey when its pinned revision is at least this many
 # days after the event: NWS surveys finish within days and Storm Data is final
 # about two months after the month ends, so 90 days is past both.

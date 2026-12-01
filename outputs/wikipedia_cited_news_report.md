@@ -1,8 +1,8 @@
 # News articles cited by Wikipedia
 
-Generated 2026-11-13T19:02:05+00:00 by `scripts/29_wikipedia_cited_news.py`.
+Generated 2026-11-13T19:02:05+00:00 by `scripts/39_wikipedia_cited_news.py`.
 
-The tornado pages cite **4,720 distinct news articles**. **218** are already in LexisNexis (strong match, stage 27) and get no second copy: they are listed in `data/processed/wikipedia_cited_lexisnexis.csv` with the LexisNexis `textref_uid`. The other **4,502** are new text records (`collection = wikipedia_citations`), **3,882 with text** (2,552,251 words, median 456), and **3,607 with text that checks out as the cited article**.
+The tornado pages cite **4,720 distinct news articles**. **218** are already in LexisNexis (strong match, stage 37) and get no second copy: they are listed in `data/processed/wikipedia_cited_lexisnexis.csv` with the LexisNexis `textref_uid`. The other **4,502** are new text records (`collection = wikipedia_citations`), **3,882 with text** (2,552,251 words, median 456), and **3,607 with text that checks out as the cited article**.
 
 Text bodies stay in `data/processed/wikipedia_cited_news.jsonl` (gitignored): news is copyrighted. The CSV carries metadata and a 30-word snippet.
 
@@ -77,7 +77,7 @@ The 3,672 usable texts form **3,609 stories**; 51 stories have more than one cop
 
 ## Citation context
 
-4,896 (article, citing passage) pairs in `data/processed/wikipedia_cited_news_citations.csv`. 4,418 articles are cited from at least one stage 28 passage; the rest are cited only from tables or sections that are not passages (confirmed-tornado tables, references to other events).
+4,896 (article, citing passage) pairs in `data/processed/wikipedia_cited_news_citations.csv`. 4,418 articles are cited from at least one stage 38 passage; the rest are cited only from tables or sections that are not passages (confirmed-tornado tables, references to other events).
 
 | event date taken from   |   articles |
 |:------------------------|-----------:|
@@ -116,12 +116,12 @@ Rule `tier_rules_v2_2026-11+event_date_from_citing_passage`: none of these outle
 ## Caveats
 
 1. **A curated sample, not a census.** Editors cite what they find online, for the tornadoes notable enough to have an article: national, wire and TV-station sites over small papers, recent years over early ones.
-2. **LexisNexis overlap is excluded at stage 27's precision.** The title tiers were 100% right in the hand-check and the content tier 95%, so about 10 of the 218 excluded articles may not be in LexisNexis after all.
-3. **The title check misses** an article quoted under a different headline and can pass a site front that happens to contain the headline in a list of links; see the examples in stage 27's hand-check.
+2. **LexisNexis overlap is excluded at stage 37's precision.** The title tiers were 100% right in the hand-check and the content tier 95%, so about 10 of the 218 excluded articles may not be in LexisNexis after all.
+3. **The title check misses** an article quoted under a different headline and can pass a site front that happens to contain the headline in a list of links; see the examples in stage 37's hand-check.
 
 ## Also in Media Cloud
 
-847 of these records and 130 of the LexisNexis cross-references are also stories in our Media Cloud export (stage 27's strong tiers: `mc_ids`, best first; `mc_tier`; `mc_label` is stage 30's label). They stay records here — Media Cloud holds no text — and carry the ids so the silver links (stage 44) can be evaluated on Media Cloud.
+847 of these records and 130 of the LexisNexis cross-references are also stories in our Media Cloud export (stage 37's strong tiers: `mc_ids`, best first; `mc_tier`; `mc_label` is stage 30's label). They stay records here — Media Cloud holds no text — and carry the ids so the silver links (stage 44) can be evaluated on Media Cloud.
 
 | tier             |   records |
 |:-----------------|----------:|
