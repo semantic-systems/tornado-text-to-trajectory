@@ -16,11 +16,11 @@ from __future__ import annotations
 import importlib
 import os
 import sys
-from typing import Any, Callable
+from typing import Any, Callable, Dict, List
 
 from .protocol import Span, chunks
 
-Tagger = Callable[[list[dict[str, Any]]], list[list[Span]]]
+Tagger = Callable[[List[Dict[str, Any]]], List[List[Span]]]   # typing aliases: Python 3.7 images
 
 
 def _device() -> str:

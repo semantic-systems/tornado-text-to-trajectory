@@ -1329,6 +1329,30 @@ def locref_units_view_follows_fgloctweet_definition() -> None:
     assert ds.members_for("harvey2017", ["stanza", "nlore"]) == ["stanza", "nlore"]
 
 
+def locref_member_package_runs_on_python_37() -> None:
+    """The member contract also runs inside the GazPNE2 image (Python 3.7): no 3.8+ syntax, no
+    builtin generics evaluated at run time (dict[...] outside annotations), no zip(strict=)."""
+    import ast
+    pkg = REPO / "src" / "tornado_dataset" / "locref" / "members"
+    for f in sorted(pkg.glob("*.py")):
+        tree = ast.parse(f.read_text(encoding="utf-8"), feature_version=(3, 7))
+        future = any(isinstance(n, ast.ImportFrom) and n.module == "__future__"
+                     and any(a.name == "annotations" for a in n.names) for n in tree.body)
+        annotated = set()
+        for n in ast.walk(tree):
+            for a in ([n.annotation] if isinstance(n, (ast.arg, ast.AnnAssign)) and n.annotation else []) + \
+                     ([n.returns] if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.returns else []):
+                annotated.update(id(x) for x in ast.walk(a))
+        for n in ast.walk(tree):
+            if (isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name)
+                    and n.value.id in ("dict", "list", "tuple", "set", "type")
+                    and not (future and id(n) in annotated)):
+                raise AssertionError(f"{f.name}:{n.lineno}: {n.value.id}[...] needs Python 3.9")
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "zip"
+                    and any(k.arg == "strict" for k in n.keywords)):
+                raise AssertionError(f"{f.name}:{n.lineno}: zip(strict=) needs Python 3.10")
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1549,6 +1573,7 @@ for name, fn in [
     ("locref: gold repair is unique or dropped", locref_gold_repair_is_unique_or_dropped),
     ("locref: FGLOCTweet reader handles BIOES and duplicates", locref_fgloctweet_reader_handles_bioes_and_duplicates),
     ("locref: units view follows the FGLOCTweet definition", locref_units_view_follows_fgloctweet_definition),
+    ("locref: member package runs on Python 3.7", locref_member_package_runs_on_python_37),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

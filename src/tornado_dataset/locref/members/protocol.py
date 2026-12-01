@@ -26,9 +26,10 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator
+from typing import Any, Callable, Dict, Iterable, Iterator
 
-Span = dict[str, Any]
+# typing.Dict, not dict[...]: this module also runs inside member images on Python 3.7.
+Span = Dict[str, Any]
 
 
 def read_articles(path: str | Path) -> Iterator[dict[str, Any]]:
@@ -101,7 +102,9 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
             if not buffer:
                 return
             results = tag_documents(buffer)
-            for doc, spans in zip(buffer, results, strict=True):
+            if len(results) != len(buffer):
+                raise RuntimeError(f"member returned {len(results)} results for {len(buffer)} documents")
+            for doc, spans in zip(buffer, results):
                 spans = [s for s in spans if s.get("label") in wanted]
                 spans = checked(doc["text"], spans, stats)
                 n_spans += len(spans)
