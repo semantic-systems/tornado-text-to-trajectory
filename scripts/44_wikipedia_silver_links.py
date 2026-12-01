@@ -444,7 +444,7 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         "chains county segments into tornadoes and stage 14 links them to DAT hazards. The news "
         "a passage cites inherits its tornado. These are **silver** labels — drawn by editors, "
         "checked automatically against Storm Events, not by a person — for evaluating the "
-        f"news → tornado linker. Written to `{SILVER_CSV.relative_to(config.REPO_ROOT)}`.",
+        f"news → tornado linker. Written to `{config.shown(SILVER_CSV)}`.",
         "",
         "## Tornado-level links",
         "",
@@ -506,9 +506,9 @@ def write_report(links: pd.DataFrame, why: Counter, n_sheet: int, d: dict) -> No
         "",
         "## Hand check",
         "",
-        f"`{SHEET.relative_to(config.REPO_ROOT)}` holds {n_sheet} tornado-level links, "
+        f"`{config.shown(SHEET)}` holds {n_sheet} tornado-level links, "
         "stratified by kind and strength, **blind** (no strength or checks shown; the key is "
-        f"in `{SHEET_KEY.relative_to(config.REPO_ROOT)}`). For each row, read the text (or "
+        f"in `{config.shown(SHEET_KEY)}`). For each row, read the text (or "
         "open the URL) and the tornado's Storm Events summary, and put one label: "
         + ", ".join(f"`{l}`" for l in LABELS) + ". Save the labelled copy as "
         "`outputs/annotation/wikipedia_silver_handcheck_labels.csv` (tracked in git); the "
@@ -569,7 +569,7 @@ def mediacloud_lines(items: pd.DataFrame, conflicts: int, links: pd.DataFrame) -
     return [
         "## On Media Cloud",
         "",
-        f"`{SILVER_MC_CSV.relative_to(config.REPO_ROOT)}`: the tornado-level news links as "
+        f"`{config.shown(SILVER_MC_CSV)}`: the tornado-level news links as "
         f"stories of our Media Cloud export — **{len(groups):,} distinct headlines** "
         f"(Media Cloud's `dup_group`; {len(items):,} rows, since one wire story runs in many "
         f"outlets — one cited article reaches up to {items.groupby('text_uids').size().max()}) "

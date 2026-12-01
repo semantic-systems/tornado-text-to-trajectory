@@ -55,6 +55,13 @@ OUTPUT_DIR = _dir_from_env("TORNADO_OUTPUT_DIR", REPO_ROOT / "outputs")
 DATA_SHARE = "192.168.106.17:/data/share/geoai/tornado-text-to-trajectory/data"
 
 
+def shown(path: Path) -> str:
+    """A path as a report shows it: relative to the repository when it is inside
+    it, else in full (``TORNADO_DATA_DIR`` on the group server is not)."""
+    path = Path(path)
+    return str(path.relative_to(REPO_ROOT)) if path.is_relative_to(REPO_ROOT) else str(path)
+
+
 def require_data(*paths: Path) -> None:
     """Fail with the location of the canonical copy, not with a bare ENOENT.
 

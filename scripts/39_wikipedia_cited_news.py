@@ -300,7 +300,7 @@ def write_report(frame: pd.DataFrame, cites: pd.DataFrame, xref: pd.DataFrame) -
         "",
         f"The tornado pages cite **{len(frame) + len(xref):,} distinct news articles**. "
         f"**{len(xref):,}** are already in LexisNexis (strong match, stage 37) and get no "
-        f"second copy: they are listed in `{LEXIS_XREF_CSV.relative_to(config.REPO_ROOT)}` "
+        f"second copy: they are listed in `{config.shown(LEXIS_XREF_CSV)}` "
         f"with the LexisNexis `textref_uid`. The other **{len(frame):,}** are new text "
         f"records (`collection = {COLLECTION}`), "
         f"**{len(text):,} with text** ({text.words.sum():,} words, median "
@@ -367,7 +367,7 @@ def write_report(frame: pd.DataFrame, cites: pd.DataFrame, xref: pd.DataFrame) -
         "## Citation context",
         "",
         f"{len(cites):,} (article, citing passage) pairs in "
-        f"`{CITATIONS_CSV.relative_to(config.REPO_ROOT)}`. " +
+        f"`{config.shown(CITATIONS_CSV)}`. " +
         (f"{(frame.n_citing_passages > 0).sum():,} articles are cited from at least one "
          "stage 38 passage; the rest are cited only from tables or sections that are not "
          "passages (confirmed-tornado tables, references to other events)."

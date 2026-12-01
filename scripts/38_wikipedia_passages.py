@@ -435,10 +435,10 @@ def facts_lines(frame: pd.DataFrame, facts: pd.DataFrame, links: pd.DataFrame) -
         "## Facts: infoboxes and table rows",
         "",
         f"Tables and infoboxes are kept out of the passage text. They are **{len(facts):,} fact "
-        f"records** of their own in `{FACTS_CSV.relative_to(config.REPO_ROOT)}` "
+        f"records** of their own in `{config.shown(FACTS_CSV)}` "
         f"({(facts.fact_kind == 'table_row').sum():,} table rows, "
         f"{(facts.fact_kind == 'infobox').sum()} infoboxes), linked to passages in "
-        f"`{FACT_LINKS_CSV.relative_to(config.REPO_ROOT)}`. They are copied from NWS surveys and "
+        f"`{config.shown(FACT_LINKS_CSV)}`. They are copied from NWS surveys and "
         "NCEI, so they are **oracle** data: for labelling and checking links, never as the "
         "linker's input.",
         "",
@@ -494,8 +494,8 @@ def write_report(frame: pd.DataFrame, dropped: Counter, facts: pd.DataFrame,
         "",
         f"**{len(frame):,} passages, {frame.words.sum():,} words** from "
         f"{frame.pageid.nunique()} pinned revisions, each a text record in "
-        f"`{TEXTREFS_CSV.relative_to(config.REPO_ROOT)}` (text in "
-        f"`{PASSAGES_JSONL.relative_to(config.REPO_ROOT)}`). Wikipedia is CC BY-SA 4.0; "
+        f"`{config.shown(TEXTREFS_CSV)}` (text in "
+        f"`{config.shown(PASSAGES_JSONL)}`). Wikipedia is CC BY-SA 4.0; "
         "every record carries its revision permalink and licence.",
         "",
         table.to_markdown(index=False),
