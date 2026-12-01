@@ -931,15 +931,21 @@ The split is **frozen** in git: `outputs/annotation/wikipedia_silver_split.csv`
 (ids only) and `wikipedia_silver_split.json` (the draw's parameters). A rerun
 applies the list and never redraws: listed texts keep their side, texts new
 since a stage 44 rerun take the side of their episodes and are appended. The
-list's `in_pool` column follows the pool rule of the day; a changed rule moves
-texts in or out of the pool, never to the other side. Only `--refreeze` draws
-anew, which spends the held-out rest.
+list's `in_pool` column follows the pool rule of the day. Groups stay whole:
+when a changed pool joins an episode group or a copy group across the split,
+its held-out members join validation (`silver_slice.keep_groups_whole`), never
+the other way, since a validation text may have been read; each such move is
+logged with its text ids in `wikipedia_silver_split.json`. Only `--refreeze`
+draws anew, which spends the held-out rest.
 
 The slice was drawn on the pool of the old strength rule (strong, medium,
 episode); the target rule (2026-12-01) added 324 texts to the pool, 52 of them
 on the validation side (45 about the 2010 Yazoo City tornado, whose episode was
-already in the slice). The split was kept, so the slice's balance against the
-pool fell (imbalance 0.26 → 0.49: more 2010–15 and DAT-line texts).
+already in the slice). It also joined the Greenfield tornado's news (held out)
+to a syndicated story with a copy in the slice, so 36 held-out texts about
+Greenfield 2024 joined validation to keep that group whole. The split was
+otherwise kept, so the slice's balance against the pool fell (imbalance
+0.26 → 0.64: more 2010–15, 2021–25 and DAT-line texts, fewer SPC-track ones).
 
 ```bash
 python scripts/45_silver_validation_split.py              # apply the frozen split

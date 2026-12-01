@@ -35,8 +35,11 @@ rerun *applies* it and never redraws. Texts it already holds keep their side
 whatever their episodes now are; texts that are new since (stage 44 rerun) take
 the side of their episodes — validation only when all of them are validation
 episodes — and are appended. The list's ``in_pool`` column follows the pool
-rule as it is now (a changed rule moves texts in or out of the pool, never to
-the other side). Only ``--refreeze`` draws a new split, and it
+rule as it is now. Groups stay whole: when a changed pool joins an episode
+group or copy group across the split, its held-out members join validation
+(``silver_slice.keep_groups_whole``; never the other way, since a validation
+text may have been read), and the move is logged in the ``.json`` beside the
+list. Only ``--refreeze`` draws a new split, and it
 overwrites the list: that spends the held-out rest, so do it only before
 anything has been read on the slice. The draw's parameters are kept beside the
 list (``wikipedia_silver_split.json``).
@@ -75,7 +78,6 @@ FROZEN_META = FROZEN.with_suffix(".json")
 FROZEN_COLUMNS = ["text_uid", "copy_group", "episode_group", "episode_uids", "in_pool", "split"]
 REPORT = config.OUTPUT_DIR / "wikipedia_silver_split_report.md"
 
-SIZE_BANDS = [(1, 7, "1–7"), (8, 39, "8–39"), (40, 10**9, "≥40")]
 PERIODS = [(2010, 2015, "2010–15"), (2016, 2020, "2016–20"), (2021, 2025, "2021–25")]
 LAG_BANDS = [(-10**6, 1, "0–1 d"), (2, 7, "2–7 d"), (8, 30, "8–30 d"),
              (31, 365, "31–365 d"), (366, 10**6, "> 1 y")]
@@ -248,13 +250,27 @@ def main() -> None:
                                for e in episodes_of(v)}
         by_episodes = silver.episode_uids.map(lambda v: ss.split_of(episodes_of(v), validation_episodes))
         silver["split"] = silver.text_uid.map(side).fillna(by_episodes)
+        # Groups stay whole: held-out members of a group with validation members join it.
+        placed = silver.split.copy()
+        silver["split"] = ss.keep_groups_whole(silver.split, silver.episode_group, silver.copy_group)
+        joined = silver.text_uid[silver.split.ne(placed)]
         new_rows = silver.loc[~silver.text_uid.isin(side), FROZEN_COLUMNS].fillna("").astype(str)
-        # The side is frozen; pool membership follows the current rule.
+        # Listed texts keep their side but for joining validation; pool membership
+        # follows the current rule.
+        frozen.loc[frozen.text_uid.isin(set(joined)), "split"] = "validation"
         now = frozen.text_uid.map(dict(zip(silver.text_uid, silver.in_pool.astype(str))))
         pool_changed = now.notna() & now.ne(frozen.in_pool)
         frozen.loc[now.notna(), "in_pool"] = now[now.notna()]
-        if len(new_rows) or pool_changed.any():
+        if len(new_rows) or pool_changed.any() or len(joined):
             pd.concat([frozen, new_rows]).to_csv(FROZEN, index=False)
+        if len(joined):
+            meta.setdefault("joined_validation", []).append({
+                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "reason": "held-out members of a group that also has validation members",
+                "text_uids": sorted(joined)})
+            FROZEN_META.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        validation_episodes = {e for v in silver.episode_uids[silver.split == "validation"]
+                               for e in episodes_of(v)}
 
     out = silver[["text_uid", "text_kind", "link_level", "target", "copy_group",
                   "episode_uids", "episode_group", "in_pool", "split"]]
@@ -301,10 +317,12 @@ def main() -> None:
     ]
     if not refreeze:
         moved = silver.text_uid.isin(set(frozen.text_uid)) & (silver.split != by_episodes)
+        logged = sum(len(m["text_uids"]) for m in meta.get("joined_validation", []))
         lines += [f"This run, against the list as it stood: {len(new_rows)} new silver texts placed by their episodes and "
                   f"appended to the list; {int(moved.sum())} frozen texts whose episodes now point "
                   f"elsewhere keep their frozen side; {int(pool_changed.sum())} listed texts moved "
-                  "into or out of the pool (their side unchanged).", ""]
+                  f"into or out of the pool; {len(joined)} held-out texts joined validation to keep "
+                  f"their group whole ({logged} so far, logged in `{config.shown(FROZEN_META)}`).", ""]
     if mc is not None:
         g = mc.drop_duplicates("mc_dup_group")
         lines += ["Media Cloud silver headlines (by `mc_dup_group`): "
@@ -323,7 +341,8 @@ def main() -> None:
                    counts={"pool_texts": int(pool.text_uid.nunique()), "pool_copy_groups": int(n_all),
                            "validation_copy_groups": int(n_val),
                            "validation_episode_groups": int(n_groups_val),
-                           "new_since_freeze": 0 if refreeze else len(new_rows)},
+                           "new_since_freeze": 0 if refreeze else len(new_rows),
+                           "joined_validation": 0 if refreeze else len(joined)},
                    outputs=[OUT] + ([OUT_MC] if mc is not None else []),
                    extra={"mode": "refreeze" if refreeze else "frozen", **meta,
                           "frozen_sha256": file_checksum(FROZEN),

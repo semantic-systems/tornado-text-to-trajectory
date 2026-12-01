@@ -3,5 +3,49 @@
   "seed": 20261129,
   "share": 0.1,
   "draws": 5000,
-  "tag": "2010-01-01_2025-12-31"
+  "tag": "2010-01-01_2025-12-31",
+  "joined_validation": [
+    {
+      "at": "2026-12-01T15:11:54+00:00",
+      "reason": "held-out members of a group that also has validation members",
+      "text_uids": [
+        "textref_010b3f98aeeb8501",
+        "textref_0a70e66d739a73ac",
+        "textref_0a74690b615c6b45",
+        "textref_25259e84a90ec6ac",
+        "textref_31e596fe1c0a206c",
+        "textref_42dc545f52902dd2",
+        "textref_58e63c8559432a16",
+        "textref_5f34be58ca7b6856",
+        "textref_65d1a220f3cd6081",
+        "textref_65fbcf91f983d247",
+        "textref_7388737de9c5ef4c",
+        "textref_7a603d83c40bb9ae",
+        "textref_7ff4521ba717bd60",
+        "textref_83f0c7657bd13b4e",
+        "textref_8845a0209a1a652d",
+        "textref_884851a97b67045a",
+        "textref_8d34e5ac5c57f10d",
+        "textref_94559a9cb122e4fe",
+        "textref_969ab5e179776c47",
+        "textref_a39609dd2f03a761",
+        "textref_a42e016983a1dee4",
+        "textref_a83774247d9d2a80",
+        "textref_ac1544a1e44d1d6d",
+        "textref_ad9d42c5b68f4578",
+        "textref_b18efe64f6610a1d",
+        "textref_b9d257033119ab08",
+        "textref_bde7912deadfb2eb",
+        "textref_c98e5618a4cb3db0",
+        "textref_d1730ebdc6e59b72",
+        "textref_d779aa1824728253",
+        "textref_d8d46ab8308d98f9",
+        "textref_d917e44735f71bdb",
+        "textref_e042a9a1c8e70925",
+        "textref_e34bed4c699999f2",
+        "textref_ef2aadbf778574bb",
+        "textref_fda6929d4d2bb09c"
+      ]
+    }
+  ]
 }

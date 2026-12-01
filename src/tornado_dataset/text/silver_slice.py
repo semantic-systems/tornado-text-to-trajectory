@@ -77,6 +77,26 @@ def split_of(episodes: list[str], validation_episodes: set[str]) -> str:
     return "straddle" if any(inside) else "heldout"
 
 
+def keep_groups_whole(sides: pd.Series, *groupings: pd.Series) -> pd.Series:
+    """Sides with every group whole: the held-out members of a group (an episode
+    group, a copy group) that also has validation members join validation.
+
+    The frozen split keeps each text's side, but a changed pool rule can join
+    groups after the draw (2026-12-01: the Greenfield tornado's news entered the
+    pool, and one syndicated story then spanned both sides). Moving toward
+    validation is the only safe direction: a validation text may have been
+    read, a held-out one has not. Repeats until no group straddles.
+    """
+    sides = sides.copy()
+    while True:
+        before = sides.copy()
+        for groups in groupings:
+            val = set(groups[(sides == "validation") & groups.fillna("").ne("")])
+            sides = sides.mask((sides == "heldout") & groups.isin(val), "validation")
+        if sides.equals(before):
+            return sides
+
+
 def frozen_sides() -> dict[str, str]:
     """``{text_uid: split}`` from the frozen list."""
     config.require_data(FROZEN_CSV)

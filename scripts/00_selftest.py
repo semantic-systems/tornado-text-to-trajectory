@@ -704,6 +704,13 @@ def silver_split_keeps_episodes_on_one_side() -> None:
     assert ss.in_pool(rows).tolist() == [True, True, False, False, False, False, True, False], \
         "pool: news with usable text, linked, single/picked and corroborated, or family/episode"
     assert ss.copy_group(rows).tolist() == ["s1"] + list("bcdefgh")
+    # A copy group spanning both sides (the drone video) pulls its held-out copy
+    # into validation, and that copy's episode group follows; never the reverse.
+    sides = pd.Series(["validation", "heldout", "heldout", "heldout", "validation", "heldout"])
+    episode_group = pd.Series(["eA", "eB", "eB", "eC", "", ""])
+    copy = pd.Series(["drone", "drone", "x", "y", "z", "z2"])
+    got = ss.keep_groups_whole(sides, episode_group, copy).tolist()
+    assert got == ["validation", "validation", "validation", "heldout", "validation", "heldout"], got
 
 
 def kappa_corrects_for_rare_flags() -> None:

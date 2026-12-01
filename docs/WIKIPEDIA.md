@@ -271,15 +271,16 @@ summarising outbreak section, see `summarises`; syndicated copies, see
 **Validation slice (stage 45).** The pool is the news with usable text whose
 link is not rejected and is `single` or `picked` (corroborated), `family` or
 `episode`: 2,661 texts in 2,619 copy groups; close calls are left out. It is
-split by episode group into a validation slice of 281 copy groups (10.7%; 21
-episode groups, 37 episodes) and a held-out rest that is not read until a
+split by episode group into a validation slice of 308 copy groups (11.8%; 21
+episode groups, 38 episodes) and a held-out rest that is not read until a
 pre-registered evaluation. The split is frozen in
 `outputs/annotation/wikipedia_silver_split.csv`; read the slice with
 `text.silver_slice.load()`. It was drawn on the pool of the earlier strength
 rule; the target rule added 324 texts, 52 on the validation side (45 about the
-2010 Yazoo City tornado), so the balance is now loose: SPC-track-only links are
-2% of the slice against 13% of the rest, 2010–15 is 47% against 33%
-(`outputs/wikipedia_silver_split_report.md`).
+2010 Yazoo City tornado), and 36 held-out texts about Greenfield 2024 joined the
+slice so that no episode group or syndicated story spans both sides. The
+balance is now loose (imbalance 0.64; see
+`outputs/wikipedia_silver_split_report.md`).
 Hand-checking the labels is not reading and may cover both sides.
 
 ## Where to look
