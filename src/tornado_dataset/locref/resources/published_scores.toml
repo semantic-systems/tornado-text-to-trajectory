@@ -1,0 +1,295 @@
+# Published recognition scores that the pipeline is compared with (guide §1, §5).
+#
+# These rows are *reported alongside* the re-run results, never tested against
+# them: without the published system's per-article output there is no paired
+# comparison. Statistical tests are run only against systems re-run here under
+# one protocol (the survey's approaches = the NER members, guide §5).
+#
+# Fill every PLACEHOLDER from the paper itself and name the table in `source`.
+# `match` names the paper's own counting rule, re-implemented in
+# locref/scoring.py so that our output is counted the same way before it is put
+# beside the published number: "eupeg" (Wang & Hu 2019: same string, case-
+# insensitive, midpoint < 10 characters away — near-strict), "survey" (Hu et al.
+# 2023: exact span = hit, overlap = ½ FP + ½ FN), "cafferata_exact" /
+# "cafferata_partial" (Cafferata et al. 2026, Metrics.ipynb), or our own
+# "strict" / "relaxed".
+# `evaluated_on` must be "whole dataset" for a row to sit next to a dataset held
+# out whole (splits.mode = whole_test).
+#
+# The survey rows are also the phase-3 reproduction targets: re-running a member
+# on the whole dataset must give its published F1 within one point
+# (scripts/66_score_locref.py reproduce).
+
+# ── Wang & Hu (2019), EUPEG: best SemEval-2019 neural geoparser per dataset ──
+# Best system per dataset (filled from the paper's Tables 5–7). EUPEG's GeoWebNews
+# is its older copy and the whole dataset; ours is Gritta's corrected file, fold 3.
+[[score]]
+dataset = "lgl"
+paper = "Wang & Hu 2019 (EUPEG)"
+system = "DBpedia Spotlight"
+metric = "f1"
+value = 0.713
+match = "eupeg"
+evaluated_on = "whole dataset"
+source = "https://doi.org/10.1145/3356991.3365470, Table 5"
+
+[[score]]
+dataset = "trnews"
+paper = "Wang & Hu 2019 (EUPEG)"
+system = "TopoCluster"
+metric = "f1"
+value = 0.79
+match = "eupeg"
+evaluated_on = "whole dataset"
+source = "https://doi.org/10.1145/3356991.3365470, Table 6"
+
+[[score]]
+dataset = "geowebnews"
+paper = "Wang & Hu 2019 (EUPEG)"
+system = "StanfordNER"
+metric = "f1"
+value = 0.739
+match = "eupeg"
+evaluated_on = "whole dataset"
+source = "https://doi.org/10.1145/3356991.3365470, Table 7"
+
+# ── Hu et al. (2023) survey: per-dataset F1 of the 27 approaches ─────────────
+# The paper prints only pooled scores (Figs. 6–8); per-dataset values are in the
+# results workbook its footnote 56 links to (downloaded 1 Dec 2026). Counting rule
+# (§4.2, after Al-Olimat et al.): exact span = hit; overlapping but different span =
+# ½ FP + ½ FN. The five members are the reproduction targets (phase 3).
+[[score]]
+dataset = "lgl"
+paper = "Hu et al. 2023 (survey)"
+system = "Stanza 1.2"
+member = "stanza"
+metric = "f1"
+value = 0.722
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row LGL"
+
+[[score]]
+dataset = "lgl"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER (Ont)"
+member = "flair_ontonotes"
+metric = "f1"
+value = 0.755
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row LGL"
+
+[[score]]
+dataset = "lgl"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER"
+member = "flair_conll"
+metric = "f1"
+value = 0.748
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row LGL"
+
+[[score]]
+dataset = "lgl"
+paper = "Hu et al. 2023 (survey)"
+system = "GazPNE2"
+member = "gazpne2"
+metric = "f1"
+value = 0.689
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row LGL"
+
+[[score]]
+dataset = "lgl"
+paper = "Hu et al. 2023 (survey)"
+system = "nLORE"
+member = "nlore"
+metric = "f1"
+value = 0.603
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row LGL"
+
+[[score]]
+dataset = "lgl"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER (Ont) (best of 27 approaches)"
+metric = "f1"
+value = 0.755
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row LGL"
+
+[[score]]
+dataset = "geovirus"
+paper = "Hu et al. 2023 (survey)"
+system = "Stanza 1.2"
+member = "stanza"
+metric = "f1"
+value = 0.89
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row GeoVirus"
+
+[[score]]
+dataset = "geovirus"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER (Ont)"
+member = "flair_ontonotes"
+metric = "f1"
+value = 0.926
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row GeoVirus"
+
+[[score]]
+dataset = "geovirus"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER"
+member = "flair_conll"
+metric = "f1"
+value = 0.931
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row GeoVirus"
+
+[[score]]
+dataset = "geovirus"
+paper = "Hu et al. 2023 (survey)"
+system = "GazPNE2"
+member = "gazpne2"
+metric = "f1"
+value = 0.834
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row GeoVirus"
+
+[[score]]
+dataset = "geovirus"
+paper = "Hu et al. 2023 (survey)"
+system = "nLORE"
+member = "nlore"
+metric = "f1"
+value = 0.712
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row GeoVirus"
+
+[[score]]
+dataset = "geovirus"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER (best of 27 approaches)"
+metric = "f1"
+value = 0.931
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row GeoVirus"
+
+[[score]]
+dataset = "trnews"
+paper = "Hu et al. 2023 (survey)"
+system = "Stanza 1.2"
+member = "stanza"
+metric = "f1"
+value = 0.81
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row TR-News"
+
+[[score]]
+dataset = "trnews"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER (Ont)"
+member = "flair_ontonotes"
+metric = "f1"
+value = 0.823
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row TR-News"
+
+[[score]]
+dataset = "trnews"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER"
+member = "flair_conll"
+metric = "f1"
+value = 0.811
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row TR-News"
+
+[[score]]
+dataset = "trnews"
+paper = "Hu et al. 2023 (survey)"
+system = "GazPNE2"
+member = "gazpne2"
+metric = "f1"
+value = 0.758
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row TR-News"
+
+[[score]]
+dataset = "trnews"
+paper = "Hu et al. 2023 (survey)"
+system = "nLORE"
+member = "nlore"
+metric = "f1"
+value = 0.676
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row TR-News"
+
+[[score]]
+dataset = "trnews"
+paper = "Hu et al. 2023 (survey)"
+system = "Flair NER (Ont) (best of 27 approaches)"
+metric = "f1"
+value = 0.823
+match = "survey"
+evaluated_on = "whole dataset"
+source = "https://docs.google.com/spreadsheets/d/16cyuyDhty04hQE1gBfP4zq23Lr3OWJ5EY_bsVMoYxfQ (survey footnote 56), tab 'Fig.6. evaluation', row TR-News"
+
+# ── Cafferata et al. (2026), HumSet-467: literal toponyms ────────────────────
+[[score]]
+dataset = "humset467"
+paper = "Cafferata et al. 2026"
+system = "GPT 4o JSON"
+metric = "f1"
+value = 0.84
+match = "cafferata_exact"
+evaluated_on = "whole dataset"
+source = "Table 1; published, not re-run"
+
+[[score]]
+dataset = "humset467"
+paper = "Cafferata et al. 2026"
+system = "SpaCy TRF tuned"
+metric = "f1"
+value = 0.84
+match = "cafferata_exact"
+evaluated_on = "whole dataset"
+source = "Table 1; published, not re-run"
+
+[[score]]
+dataset = "humset467"
+paper = "Cafferata et al. 2026"
+system = "SpaCy TRF tuned"
+metric = "f1"
+value = 0.94
+match = "cafferata_partial"
+evaluated_on = "whole dataset"
+source = "Table 1; published, not re-run"
+
+[[score]]
+dataset = "humset467"
+paper = "Cafferata et al. 2026"
+system = "GPT 4o JSON"
+metric = "f1"
+value = 0.88
+match = "cafferata_partial"
+evaluated_on = "whole dataset"
+source = "Table 1; published, not re-run"

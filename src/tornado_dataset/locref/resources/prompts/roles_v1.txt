@@ -1,0 +1,32 @@
+### SYSTEM
+You parse location descriptions in English news text into spatial roles, following the spatial role schema exactly. You annotate what the text states, never what could be inferred, you copy text exactly as it appears, and you return only JSON that follows the given schema.
+
+### USER
+Parse the location description marked below into elements and relations.
+
+Elements (each "text" is copied verbatim from the description; use "" only for an implicit element)
+- LANDMARK: the reference object. kind: toponym (a named place), feature_type (a common noun such as "the dam"), coreference (refers back to an earlier mention; give it in antecedent_text), implicit (not stated in the description; give the earlier mention in antecedent_text if there is one). dimensionality: point, line or area. Keep a feature-type word inside the span ("the Joplin airport").
+- TRAJECTOR: the entity or event being located, only when stated. kind: event, entity or implicit.
+- SPATIAL_INDICATOR: the word or words expressing the relation, as one unit ("next to", "NNW of", "southern"). geospatial: geospatial when a geographic landmark is involved, other_spatial otherwise ("in the basement"). normalized: the lemma of the term.
+- DISTANCE: an explicit measure of separation. value, or min and max for a range; unit as written (km, mi, m, min, h); approx true for "about"; mode by_air, along_path ("by road", "up Hwy 6") or unspecified; travel_mode for time units if stated ("drive").
+- DIRECTION: a bearing from the landmark. direction: the compass point as written in capitals (N, NNW, SE …) or degrees as a number string; frame: absolute (compass), intrinsic ("upstream of", "in front of"), relative; sense: from, or toward for a heading toward the landmark.
+- SPATIAL_SPECIFIER: a part of the landmark that is meant ("northern Joplin", "the centre of town"); part from the closed list.
+- SPATIAL_QUALIFIER: a word that tightens or loosens the relation ("just", "directly", "due"); effect tighten, loosen or other.
+- MOTION: a verb or marker of movement relative to the landmark ("moving east from", "southbound"). Event verbs such as "touched down" are not MOTION.
+- EXTENT: a stated size of the located area or of a landmark ("burned 14,000 acres", "a 5-mile stretch"); measure area, length, width or radius; value or min/max; unit as written; of: the id of the element it measures.
+Unused attributes are "none", "" or null. Never convert units or invent a number.
+
+Relations (one per spatial indicator)
+- class: CONTAINED_AT (in, at, on, within), PART_OF (northern X, centre of X, outskirts of X), NEAR (near, close to, around, within 10 km of X), ADJACENT (next to, beside, bordering), OUTSIDE_DISTANCE (outside X, 5 km outside X), DIRECTION_FROM (north of X), OFFSET_HEADING (2 km NNW of X), OFFSET_ORTHOGONAL (2 mi E and 3 mi N of X; use distance_2 and direction_2), ALONG_PATH_OFFSET (5 miles up Hwy 6 from X; landmarks: path first, then origin), ON_PATH (on I-44, along the river), BETWEEN (between A and B), JUNCTION (corner of A and B, intersection, confluence), OTHER (none of these).
+- indicator, trajector, distance, direction, specifier, qualifier, motion: element ids, or "" if absent. landmarks: element ids. motion_roles: each landmark of a dynamic relation with source, goal, path or unspecified.
+- dynamic: true for movement; negated: true for "not in"; ambiguous: true when two readings remain (e.g. "N Joplin": part of, or north of).
+- "northern Joplin" is PART_OF with a SPATIAL_SPECIFIER; "north of Joplin" is DIRECTION_FROM with a DIRECTION. "Joplin, Missouri" is a CONTAINED_AT relation of Joplin in Missouri.
+- combine: "single" for one relation, "intersection" when several relations hold at once ("between A and B, 32 km NW of C"), "union" for a list of places under one relation ("in A, B and C").
+{fewshot}
+Article
+Title: {title}
+Date: {date}
+Text:
+{text}
+
+Description to parse (characters {start}–{end}): "{description}"

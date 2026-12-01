@@ -1,0 +1,15 @@
+# The pipeline itself (steps 1, 3–8, scoring, scripts 60–69); talks to vLLM over HTTP
+# and starts member containers through the host's Docker socket.
+#
+#   docker build -f docker/locref/Dockerfile.pipeline -t locref-pipeline:0.1 .
+FROM python:3.12-slim
+
+ENV PIP_NO_CACHE_DIR=1 PYTHONPATH=/app/src
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends docker.io git \
+ && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt /app/requirements.txt
+RUN pip install -r requirements.txt
+COPY src /app/src
+COPY scripts /app/scripts
+ENTRYPOINT ["python"]

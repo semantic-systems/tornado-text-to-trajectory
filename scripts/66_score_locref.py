@@ -1,0 +1,393 @@
+#!/usr/bin/env python
+"""Stage 66 — score recognition, usage, roles and agreement (guide §5, D10).
+
+Subcommands
+-----------
+recognition  every listed system on every listed dataset part: precision,
+             recall, F1, strict and relaxed, with 95% intervals by bootstrap
+             over articles; recall per gold category, precision per predicted
+             category; usage accuracy and macro-F1 where gold usage exists.
+             ``--compare A:B`` pairs get a paired bootstrap difference and
+             McNemar's test on mention-level decisions, Holm-corrected across
+             all listed pairs at the configured α.
+roles        step-7 records against GANDR's generation parameters (relation
+             class, bearing, distance, second landmark), or against
+             hand-annotated role records (``--gold``).
+agreement    two annotations of the same articles (article JSONL with gold
+             spans): pairwise span F1 strict and relaxed, Cohen's kappa for
+             level and usage on matched spans — the human ceiling (guide §4).
+reproduce    phase-3 exit: one member re-run on a whole dataset
+             (62 --reproduction) against the survey's published F1
+             (resources/published_scores.toml); passes within one F1 point.
+
+Systems: ``member:<name>``, ``llm:<model>``, ``ensemble:<stage-64 tag>``, and the
+outputs of a frozen stage-69 run: ``frozen:<out>`` (the pipeline),
+``frozen-member:<out>:<member>`` and ``frozen-llm:<out>`` (its members and its
+LLM extractor alone, run in the same release — the re-run baselines).
+
+``--published`` adds the published scores of resources/published_scores.toml
+for the same datasets beside the re-run results (reported, not tested).
+
+    python scripts/66_score_locref.py recognition --part test --datasets lgl \
+        --systems frozen:lgl_test frozen-member:lgl_test:stanza frozen-llm:lgl_test \
+        --compare frozen:lgl_test:frozen-member:lgl_test:stanza --published
+
+    python scripts/66_score_locref.py recognition --part dev --datasets lgl harvey2017 \\
+        --systems member:stanza llm:<id> ensemble:dev-rules ensemble:dev-adj \\
+        --compare ensemble:dev-adj:member:stanza ensemble:dev-adj:ensemble:dev-rules
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tornado_dataset import config                                                  # noqa: E402
+from tornado_dataset.locref import datasets as ds, scoring, settings, stats as st   # noqa: E402
+from tornado_dataset.locref.experiments import (Layout, fmt, fmt_ci, gold_spans,    # noqa: E402
+                                                 llm_as_refs, load_part, member_as_refs,
+                                                 member_spans, read_by_doc, read_decisions,
+                                                 score_system, system_refs, write_json)
+from tornado_dataset.locref.pipeline import view                                    # noqa: E402
+from tornado_dataset.locref.runner import read_spans                                # noqa: E402
+
+OUT = config.OUTPUT_DIR / "locref"
+
+
+def refs_for(lay, system: str, name: str, part: str, arts):
+    kind, _, arg = system.partition(":")
+    if kind == "member":
+        return member_as_refs(arts, member_spans(lay, [arg], name, part), arg)
+    if kind == "llm":
+        llm = read_by_doc(lay.llm(arg, name, part))
+        if not llm:
+            raise FileNotFoundError(f"no LLM output {lay.llm(arg, name, part)}")
+        return llm_as_refs(arts, llm)
+    if kind == "ensemble":
+        return system_refs(read_decisions(lay.combined(arg, name, part)))
+    if kind.startswith("frozen"):
+        run = lay.s.dir("processed") / arg.split(":")[0]
+        if kind == "frozen":
+            return system_refs(read_decisions(run / "decisions.jsonl"))
+        if kind == "frozen-llm":
+            return llm_as_refs(arts, read_by_doc(run / "llm_extract.jsonl"))
+        if kind == "frozen-member":
+            m = arg.split(":", 1)[1]
+            spans = {k: {m: v} for k, v in read_spans(run / f"member_{m}.jsonl").items()}
+            return member_as_refs(arts, spans, m)
+    raise ValueError(f"unknown system {system!r}")
+
+
+def published(s, dataset: str | None = None) -> list[dict]:
+    """Filled rows of resources/published_scores.toml (PLACEHOLDER values are skipped)."""
+    import tomllib
+    rows = tomllib.loads(s.resource("published_scores.toml").read_text(encoding="utf-8"))["score"]
+    return [r for r in rows if (dataset is None or r["dataset"] == dataset)
+            and isinstance(r.get("value"), (int, float))]
+
+
+def split_pair(spec: str, systems: list[str]) -> tuple[str, str]:
+    for s_ in systems:
+        if spec.startswith(s_ + ":") and spec[len(s_) + 1:] in systems:
+            return s_, spec[len(s_) + 1:]
+    raise ValueError(f"--compare {spec!r}: both sides must be listed in --systems")
+
+
+def cmd_recognition(a, s) -> int:
+    lay = Layout(s)
+    ev = s["evaluation"]
+    results, lines = {}, []
+    pairs = [split_pair(c, a.systems) for c in a.compare]
+    pvals, comps = {}, {}
+    kept = {}
+    for name in a.datasets:
+        arts, split = load_part(lay, name, a.part)
+        sc = ds.SCORING.get(name, ds.SCORING["test"])
+        refs = {}
+        for system in a.systems:
+            try:
+                refs[system] = refs_for(lay, system, name, a.part, arts)
+            except FileNotFoundError as exc:
+                print(f"{name}: {system} skipped — {exc}")
+        kept[name] = (arts, refs)
+        results[name] = {"split_provisional": split.get("provisional"), "split_mode": split.get("mode"),
+                         "articles": len(arts),
+                         "mapping": sc.__dict__, "systems": {}}
+        for system, r in refs.items():
+            results[name]["systems"][system] = {m: score_system(arts, r, name, s, m)
+                                                for m in ("strict", "relaxed")}
+        for x, y in pairs:
+            if x not in refs or y not in refs:
+                continue
+            for mode in ("strict", "relaxed"):
+                ca = results[name]["systems"][x][mode]["_counts"]
+                cb = results[name]["systems"][y][mode]["_counts"]
+                which = "recall" if sc.partial_gold else "f1"
+                pb = st.paired_bootstrap(ca, cb, int(ev["bootstrap_resamples"]),
+                                         int(ev["bootstrap_seed"]), which)
+                da, db = [], []
+                for art in arts:
+                    g = [(q["start"], q["end"]) for q in gold_spans(art, sc)]
+                    pa = view(refs[x].get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+                    pb_ = view(refs[y].get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+                    units = sorted(set(g) | set(pa) | set(pb_))
+                    if sc.partial_gold:
+                        units = sorted(set(g))
+                    da += scoring.decisions(pa, g, units, mode)
+                    db += scoring.decisions(pb_, g, units, mode)
+                mc = st.mcnemar(da, db)
+                key = f"{name}|{mode}|{x} vs {y}"
+                comps[key] = {"metric": which, **pb, "mcnemar": mc}
+                pvals[key] = mc["p"]
+    holm = st.holm(pvals, float(ev["alpha"])) if pvals else {}
+    for k in comps:
+        comps[k]["holm"] = holm.get(k)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+    lines += [f"# Location reference recognition — {a.part} scores", "",
+              f"Written {stamp} UTC · configuration sha256 `{s.sha256[:12]}` · {s.version} · "
+              f"git `{s.provenance()['git_sha'][:12]}`", "",
+              "Micro-averaged over mentions; 95% intervals by bootstrap over articles "
+              f"({ev['bootstrap_resamples']} resamples). Strict = identical span; relaxed = any "
+              "overlap, one-to-one. Each dataset is scored under its own place definition "
+              "(mapping below each table).", ""]
+    for name, res in results.items():
+        flag = " — **provisional split**" if res["split_provisional"] else ""
+        partial = res["mapping"]["partial_gold"]
+        lines += [f"## {name} ({a.part}, {res['articles']} articles){flag}", "",
+                  "| system | strict accuracy | relaxed accuracy |" if partial else
+                  "| system | strict P | strict R | strict F1 | relaxed P | relaxed R | relaxed F1 |",
+                  "|---|---|---|" if partial else "|---|---|---|---|---|---|---|"]
+        for system, r in res["systems"].items():
+            mark = " †" if name == "gandr" and "gemma" in system.lower() else ""
+            row = [system + mark]
+            for m in ("strict", "relaxed"):
+                x = r[m]
+                if partial:
+                    row.append(fmt(x.get("accuracy")) + fmt_ci(x.get("accuracy_ci")))
+                    continue
+                row += [fmt(x.get("precision")) + fmt_ci(x.get("precision_ci")),
+                        fmt(x.get("recall")) + fmt_ci(x.get("recall_ci")),
+                        fmt(x.get("f1")) + fmt_ci(x.get("f1_ci"))]
+            lines.append("| " + " | ".join(row) + " |")
+        m = res["mapping"]
+        lines += ["", f"Mapping: predictions `{m['view']}`, usage `{m['usage']}`, adjectival "
+                      f"`{m['adjectival']}`, gold levels `{', '.join(m['gold_levels'])}`"
+                      + (" — accuracy: share of the one annotated description per article recognised; "
+                         "precision undefined" if m["partial_gold"] else "")
+                      + (f". To verify: {m['verify']}" if m["verify"] else ""), ""]
+        if name == "gandr":
+            lines += ["† GANDR was generated by Gemma 3 27B; Gemma-family results on it may be "
+                      "inflated (guide §8).", ""]
+        for system, r in res["systems"].items():
+            u = r["strict"].get("usage")
+            if u:
+                lines.append(f"- usage, {system}: accuracy {fmt(u['accuracy'])}, macro-F1 "
+                             f"{fmt(u['macro_f1'])}, κ {u['kappa']:.2f} on {u['matched']} matched toponyms")
+        cats = {sy: r["strict"]["recall_by_gold_category"] for sy, r in res["systems"].items()}
+        allc = sorted({c for v in cats.values() for c in v})
+        if len(allc) > 1:
+            lines += ["", "Strict recall by gold category:", "",
+                      "| category | gold | " + " | ".join(cats) + " |",
+                      "|---|---:|" + "---|" * len(cats)]
+            for c in allc:
+                g = next((v[c]["gold"] for v in cats.values() if c in v), 0)
+                lines.append(f"| {c} | {g} | " + " | ".join(fmt(v.get(c, {}).get("recall")) for v in cats.values()) + " |")
+        if a.published:
+            pub = published(s, name)
+            if pub:
+                lines += ["", "Published results on this dataset (reported alongside, not re-run, "
+                          "not tested; guide §5):", "",
+                          "| paper | system | evaluated on | counting rule | F1 | best re-run system here, same rule |",
+                          "|---|---|---|---|---|---|"]
+                arts_, refs_ = kept[name]
+                for r in pub:
+                    mm = r.get("match")
+                    if mm not in ("strict", "relaxed", *scoring.PROTOCOLS):
+                        mm = None
+                    scored = []
+                    for sy, x in res["systems"].items():
+                        f = (x[mm] if mm in x else score_system(arts_, refs_[sy], name, s, mm)).get("f1") \
+                            if mm else None
+                        if f is not None:
+                            scored.append((sy, f))
+                    best = max(scored, key=lambda t: t[1], default=None)
+                    note = "" if r["evaluated_on"] == "whole dataset" and res.get("split_mode") == "whole_test" \
+                        else " (different evaluation set)"
+                    lines.append(f"| {r['paper']} | {r['system']} | {r['evaluated_on']}{note} | "
+                                 f"{r.get('match')} | {100 * r['value']:.1f} | "
+                                 + (f"{best[0]}: {fmt(best[1])} ({100 * (best[1] - r['value']):+.1f})"
+                                    if best else "– (fill `match`)") + " |")
+        lines.append("")
+    if comps:
+        lines += ["## Planned comparisons", "",
+                  f"Difference A − B in the metric with a paired bootstrap interval (same article "
+                  f"resamples). Test: McNemar on mention-level decisions (guide §5, after Gritta et al. "
+                  f"2020), Holm-corrected over the {len(comps)} comparisons of this run, α = {ev['alpha']}. "
+                  "Units are the gold mentions and every mention either system predicted; a system is "
+                  "correct on a gold unit it finds and on a non-gold unit it does not predict, so b counts "
+                  "units only A gets right and c units only B gets right. McNemar weighs a missed and a "
+                  "spurious mention equally, F1 does not: the two can point in different directions, and "
+                  "both are reported.", "",
+                  "| comparison (A vs B) | metric | A − B [95% CI] | McNemar b / c | favours | p | p (Holm) | significant |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for k, c in comps.items():
+            h = c["holm"] or {}
+            lines.append(f"| {k} | {c['metric']} | {100 * c['diff']:+.1f} [{100 * c['lo']:+.1f}, "
+                         f"{100 * c['hi']:+.1f}] | {c['mcnemar']['b']} / {c['mcnemar']['c']} | "
+                         f"{'A' if c['mcnemar']['b'] > c['mcnemar']['c'] else 'B' if c['mcnemar']['c'] > c['mcnemar']['b'] else '–'} | "
+                         f"{c['mcnemar']['p']:.2g} | {h.get('p_holm', float('nan')):.2g} | "
+                         f"{'yes' if h.get('reject') else 'no'} |")
+    tag = a.out or f"scores_{a.part}"
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_json(lay.root / "scores" / f"{tag}.json", {"results": results, "comparisons": comps,
+                                                     "provenance": s.provenance()})
+    print(f"wrote {OUT / f'{tag}.md'}")
+    return 0
+
+
+def cmd_roles(a, s) -> int:
+    lay = Layout(s)
+    lines = [f"# Step 7 role parsing — {a.part}", ""]
+    out = {}
+    for name in a.datasets:
+        arts, _ = load_part(lay, name, a.part)
+        roles = defaultdict(dict)
+        for r in ds.read_jsonl(lay.roles(a.model, a.source, name, a.part)):
+            roles[r["doc_id"]][r["description_id"]] = r
+        if name == "gandr":
+            rows = []
+            for art in arts:
+                for g in art["gold"]:
+                    pred = roles.get(art["doc_id"], {}).get(g["id"]) if a.source == "gold" else next(
+                        (r for r in roles.get(art["doc_id"], {}).values()
+                         if r["span"][0] < g["end"] and g["start"] < r["span"][1]), None)
+                    rows.append(scoring.roles_vs_gandr(pred, {**g["attrs"], "expression": g["text"]}))
+            agg = {}
+            for k in ("parsed", "class_ok", "direction_ok", "distance_ok", "landmarks_ok", "second_landmark_ok"):
+                vals = [r[k] for r in rows if r.get(k) is not None]
+                agg[k] = {"n": len(vals), "accuracy": sum(vals) / len(vals) if vals else float("nan")}
+            by_class = Counter((r["class_expected"], bool(r.get("class_ok"))) for r in rows)
+            out[name] = {"rows": len(rows), "accuracy": agg, "by_class": {f"{k[0]}|{k[1]}": v for k, v in by_class.items()}}
+            lines += [f"## GANDR ({a.source} descriptions, {len(rows)} reports)", "",
+                      "| measure | n | accuracy |", "|---|---:|---:|"]
+            for k, v in agg.items():
+                lines.append(f"| {k} | {v['n']} | {fmt(v['accuracy'])} |")
+            lines += ["", "GANDR states no extent for the located area in its annotation, so extent "
+                          "is not scored on GANDR.", ""]
+        else:
+            lines += [f"## {name}: hand-annotated role records are scored with "
+                      "scoring.roles_vs_gold once the role-annotated sample exists.", ""]
+    OUT.mkdir(parents=True, exist_ok=True)
+    tag = a.out or f"roles_{a.part}_{a.source}"
+    (OUT / f"{tag}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_json(lay.root / "scores" / f"{tag}.json", out)
+    print("\n".join(lines))
+    return 0
+
+
+def cmd_reproduce(a, s) -> int:
+    lay = Layout(s)
+    arts, split = load_part(lay, a.dataset, "test", purpose="reproduction")
+    if split.get("mode") != "whole_test":
+        print(f"note: {a.dataset} is not held out whole (mode {split.get('mode')}); the survey "
+              "evaluates whole datasets, so the comparison is not like for like")
+    targets = [r for r in published(s, a.dataset) if r.get("member") == a.member]
+    if not targets:
+        print(f"no filled survey row for member {a.member} on {a.dataset} in "
+              "resources/published_scores.toml")
+        return 2
+    t = targets[0]
+    mode = t.get("match")
+    if mode not in ("strict", "relaxed", *scoring.PROTOCOLS):
+        print(f"`match` of this row must be one of strict, relaxed, {', '.join(scoring.PROTOCOLS)}")
+        return 2
+    refs = member_as_refs(arts, member_spans(lay, [a.member], a.dataset, "test"), a.member)
+    r = score_system(arts, refs, a.dataset, s, mode)
+    diff = r["f1"] - float(t["value"])
+    ok = abs(diff) <= 0.01 + 1e-12
+    L = [f"# Reproduction check (phase 3): {a.member} on {a.dataset}", "",
+         f"Re-run F1 ({mode}): {fmt(r['f1'])}{fmt_ci(r['f1_ci'])} on {r['articles']} articles · "
+         f"published ({t['paper']}, {t['source']}): {100 * t['value']:.1f} · difference "
+         f"{100 * diff:+.1f} points → **{'reproduced' if ok else 'NOT reproduced'}** (criterion: within "
+         "one F1 point).", "",
+         "This is the only planned development-time look at a held-out dataset: an off-the-shelf "
+         "member, nothing tuned on it (access log, purpose = reproduction)."]
+    if not ok:
+        L.append("\nExplain the difference before going on (guide phase 3): labels counted as "
+                 "toponyms, matching criterion, dataset version, tokenisation, model version.")
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"reproduce_{a.member}_{a.dataset}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    return 0 if ok else 1
+
+
+def cmd_agreement(a, s) -> int:
+    A = {r["doc_id"]: r for r in ds.read_jsonl(a.a)}
+    B = {r["doc_id"]: r for r in ds.read_jsonl(a.b)}
+    common = sorted(set(A) & set(B))
+    ev = s["evaluation"]
+    out = {"articles": len(common)}
+    for level in ("toponym", "description"):
+        per = [([(g["start"], g["end"]) for g in A[k]["gold"] if g["level"] == level],
+                [(g["start"], g["end"]) for g in B[k]["gold"] if g["level"] == level]) for k in common]
+        out[level] = {m: {k: v for k, v in scoring.score(per, m, int(ev["bootstrap_resamples"]),
+                                                          int(ev["bootstrap_seed"])).items()
+                          if not k.startswith("_")} for m in ("strict", "relaxed")}
+    la, lb, ua, ub = [], [], [], []
+    for k in common:
+        ga, gb = A[k]["gold"], B[k]["gold"]
+        for i, j in scoring.match([(g["start"], g["end"]) for g in ga],
+                                  [(g["start"], g["end"]) for g in gb], "strict"):
+            la.append(ga[i]["level"])
+            lb.append(gb[j]["level"])
+            if ga[i]["level"] == gb[j]["level"] == "toponym":
+                ua.append(str(ga[i].get("usage")))
+                ub.append(str(gb[j].get("usage")))
+    out["kappa_level"] = st.cohen_kappa(la, lb)
+    out["kappa_usage"] = st.cohen_kappa(ua, ub)
+    print(json.dumps(out, indent=1, default=str))
+    write_json(Layout(s).root / "scores" / f"{a.out or 'agreement'}.json", out)
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", default=None)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("recognition")
+    r.add_argument("--datasets", nargs="+", required=True)
+    r.add_argument("--part", default="dev")
+    r.add_argument("--systems", nargs="+", required=True)
+    r.add_argument("--compare", nargs="*", default=[])
+    r.add_argument("--out", default=None)
+    r.add_argument("--published", action="store_true", help="add published scores (not re-run)")
+    rp = sub.add_parser("reproduce")
+    rp.add_argument("--member", required=True)
+    rp.add_argument("--dataset", required=True)
+    ro = sub.add_parser("roles")
+    ro.add_argument("--model", required=True)
+    ro.add_argument("--source", default="gold", help="'gold' or 'pipeline-<tag>'")
+    ro.add_argument("--datasets", nargs="+", default=["gandr"])
+    ro.add_argument("--part", default="dev")
+    ro.add_argument("--out", default=None)
+    ag = sub.add_parser("agreement")
+    ag.add_argument("a", type=Path)
+    ag.add_argument("b", type=Path)
+    ag.add_argument("--out", default=None)
+    a = p.parse_args()
+    s = settings.load(a.config)
+    if getattr(a, "part", None) == "test" and a.cmd != "agreement":
+        print("note: scoring a test part — only on the outputs of the single frozen run (stage 69)")
+    return {"recognition": cmd_recognition, "roles": cmd_roles, "agreement": cmd_agreement,
+            "reproduce": cmd_reproduce}[a.cmd](a, s)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -53,6 +53,17 @@ MODULES = [
     "tornado_dataset.text.overlap", "tornado_dataset.text.records",
     "tornado_dataset.text.same_source", "tornado_dataset.text.same_source_view",
     "tornado_dataset.text.official",
+    "tornado_dataset.locref.settings", "tornado_dataset.locref.text",
+    "tornado_dataset.locref.datasets", "tornado_dataset.locref.splits",
+    "tornado_dataset.locref.readout", "tornado_dataset.locref.stacking",
+    "tornado_dataset.locref.members.protocol", "tornado_dataset.locref.members.adapters",
+    "tornado_dataset.locref.members.cli", "tornado_dataset.locref.runner",
+    "tornado_dataset.locref.llm", "tornado_dataset.locref.extract",
+    "tornado_dataset.locref.align", "tornado_dataset.locref.calibration",
+    "tornado_dataset.locref.vote", "tornado_dataset.locref.adjudicate",
+    "tornado_dataset.locref.roles", "tornado_dataset.locref.pipeline",
+    "tornado_dataset.locref.stats", "tornado_dataset.locref.scoring",
+    "tornado_dataset.locref.corpus", "tornado_dataset.locref.experiments",
 ]
 
 failures: list[str] = []
@@ -87,11 +98,11 @@ scripts = sorted(p for p in (REPO / "scripts").glob("*.py")
                  if p.name[0].isdigit() or p.stem in ("_bootstrap", "viewer"))
 for path in scripts:
     check(path.name, lambda p=path: py_compile.compile(str(p), doraise=True))
-if len(scripts) < 31:
-    failures.append(f"only {len(scripts)} stage scripts found — expected 31 "
-                    "(00, 10-25, 30-35, 40-43, 50-51, viewer, _bootstrap). "
+if len(scripts) < 41:
+    failures.append(f"only {len(scripts)} stage scripts found — expected 41 "
+                    "(00, 10-26, 30-35, 40-43, 50-51, 60-69, viewer, _bootstrap). "
                     "Some are probably untracked.")
-    print(f"  FAIL  expected 31 stage scripts, found {len(scripts)}")
+    print(f"  FAIL  expected 41 stage scripts, found {len(scripts)}")
 
 # ── 2. configuration ────────────────────────────────────────────────────────
 print("\nconfiguration")
@@ -1235,6 +1246,261 @@ for name, fn in [
     ("watch records and texts parse", watch_records_and_texts_parse),
     ("watch systems follow the three rules", watch_systems_follow_the_three_rules),
     ("watch scores see merging across offices", watch_scores_see_merging_across_offices),
+]:
+    check(name, fn)
+
+# ── location reference recognition (stages 60–69) ───────────────────────────
+def locref_nfc_offsets_round_trip() -> None:
+    from tornado_dataset.locref.text import normalise
+    raw = "Cafe\u0301 in Mu\u0308nchen and Joplin"
+    norm, m = normalise(raw)
+    assert norm == "Café in München and Joplin" and not m.identity
+    a = raw.index("Mu\u0308nchen"); b = a + len("Mu\u0308nchen")
+    s, e = m.to_norm(a, b)
+    assert norm[s:e] == "München", norm[s:e]
+    assert raw[slice(*m.to_orig(s, e))] == "Mu\u0308nchen"
+    j = raw.index("Joplin")
+    assert norm[slice(*m.to_norm(j, j + 6))] == "Joplin"
+
+
+def locref_gold_repair_is_unique_or_dropped() -> None:
+    from tornado_dataset.locref import datasets as ds
+    st = ds.IngestStats("t")
+    rec = ds.article("t", "1", "xx Pandi, Bulacan and Pandi", [
+        {"start": 4, "end": 9, "text": "Pandi"},          # off by one → repaired to 3
+        {"start": 9, "end": 16, "text": "Bulacan"},       # off by one the other way
+        {"start": 50, "end": 55, "text": "Nowhere"}], st)
+    assert [(g["start"], g["text"]) for g in rec["gold"]] == [(3, "Pandi"), (10, "Bulacan")]
+    assert st.repaired == 2 and st.dropped == 1 and not ds.verify(rec)
+
+
+def locref_splits_are_seeded_disjoint_and_grouped() -> None:
+    from tornado_dataset.locref.splits import draw
+    ids = [f"d{i}" for i in range(100)]
+    a = draw(ids, {"train": .7, "dev": .1, "test": .2}, 7)
+    assert a == draw(ids, {"train": .7, "dev": .1, "test": .2}, 7)
+    assert sum(len(v) for v in a.values()) == 100 and len(a["dev"]) == 10
+    assert not set(a["train"]) & set(a["test"])
+    groups = {i: f"g{int(i[1:]) // 5}" for i in ids}
+    b = draw(ids, {"train": .7, "dev": .1, "test": .2}, 7, groups)
+    part = {i: p for p, v in b.items() for i in v}
+    assert all(len({part[i] for i in ids if groups[i] == g}) == 1 for g in set(groups.values()))
+
+
+def locref_alignment_is_exact_and_monotone() -> None:
+    from tornado_dataset.locref.align import AlignStats, place_mentions
+    text = "Joplin was hit. Later, 2 km north of Joplin, and Joplin again."
+    ms = [{"text": "Joplin", "level": "toponym", "usage": "literal", "category": "admin_unit",
+           "adjectival": False, "nested": []},
+          {"text": "2 km north of Joplin", "level": "description", "usage": "not_applicable",
+           "category": "offset", "adjectival": False,
+           "nested": [{"text": "Joplin", "usage": "literal", "category": "admin_unit", "adjectival": False}]},
+          {"text": "Joplin", "level": "toponym", "usage": "literal", "category": "admin_unit",
+           "adjectival": False, "nested": []},
+          {"text": "Jopiln", "level": "toponym", "usage": "literal", "category": "admin_unit",
+           "adjectival": False, "nested": []}]
+    st = AlignStats()
+    c = place_mentions(text, ms, stats=st)
+    spans = [(x.start, x.end, x.level, x.parent) for x in c]
+    d = text.index("2 km")
+    assert spans == [(0, 6, "toponym", None), (d, d + 20, "description", None),
+                     (d + 14, d + 20, "toponym", 1), (text.rindex("Joplin"), text.rindex("Joplin") + 6, "toponym", None)], spans
+    assert st.absent == 1
+
+
+def locref_voting_follows_k_category_weights_and_tau() -> None:
+    from tornado_dataset.locref import settings as ls
+    from tornado_dataset.locref.align import Candidate
+    from tornado_dataset.locref.vote import decide
+    s = ls.load().with_overrides({"vote.members": ["m1", "m2"], "vote.weights": {"llm": 1.0, "m1": 1.0, "m2": 1.0},
+                                  "vote.k": 2.0, "vote.tau": 0.9, "vote.category_weights": {"address": 2.0},
+                                  "adjudicator.triggers": []})
+    art = {"text": "Joplin and 12 Main St and Moore, near Moore Lake"}
+    t = art["text"]
+    def c(src, s_, lvl="toponym", cat="admin_unit", conf=0.5, parent=None, i=0):
+        x = Candidate(src, t.index(s_), t.index(s_) + len(s_), s_, level=lvl, usage="literal" if lvl == "toponym" else None,
+                      category=cat, confidence=conf, parent=parent); x.index = i; return x
+    cands = [c("llm", "Joplin", i=0), c("m1", "Joplin", i=1), c("llm", "12 Main St", cat="address", i=2),
+             c("llm", "Moore", i=3), c("llm", "near Moore Lake", lvl="description", cat="proximity", conf=0.95, i=4),
+             c("m2", "Moore", i=5)]
+    got = {(d.kind, d.text): d.accepted for d in decide(art, cands, s)}
+    assert got[("toponym", "Joplin")] and got[("toponym", "12 Main St")] and got[("toponym", "Moore")]
+    assert got[("description", "near Moore Lake")]             # confidence ≥ τ, no calibration map
+    s2 = s.with_overrides({"vote.tau": 0.99})
+    got2 = {(d.kind, d.text): d.accepted for d in decide(art, cands, s2)}
+    assert not got2[("description", "near Moore Lake")]
+
+
+def locref_confidence_comes_from_the_text_tokens() -> None:
+    import json as _j, math as _m
+    from tornado_dataset.locref.extract import confidences
+    from tornado_dataset.locref.llm import Answer
+    out = {"mentions": [{"text": "Joplin", "level": "toponym", "usage": "literal", "category": "admin_unit",
+                         "adjectival": False, "nested": []}]}
+    text = _j.dumps(out)
+    a, b = text.index("Joplin"), text.index("Joplin") + 6
+    toks = [(len(text[:a].encode()), -0.1), (6, -1.0), (len(text[b:].encode()), -0.2)]
+    top, nested = confidences(Answer(text, toks, "stop"), out["mentions"], "mean")
+    assert abs(top[0] - _m.exp(-1.0)) < 1e-9 and nested == [[]]
+
+
+def locref_matching_is_one_to_one() -> None:
+    from tornado_dataset.locref.scoring import counts
+    assert counts([(0, 6), (0, 6)], [(0, 6)], "strict") == (1, 1, 0)
+    assert counts([(0, 10)], [(0, 4), (5, 10)], "relaxed") == (1, 0, 1)
+    assert counts([(3, 8)], [(0, 6)], "relaxed") == (1, 0, 0)
+
+
+def locref_tests_and_corrections_behave() -> None:
+    from tornado_dataset.locref.stats import holm, mcnemar, cohen_kappa
+    assert mcnemar([True] * 10, [True] * 10)["p"] == 1.0
+    r = mcnemar([True] * 12, [False] * 12)
+    assert r["method"] == "exact" and r["p"] < 0.001
+    h = holm({"a": 0.001, "b": 0.02, "c": 0.04}, 0.01)    # 0.001 ≤ 0.01/3; 0.02 > 0.01/2
+    assert h["a"]["reject"] and not h["b"]["reject"] and not h["c"]["reject"]
+    assert abs(cohen_kappa(list("aabb"), list("aabb")) - 1.0) < 1e-12
+
+
+def locref_isotonic_is_monotone() -> None:
+    from tornado_dataset.locref.calibration import apply, fit_isotonic
+    f = fit_isotonic([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], [0, 1, 0, 1, 1, 1])
+    vals = [apply(f, x) for x in (0.05, 0.15, 0.25, 0.35, 0.55, 0.9)]
+    assert vals == sorted(vals) and vals[-1] == 1.0
+
+
+def locref_bearings_are_computed_not_trusted() -> None:
+    from tornado_dataset.locref.roles import bearing
+    assert bearing("NNW") == (337.5, 16) and bearing("N") == (0.0, 4)
+    assert bearing("northeast") == (45.0, 8) and bearing("NbE") == (11.25, 32)
+    assert bearing("25°") == (25.0, None) and bearing("none") == (None, None)
+
+
+def locref_role_records_are_validated() -> None:
+    from tornado_dataset.locref.roles import postprocess
+    text = "The tornado touched down 2km NNW of Joplin."
+    s = text.index("2km")
+    desc = {"start": s, "end": text.index("Joplin") + 6}
+    blank = {"kind": "none", "antecedent_text": "", "dimensionality": "none", "geospatial": "none",
+             "normalized": "", "value": None, "min": None, "max": None, "unit": "", "approx": False,
+             "mode": "none", "travel_mode": "", "direction": "", "frame": "none", "sense": "none",
+             "part": "none", "effect": "none", "measure": "none", "of": ""}
+    data = {"combine": "single", "elements": [
+        {**blank, "id": "e3", "type": "DISTANCE", "text": "2km", "value": 3, "unit": "km", "mode": "unspecified"},
+        {**blank, "id": "e5", "type": "DIRECTION", "text": "NNW", "direction": "NNW", "frame": "absolute"},
+        {**blank, "id": "e6", "type": "LANDMARK", "text": "Joplin", "kind": "toponym", "dimensionality": "area"}],
+        "relations": [{"id": "r1", "class": "OFFSET_HEADING", "indicator": "", "trajector": "",
+                       "landmarks": ["e6"], "distance": "e3", "direction": "e5", "distance_2": "",
+                       "direction_2": "", "specifier": "", "qualifier": "", "motion": "", "motion_roles": [],
+                       "geospatial": "geospatial", "dynamic": False, "negated": False, "ambiguous": False}]}
+    out = postprocess(text, desc, data, [{"id": "t1", "start": text.index("Joplin"),
+                                          "end": text.index("Joplin") + 6, "usage": "literal"}])
+    els = {e["id"]: e for e in out["elements"]}
+    assert els["e5"]["degrees"] == 337.5 and els["e6"]["toponym_id"] == "t1"
+    assert any("value 3" in v for v in out["violations"]), out["violations"]   # 3 is not stated
+
+
+def locref_split_modes_follow_q8_and_gritta_folds() -> None:
+    from tornado_dataset.locref.splits import build, gwn_folds
+    recs = [{"doc_id": f"geowebnews:{i}", "gold": []} for i in range(200)]
+    folds = gwn_folds([r["doc_id"].split(":")[1] for r in recs])
+    # Gritta et al.: sorted(string ids)[80:120] is the test fold ("170".."206" in string order)
+    assert folds[3] == sorted(str(i) for i in range(200))[80:120] and len(folds[3]) == 40
+    cfg = {"seed": 1, "ratios": {"train": .7, "dev": .1, "test": .2}, "geowebnews_test_fold": 3,
+           "mode": {"geowebnews": "folds", "lgl": "whole_test"}}
+    sp = build("geowebnews", recs, Path("/nonexistent"), cfg)
+    assert sp["parts"]["test"] == sorted(folds[3]) and len(sp["parts"]["dev"]) == 160
+    lgl = [{"doc_id": f"lgl:{i}", "gold": []} for i in range(10)]
+    w = build("lgl", lgl, Path("/nonexistent"), cfg)
+    assert w["mode"] == "whole_test" and len(w["parts"]["test"]) == 10 and not w["parts"]["dev"]
+
+
+def locref_logreg_stacker_learns_and_cross_fits() -> None:
+    import numpy as np
+    from tornado_dataset.locref.stacking import LogReg, best_threshold, cross_fit
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(400, 3))
+    y = (X[:, 0] + 0.2 * rng.normal(size=400) > 0).astype(int)
+    p = LogReg().fit(X, y).predict_proba(X)[:, 1]
+    assert ((p >= 0.5) == y).mean() > 0.9
+    assert 0.1 < best_threshold(np.array([.1, .9]), np.array([0, 1]), 1) <= 0.9
+    rows = [(f"d{i // 4}", X[i].tolist(), int(y[i])) for i in range(400)]
+    acc = cross_fit("logreg", rows, {f"d{i}": 0 for i in range(100)}, 5, 1)
+    flat = [v for d in sorted(acc, key=lambda k: int(k[1:])) for v in acc[d]]
+    assert len(flat) == 400 and np.mean(np.array(flat) == y) > 0.85
+
+
+def locref_readout_reorders_and_normalises() -> None:
+    from tornado_dataset.locref.llm import letter_probs
+    from tornado_dataset.locref.readout import Item, metrics
+    lp = letter_probs([{"token": "A", "logprob": -0.4}, {"token": " A", "logprob": -3.0},
+                       {"token": "B", "logprob": -2.5}, {"token": "The", "logprob": -1.6}], ["A", "B"])
+    assert abs(sum(lp["probs"].values()) - 1) < 1e-9 and lp["probs"]["A"] > 0.85 and lp["mass"] < 1
+    it = Item("x", "t", "", "Q\n{options}", ["accept", "reject"], gold="accept")
+    prompt, opts, labels = it.prompt(True)
+    assert opts == ["reject", "accept"] and prompt.endswith("B. accept")
+    m = metrics([it], {"x": {"probs": {"accept": .8, "reject": .2}}},
+                {"x": {"probs": {"accept": .3, "reject": .7}}})
+    assert m["accuracy"] == 1.0 and m["reorder_flip_share"] == 1.0
+
+
+def locref_reasoning_traces_are_refused() -> None:
+    from tornado_dataset.locref.llm import ThinkingOn, _no_thinking
+    _no_thinking("m", {"content": '{"mentions": []}'}, '{"mentions": []}')
+    for msg, text in (({"reasoning_content": "hmm"}, "{}"), ({}, "<think>x</think>{}")):
+        try:
+            _no_thinking("m", msg, text)
+        except ThinkingOn:
+            continue
+        raise AssertionError("reasoning trace not refused")
+
+
+def locref_published_scores_table_is_well_formed() -> None:
+    import tomllib
+    from tornado_dataset.locref.settings import RESOURCES
+    rows = tomllib.loads((RESOURCES / "published_scores.toml").read_text())["score"]
+    for r in rows:
+        assert {"dataset", "paper", "system", "metric", "value", "match", "evaluated_on",
+                "source"} <= set(r), r
+        assert r["value"] == "PLACEHOLDER" or 0 < r["value"] <= 1, r
+
+
+def locref_published_counting_rules_behave() -> None:
+    from tornado_dataset.locref.scoring import protocol_counts
+    t = "In the Houston area and Rosario in Santa Fe province, floods."
+    h = (t.index("Houston"), t.index("Houston") + 7)
+    the_h = (t.index("the"), h[1])
+    ros = (t.index("Rosario"), t.index(" province") + 9)
+    r1, r2 = (ros[0], ros[0] + 7), (t.index("Santa"), ros[1])
+    # EUPEG: same string needed; "The Houston" is a miss and a false positive
+    assert protocol_counts(t, [the_h], [h], "eupeg") == (0, 1, 1)
+    assert protocol_counts(t, [h], [h], "eupeg") == (1, 0, 0)
+    # survey: overlap costs half a FP and half a FN
+    assert protocol_counts(t, [the_h], [h], "survey") == (0, 0.5, 0.5)
+    # Cafferata: "the X" equals X (lower-case "the", as in their code); "Rosario" +
+    # " in " + "Santa Fe province" are merged
+    assert protocol_counts(t, [the_h, r1, r2], [h, ros], "cafferata_exact") == (2, 0, 0)
+    assert protocol_counts(t, [r1], [ros], "cafferata_exact") == (0, 1, 1)
+    assert protocol_counts(t, [r1], [ros], "cafferata_partial") == (1, 0, 0)
+
+
+for name, fn in [
+    ("locref: published counting rules behave", locref_published_counting_rules_behave),
+    ("locref: split modes follow Q8 and Gritta's folds", locref_split_modes_follow_q8_and_gritta_folds),
+    ("locref: logistic stacker learns and cross-fits", locref_logreg_stacker_learns_and_cross_fits),
+    ("locref: readout reorders and normalises", locref_readout_reorders_and_normalises),
+    ("locref: reasoning traces are refused", locref_reasoning_traces_are_refused),
+    ("locref: published scores table is well formed", locref_published_scores_table_is_well_formed),
+    ("locref: NFC offsets round-trip", locref_nfc_offsets_round_trip),
+    ("locref: gold repair is unique or dropped", locref_gold_repair_is_unique_or_dropped),
+    ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
+    ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
+    ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),
+    ("locref: confidence comes from the text tokens", locref_confidence_comes_from_the_text_tokens),
+    ("locref: matching is one-to-one", locref_matching_is_one_to_one),
+    ("locref: tests and corrections behave", locref_tests_and_corrections_behave),
+    ("locref: isotonic calibration is monotone", locref_isotonic_is_monotone),
+    ("locref: bearings are computed, not trusted", locref_bearings_are_computed_not_trusted),
+    ("locref: role records are validated", locref_role_records_are_validated),
 ]:
     check(name, fn)
 

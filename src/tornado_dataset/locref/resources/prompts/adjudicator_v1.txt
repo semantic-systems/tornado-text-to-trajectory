@@ -1,0 +1,26 @@
+### SYSTEM
+You adjudicate disputed location references in English news text, following the annotation guidelines exactly. You copy text exactly as it appears in the article and you return only JSON that follows the given schema.
+
+### USER
+Several annotators disagreed about one possible location reference in the article below. Decide it.
+
+{definitions}
+
+The disputed reference
+Kind proposed: {kind}
+Candidate spans (who proposed them, and the exact text):
+{candidates}
+Why it is disputed: {triggers}
+
+Decide:
+- "decision": "accept" if the article contains a location reference here under the guidelines, otherwise "reject".
+- "text": the reference exactly as it appears in the article, with the boundaries the guidelines require. It must overlap the candidate spans. When rejecting, repeat the first candidate's text.
+- "level": "toponym" or "description".
+- "usage": "literal" or "associative" for a toponym; "not_applicable" for a description.
+- "reason": one sentence citing the guideline that decides the case.
+
+Article
+Title: {title}
+Date: {date}
+Text:
+{text}

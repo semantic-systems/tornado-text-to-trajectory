@@ -49,6 +49,7 @@ src/tornado_dataset/         # the pipeline (package)
     matching.py  overlap.py  # same-story matching; the GDELT index probe
     corpora.py               # all three news corpora as one comparable set
   viewer/                    # Flask app for browsing the corpus
+  locref/                    # location reference recognition (stages 60–69, docs/LOCREF.md)
 scripts/                     # thin CLIs, 00_selftest + 01…22
 docs/                        # data model, pipeline detail, findings, codebook
 legacy/                      # superseded code, with a README naming replacements
@@ -61,7 +62,8 @@ outputs/                     # reports (*.md tracked) and figures (not tracked)
 Stages are numbered by phase, and each phase reads only what earlier phases wrote:
 **1x** events (tornadoes, episodes, geometry, references), **2x** text collection,
 **3x** text selection, enrichment and linking, **4x** annotation and analysis,
-**5x** method studies that informed design choices but are not part of the build.
+**5x** method studies that informed design choices but are not part of the build,
+**6x** location reference recognition in the news text ([docs/LOCREF.md](docs/LOCREF.md)).
 
 ```bash
 python scripts/00_selftest.py          # no network, no data — check the environment
@@ -108,6 +110,18 @@ python scripts/43_corpus_atlas.py --events-only  # all three corpora as a set
 python scripts/50_watch_systems.py run        # SPC watch systems (fetch + link)
 python scripts/51_compare_episodes.py --anchor spc  # episode definitions compared
 python scripts/50_watch_systems.py sheets     # hand checks, then: review, check
+
+# 6x  location reference recognition (docs/LOCREF.md)
+python scripts/60_fetch_locref_data.py         # public datasets, pinned and checksummed
+python scripts/61_build_locref_articles.py datasets   # articles, splits, ingest report
+python scripts/62_run_ner_members.py --datasets ... --part dev   # NER members (Docker images)
+python scripts/63_run_llm_extractor.py --model <id> --part dev   # LLM extractor (vLLM)
+python scripts/64_combine_locref.py run --tag <t> --llm-model <id> --datasets ...  # voting, adjudication
+python scripts/65_parse_roles.py --source gold --datasets gandr --model <id>       # spatial roles
+python scripts/66_score_locref.py recognition --systems ... --datasets ...         # scores, tests
+python scripts/67_select_members.py --llm-model <id>  # D3 member selection
+python scripts/68_tune_locref.py voting --llm-model <id>   # D5–D7 on dev (also: stack, escalation, readout)
+python scripts/69_run_locref.py --input ... --out ...      # frozen end-to-end run
 
 # tool
 python scripts/viewer.py               # browse the corpus at localhost:8799

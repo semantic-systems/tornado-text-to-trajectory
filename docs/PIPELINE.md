@@ -1201,3 +1201,13 @@ takes the colour of the reference group it shares most tracks with), so splits
 and merges show as colour changes, and a toggle fades every track that agrees
 with the reference. `check` scores them
 into `outputs/watch_hand_checks_report.md`.
+
+### Location reference recognition — `scripts/60_…` to `69_…`
+
+The recognition pipeline for toponyms and location descriptions in the news text
+(LLM extractor + NER members by voting, an LLM adjudicator for disputed spans, and
+a spatial-role parser), its development experiments on public datasets, and the
+frozen single run on the test set. Its own document is [LOCREF.md](LOCREF.md): where
+each guide step and decision lives in `src/tornado_dataset/locref/`, the commands in
+order, how the test set is protected, and what is open.
+

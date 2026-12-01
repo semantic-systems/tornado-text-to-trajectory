@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Location reference record (step 8, D9)",
+  "type": "object",
+  "properties": {
+    "id": {"type": "string"},
+    "doc_id": {"type": "string"},
+    "level": {"enum": ["toponym", "description"]},
+    "span": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+    "span_original": {"type": ["array", "null"], "items": {"type": "integer"}},
+    "text": {"type": "string"},
+    "usage": {"enum": ["literal", "associative", null]},
+    "usage_source": {"type": ["string", "null"]},
+    "category": {"type": ["string", "null"]},
+    "adjectival": {"type": "boolean"},
+    "parent_description": {"type": ["string", "null"]},
+    "nested_toponyms": {"type": "array", "items": {"type": "string"}},
+    "voters": {"type": "object", "additionalProperties": {"type": "number"}},
+    "score": {"type": "number"},
+    "confidence": {"type": ["number", "null"]},
+    "confidence_calibrated": {"type": ["number", "null"]},
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "decided_by": {"enum": ["vote", "adjudicator", "vote_fallback"]},
+        "adjudication_reason": {"type": ["string", "null"]},
+        "triggers": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["decided_by", "adjudication_reason", "triggers"]
+    },
+    "roles": {"type": ["object", "null"]},
+    "document": {
+      "type": "object",
+      "properties": {"id": {"type": "string"}, "date": {"type": "string"}, "source": {"type": "string"}},
+      "required": ["id", "date", "source"]
+    },
+    "pipeline_version": {"type": "string"}
+  },
+  "required": ["id", "doc_id", "level", "span", "text", "usage", "category", "adjectival",
+               "parent_description", "nested_toponyms", "voters", "score", "confidence",
+               "confidence_calibrated", "provenance", "roles", "document", "pipeline_version"]
+}

@@ -1,0 +1,42 @@
+# One-command setup for the location reference recognition pipeline.
+#
+#   export LOCREF_MODEL=<hf repo of the model>   LOCREF_REVISION=<commit>
+#   export LOCREF_NAME=<served id, exactly as in config.toml [llm]>
+#   export VLLM_IMAGE=vllm/vllm-openai:<pinned tag>  TORNADO_DATA_DIR=/path/to/data
+#   docker compose -f docker/locref/compose.yaml up -d vllm
+#   docker compose -f docker/locref/compose.yaml run --rm pipeline scripts/69_run_locref.py --input ... --out ...
+#
+# Build the member images first (Dockerfile.member-*). Both L40S GPUs go to vLLM
+# (tensor parallel 2, BF16); members run one at a time on the GPUs between LLM jobs.
+# --max-logprobs 20: the option-probability readout asks for the top 20 tokens.
+# --max-model-len: the longest corpus article is ~17,000 words (~23,000 tokens).
+services:
+  vllm:
+    image: ${VLLM_IMAGE:?set VLLM_IMAGE to a pinned vllm/vllm-openai tag}
+    command: >
+      --model ${LOCREF_MODEL:?set LOCREF_MODEL} --revision ${LOCREF_REVISION:?set LOCREF_REVISION}
+      --served-model-name ${LOCREF_NAME:?set LOCREF_NAME}
+      --dtype bfloat16 --tensor-parallel-size 2 --enable-prefix-caching
+      --max-model-len ${LOCREF_MAX_LEN:-32768}
+      --max-logprobs 20 --seed 0
+    ports: ["8000:8000"]
+    ipc: host
+    volumes:
+      - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]
+
+  pipeline:
+    image: locref-pipeline:0.1
+    # The data directory is mounted at the SAME path as on the host: member
+    # containers are started through the host's Docker socket, so the paths the
+    # pipeline passes to `docker run -v` must be host paths.
+    environment:
+      TORNADO_LLM_BASE: http://vllm:8000/v1
+      TORNADO_DATA_DIR: ${TORNADO_DATA_DIR:?set TORNADO_DATA_DIR}
+    volumes:
+      - ${TORNADO_DATA_DIR}:${TORNADO_DATA_DIR}
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on: [vllm]

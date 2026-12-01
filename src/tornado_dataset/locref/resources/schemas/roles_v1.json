@@ -1,0 +1,340 @@
+{
+ "type": "object",
+ "properties": {
+  "combine": {
+   "type": "string",
+   "enum": [
+    "single",
+    "intersection",
+    "union"
+   ]
+  },
+  "elements": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "LANDMARK",
+       "TRAJECTOR",
+       "SPATIAL_INDICATOR",
+       "DISTANCE",
+       "DIRECTION",
+       "SPATIAL_SPECIFIER",
+       "SPATIAL_QUALIFIER",
+       "MOTION",
+       "EXTENT"
+      ]
+     },
+     "text": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "toponym",
+       "feature_type",
+       "coreference",
+       "implicit",
+       "event",
+       "entity",
+       "none"
+      ]
+     },
+     "antecedent_text": {
+      "type": "string"
+     },
+     "dimensionality": {
+      "type": "string",
+      "enum": [
+       "point",
+       "line",
+       "area",
+       "none"
+      ]
+     },
+     "geospatial": {
+      "type": "string",
+      "enum": [
+       "geospatial",
+       "other_spatial",
+       "none"
+      ]
+     },
+     "normalized": {
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "min": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "max": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "unit": {
+      "type": "string"
+     },
+     "approx": {
+      "type": "boolean"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "by_air",
+       "along_path",
+       "unspecified",
+       "none"
+      ]
+     },
+     "travel_mode": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "frame": {
+      "type": "string",
+      "enum": [
+       "absolute",
+       "intrinsic",
+       "relative",
+       "none"
+      ]
+     },
+     "sense": {
+      "type": "string",
+      "enum": [
+       "from",
+       "toward",
+       "none"
+      ]
+     },
+     "part": {
+      "type": "string",
+      "enum": [
+       "north",
+       "south",
+       "east",
+       "west",
+       "northeast",
+       "northwest",
+       "southeast",
+       "southwest",
+       "centre",
+       "edge",
+       "outskirts",
+       "mouth",
+       "headwaters",
+       "other",
+       "none"
+      ]
+     },
+     "effect": {
+      "type": "string",
+      "enum": [
+       "tighten",
+       "loosen",
+       "other",
+       "none"
+      ]
+     },
+     "measure": {
+      "type": "string",
+      "enum": [
+       "area",
+       "length",
+       "width",
+       "radius",
+       "none"
+      ]
+     },
+     "of": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "text",
+     "kind",
+     "antecedent_text",
+     "dimensionality",
+     "geospatial",
+     "normalized",
+     "value",
+     "min",
+     "max",
+     "unit",
+     "approx",
+     "mode",
+     "travel_mode",
+     "direction",
+     "frame",
+     "sense",
+     "part",
+     "effect",
+     "measure",
+     "of"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "relations": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "class": {
+      "type": "string",
+      "enum": [
+       "CONTAINED_AT",
+       "PART_OF",
+       "NEAR",
+       "ADJACENT",
+       "OUTSIDE_DISTANCE",
+       "DIRECTION_FROM",
+       "OFFSET_HEADING",
+       "OFFSET_ORTHOGONAL",
+       "ALONG_PATH_OFFSET",
+       "ON_PATH",
+       "BETWEEN",
+       "JUNCTION",
+       "OTHER"
+      ]
+     },
+     "indicator": {
+      "type": "string"
+     },
+     "trajector": {
+      "type": "string"
+     },
+     "landmarks": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "distance": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "distance_2": {
+      "type": "string"
+     },
+     "direction_2": {
+      "type": "string"
+     },
+     "specifier": {
+      "type": "string"
+     },
+     "qualifier": {
+      "type": "string"
+     },
+     "motion": {
+      "type": "string"
+     },
+     "motion_roles": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "landmark": {
+         "type": "string"
+        },
+        "role": {
+         "type": "string",
+         "enum": [
+          "source",
+          "goal",
+          "path",
+          "unspecified"
+         ]
+        }
+       },
+       "required": [
+        "landmark",
+        "role"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "geospatial": {
+      "type": "string",
+      "enum": [
+       "geospatial",
+       "other_spatial"
+      ]
+     },
+     "dynamic": {
+      "type": "boolean"
+     },
+     "negated": {
+      "type": "boolean"
+     },
+     "ambiguous": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "class",
+     "indicator",
+     "trajector",
+     "landmarks",
+     "distance",
+     "direction",
+     "distance_2",
+     "direction_2",
+     "specifier",
+     "qualifier",
+     "motion",
+     "motion_roles",
+     "geospatial",
+     "dynamic",
+     "negated",
+     "ambiguous"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "combine",
+  "elements",
+  "relations"
+ ],
+ "additionalProperties": false
+}

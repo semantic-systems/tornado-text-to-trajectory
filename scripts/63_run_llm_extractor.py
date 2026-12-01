@@ -1,0 +1,121 @@
+#!/usr/bin/env python
+"""Stage 63 — the LLM extractor over dataset parts (step 2a, D4).
+
+One greedy, schema-constrained pass per whole article. Every raw answer, with
+its token log-probabilities, is cached under ``interim/locref/llm/<model>/``,
+and the parsed mentions are written per dataset part. Reports the share of
+schema-valid answers (exit criterion of phase 5: 100% on development
+articles), truncations, and throughput.
+
+    ssh -N -L 8000:localhost:8000 you@gpu-server          # vLLM serving the model
+    python scripts/63_run_llm_extractor.py --model <served id> --datasets lgl harvey2017 --part dev
+    python scripts/63_run_llm_extractor.py --model <id> screen --per-dataset 20   # D4 screen subset
+
+The ``screen`` subcommand runs on a fixed development subset (the first
+``--per-dataset`` dev articles after a seeded shuffle), identical for every
+candidate model, so the screen compares models on the same articles.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tornado_dataset.locref import datasets as ds, settings                       # noqa: E402
+from tornado_dataset.locref.experiments import (Layout, development_sets, load_part,  # noqa: E402
+                                                 write_json)
+from tornado_dataset.locref.extract import Extractor                              # noqa: E402
+from tornado_dataset.locref.llm import Client, from_settings                      # noqa: E402
+
+
+def progress(total: int, desc: str):
+    try:
+        from tqdm import tqdm
+        bar = tqdm(total=total, desc=desc)
+        return bar.update, bar.close
+    except ImportError:
+        return (lambda n: None), (lambda: None)
+
+
+def client_for(s, model: str, lay: Layout, role: str) -> Client:
+    return from_settings(s, model, lay.llm_cache(model, role))
+
+
+def run(a, s, lay: Layout, subsets: dict[str, list[dict]], part_label: str) -> int:
+    model = a.model or s.require("llm.extractor_model")
+    client = client_for(s, model, lay, "extract")
+    if not a.offline:
+        client.check_model()
+    ex = Extractor(s, client)
+    summary = {}
+    for name, arts in subsets.items():
+        t0 = time.perf_counter()
+        upd, close = progress(len(arts), f"{name}/{part_label}")
+        recs = ex.run(arts, upd)
+        close()
+        elapsed = time.perf_counter() - t0
+        ds.write_jsonl(lay.llm(model, name, part_label), recs)
+        status = {k: sum(r["status"] == k for r in recs) for k in ("ok", "invalid", "truncated", "failed")}
+        words = sum(len(x["text"].split()) for x in arts)
+        out_tok = sum((r.get("usage") or {}).get("completion_tokens", 0) for r in recs)
+        summary[name] = {"articles": len(arts), **status,
+                         "schema_valid_share": status["ok"] / max(len(arts), 1),
+                         "confidence_unavailable": sum(r.get("confidence_status") == "unavailable" for r in recs),
+                         "wall_seconds": elapsed, "words": words, "completion_tokens": out_tok,
+                         "seconds_per_1000_words": 1000 * elapsed / max(words, 1),
+                         "note": "wall time includes cached answers" if client.stats["cached"] else ""}
+        print(name, json.dumps(summary[name]))
+    write_json(lay.root / "llm" / client_slug(model) / f"summary_{part_label}.json",
+               {"model": model, "provenance": s.provenance(), "client": client.stats, "datasets": summary})
+    bad = sum(v["articles"] - v["ok"] for v in summary.values())
+    if bad:
+        print(f"{bad} answers are not schema-valid — phase 5 exit criterion not met for this model")
+    return 0
+
+
+def client_slug(model: str) -> str:
+    from tornado_dataset.locref.experiments import slug
+    return slug(model)
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", default=None)
+    p.add_argument("--model", default=None, help="served model id (default: llm.extractor_model)")
+    p.add_argument("--offline", action="store_true", help="answer from the cache only (no model check)")
+    sub = p.add_subparsers(dest="cmd")
+    sc = sub.add_parser("screen")
+    sc.add_argument("--datasets", nargs="+", default=None,
+                    help="default: every dataset with a development part (Q8)")
+    sc.add_argument("--per-dataset", type=int, default=20)
+    p.add_argument("--datasets", nargs="+", default=[])
+    p.add_argument("--part", default="dev")
+    a = p.parse_args()
+    s = settings.load(a.config)
+    lay = Layout(s)
+    if a.cmd == "screen":
+        a.datasets = a.datasets or development_sets(
+            s, ["lgl", "geovirus", "trnews", "geowebnews", "harvey2017", "gandr"])
+        subsets = {}
+        for name in a.datasets:
+            arts, _ = load_part(lay, name, "dev")
+            arts = sorted(arts, key=lambda r: r["doc_id"])
+            random.Random(int(s["splits"]["seed"])).shuffle(arts)
+            subsets[name] = arts[: a.per_dataset]
+        return run(a, s, lay, subsets, "screen")
+    if a.part in ("test", "all"):
+        print("refusing: test parts (and whole datasets, which contain them) are run only by "
+              "scripts/69_run_locref.py from a frozen release")
+        return 2
+    subsets = {name: load_part(lay, name, a.part)[0] for name in a.datasets}
+    return run(a, s, lay, subsets, a.part)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

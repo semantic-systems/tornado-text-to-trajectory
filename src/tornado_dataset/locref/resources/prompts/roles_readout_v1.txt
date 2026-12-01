@@ -1,0 +1,19 @@
+### SYSTEM
+You parse location descriptions in English news text into spatial roles, following the spatial role schema exactly. You annotate what the text states, never what could be inferred. You answer with the letter of one option and nothing else.
+
+### USER
+{schema_block}
+
+Article
+Title: {title}
+Date: {date}
+Text:
+{text}
+
+Location description (characters {start}–{end}): "{description}"
+{target}
+
+Question: {question}
+{options}
+
+Answer with the letter of one option only.

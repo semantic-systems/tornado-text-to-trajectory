@@ -1,0 +1,30 @@
+# NER member GazPNE2 (Hu et al.), Python 3.7 + Java, pinned to a commit of its repository.
+#
+# Two files cannot be fetched non-interactively and must be placed in
+# docker/locref/gazpne2/ before building (see docs/LOCREF.md):
+#   model.zip                    the trained model from the Google Drive link in the GazPNE2 README
+#   BERTweet_base_fairseq.tar.gz from https://public.vinai.io/BERTweet_base_fairseq.tar.gz
+#
+#   docker build -f docker/locref/Dockerfile.member-gazpne2 -t locref-member-gazpne2:0.1 .
+FROM python:3.7-slim-bullseye
+
+ARG GAZPNE2_COMMIT=41ccc8f0d26c11e20a6b071ef225c31227001947
+ENV PIP_NO_CACHE_DIR=1 GAZPNE2_HOME=/opt/GazPNE2 GAZPNE2_COMMIT=${GAZPNE2_COMMIT} \
+    HF_HOME=/opt/models/hf
+
+RUN apt-get update && apt-get install -y --no-install-recommends git default-jre-headless unzip \
+ && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/xukehu/GazPNE2.git /opt/GazPNE2 \
+ && cd /opt/GazPNE2 && git checkout ${GAZPNE2_COMMIT} \
+ && pip install -r requirements.txt
+
+COPY docker/locref/gazpne2/model.zip /tmp/model.zip
+COPY docker/locref/gazpne2/BERTweet_base_fairseq.tar.gz /tmp/bertweet.tar.gz
+RUN mkdir -p /opt/GazPNE2/model && unzip -q /tmp/model.zip -d /opt/GazPNE2/model \
+ && tar -xzf /tmp/bertweet.tar.gz -C /opt/GazPNE2 && rm /tmp/model.zip /tmp/bertweet.tar.gz
+# Warm the BERT download cache at build time, so runs need no network.
+RUN cd /opt/GazPNE2 && python -c "from main import GazPNE2; GazPNE2()" && chmod -R a+rwX /opt/GazPNE2 /opt/models
+
+COPY src/tornado_dataset/locref/members /opt/locref_members
+ENV PYTHONPATH=/opt HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+ENTRYPOINT ["python", "-m", "locref_members.cli"]

@@ -1,0 +1,28 @@
+# NER members Stanza and Flair (two Flair models) in one image.
+# Models are downloaded at build time so the image digest pins code and weights;
+# members then run with --network none.
+#
+#   docker build -f docker/locref/Dockerfile.member-stanza-flair -t locref-member-stanza-flair:0.1 .
+#
+# Versions are pinned; record the image digest (docker images --digests) in the release notes.
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+
+ENV PIP_NO_CACHE_DIR=1 \
+    STANZA_RESOURCES_DIR=/opt/models/stanza \
+    FLAIR_CACHE_ROOT=/opt/models/flair \
+    HF_HOME=/opt/models/hf \
+    HF_HUB_OFFLINE=0
+
+RUN pip install "stanza==1.10.1" "flair==0.15.1"
+
+RUN python -c "import stanza; stanza.download('en', processors='tokenize,ner', model_dir='/opt/models/stanza')" \
+ && python -c "from flair.models import SequenceTagger; SequenceTagger.load('flair/ner-english-ontonotes-large'); SequenceTagger.load('flair/ner-english-large')" \
+ && chmod -R a+rX /opt/models
+
+# The member contract, standard library only (src/tornado_dataset/locref/members).
+COPY src/tornado_dataset/locref/members /opt/locref_members
+ENV PYTHONPATH=/opt \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1
+
+ENTRYPOINT ["python", "-m", "locref_members.cli"]

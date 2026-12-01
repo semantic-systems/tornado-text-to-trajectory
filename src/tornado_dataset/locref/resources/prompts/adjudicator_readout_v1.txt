@@ -1,0 +1,23 @@
+### SYSTEM
+You adjudicate disputed location references in English news text, following the annotation guidelines exactly. You answer with the letter of one option and nothing else.
+
+### USER
+Several annotators disagreed about one possible location reference in the article below.
+
+{definitions}
+
+Article
+Title: {title}
+Date: {date}
+Text:
+{text}
+
+The disputed reference
+Kind proposed: {kind}
+Candidate spans (who proposed them, and the exact text):
+{candidates}
+
+Question: does the article contain a location reference here under the guidelines?
+{options}
+
+Answer with the letter of one option only.

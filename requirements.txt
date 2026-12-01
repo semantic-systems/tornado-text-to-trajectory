@@ -32,3 +32,6 @@ scipy~=1.18
 # County boundaries for watch distances (scripts/50_watch_systems.py)
 pyogrio~=0.13
 mediacloud
+# Location reference recognition (stages 60–69): schema validation of LLM answers
+# and of the output records. NER members run in their own images (docker/locref/).
+jsonschema~=4.26

@@ -1,0 +1,127 @@
+"""The one contract every NER member follows (step 2b).
+
+Input: an articles JSONL file, one ``{"doc_id": ..., "text": ...}`` per line
+(other fields are ignored). Output: a spans JSONL file, one line per article::
+
+    {"doc_id": "...", "member": "stanza", "spans": [
+        {"start": 0, "end": 10, "text": "Alexandria", "label": "GPE"}, ...]}
+
+plus a sidecar ``<output>.meta.json`` with the member's name, model, library
+versions, device, wall time and words processed — the speed measurement the
+guide asks for (D3, Q5).
+
+Offsets are character offsets into ``text`` with an exclusive end, and every
+span's ``text`` must equal ``text[start:end]``. A member whose library reports
+something else (inclusive ends, lowercased strings, offsets into a tokenised
+copy) is corrected in its adapter, and spans that cannot be placed exactly are
+dropped and counted in the sidecar, never passed on approximately.
+
+This package imports only the standard library, so it can be copied into each
+member's container unchanged (``docker/locref/``).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+from pathlib import Path
+from typing import Any, Callable, Iterable, Iterator
+
+Span = dict[str, Any]
+
+
+def read_articles(path: str | Path) -> Iterator[dict[str, Any]]:
+    with Path(path).open(encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                rec = json.loads(line)
+                yield {"doc_id": rec["doc_id"], "text": rec["text"]}
+
+
+def checked(text: str, spans: Iterable[Span], stats: dict[str, int]) -> list[Span]:
+    """Keep spans whose text is exact at their offsets; repair case-only mismatches."""
+    out = []
+    for s in spans:
+        a, b = int(s["start"]), int(s["end"])
+        if not (0 <= a < b <= len(text)):
+            stats["dropped_out_of_range"] = stats.get("dropped_out_of_range", 0) + 1
+            continue
+        if text[a:b] != s.get("text", text[a:b]):
+            if text[a:b].lower() == str(s.get("text", "")).lower():
+                stats["case_repaired"] = stats.get("case_repaired", 0) + 1
+            else:
+                stats["dropped_mismatch"] = stats.get("dropped_mismatch", 0) + 1
+                continue
+        out.append({"start": a, "end": b, "text": text[a:b], "label": s.get("label", "LOC"),
+                    **({"score": float(s["score"])} if s.get("score") is not None else {})})
+    out.sort(key=lambda x: (x["start"], x["end"]))
+    return out
+
+
+_SENT = re.compile(r"[^.!?\n]+(?:[.!?]+[\"'’”)\]]*|\n|$)")
+
+
+def chunks(text: str, max_chars: int = 400) -> list[tuple[int, str]]:
+    """Sentence-like chunks with their start offsets, for members built for short texts.
+
+    Splits at sentence punctuation and line breaks, then hard-wraps any piece
+    longer than ``max_chars`` at the last space before the limit. Offsets are
+    preserved so spans map back exactly.
+    """
+    out: list[tuple[int, str]] = []
+    for m in _SENT.finditer(text):
+        a, piece = m.start(), m.group(0)
+        while len(piece) > max_chars:
+            cut = piece.rfind(" ", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            out.append((a, piece[:cut]))
+            a, piece = a + cut, piece[cut:]
+        if piece.strip():
+            out.append((a, piece))
+    return out
+
+
+def run(member: str, model: str, labels: list[str], input_path: str | Path,
+        output_path: str | Path, tag_documents: Callable[[list[dict[str, Any]]], list[list[Span]]],
+        versions: dict[str, str], device: str, batch: int = 32) -> dict[str, Any]:
+    """Drive one member over a file and write spans plus the speed sidecar."""
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    stats: dict[str, int] = {}
+    wanted = set(labels)
+    n_docs = n_words = n_spans = 0
+    t0 = time.perf_counter()
+    tmp = output_path.with_suffix(output_path.suffix + ".tmp")
+    with tmp.open("w", encoding="utf-8") as out:
+        buffer: list[dict[str, Any]] = []
+
+        def flush() -> None:
+            nonlocal n_spans
+            if not buffer:
+                return
+            results = tag_documents(buffer)
+            for doc, spans in zip(buffer, results, strict=True):
+                spans = [s for s in spans if s.get("label") in wanted]
+                spans = checked(doc["text"], spans, stats)
+                n_spans += len(spans)
+                out.write(json.dumps({"doc_id": doc["doc_id"], "member": member, "spans": spans},
+                                     ensure_ascii=False) + "\n")
+            buffer.clear()
+
+        for doc in read_articles(input_path):
+            n_docs += 1
+            n_words += len(doc["text"].split())
+            buffer.append(doc)
+            if len(buffer) >= batch:
+                flush()
+        flush()
+    tmp.replace(output_path)
+    elapsed = time.perf_counter() - t0
+    meta = {"member": member, "model": model, "labels": sorted(wanted), "versions": versions,
+            "device": device, "documents": n_docs, "words": n_words, "spans": n_spans,
+            "wall_seconds": round(elapsed, 3),
+            "seconds_per_1000_words": round(1000 * elapsed / max(n_words, 1), 4),
+            "span_checks": stats, "input": str(input_path)}
+    Path(str(output_path) + ".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    return meta

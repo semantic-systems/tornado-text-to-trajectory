@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "properties": {
+    "mentions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string"},
+          "level": {"type": "string", "enum": ["toponym", "description"]},
+          "usage": {"type": "string", "enum": ["literal", "associative", "not_applicable"]},
+          "category": {"type": "string", "enum": [
+            "admin_unit", "traffic_way", "natural_feature", "poi", "address", "postal_code",
+            "highway_exit", "intersection", "road_segment", "multiple_areas", "offset",
+            "direction", "proximity", "between", "part_of", "path", "other"]},
+          "adjectival": {"type": "boolean"},
+          "nested": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {"type": "string"},
+                "usage": {"type": "string", "enum": ["literal", "associative"]},
+                "category": {"type": "string", "enum": [
+                  "admin_unit", "traffic_way", "natural_feature", "poi", "address",
+                  "postal_code", "highway_exit", "other"]},
+                "adjectival": {"type": "boolean"}
+              },
+              "required": ["text", "usage", "category", "adjectival"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["text", "level", "usage", "category", "adjectival", "nested"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["mentions"],
+  "additionalProperties": false
+}

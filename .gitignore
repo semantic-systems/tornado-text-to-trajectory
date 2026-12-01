@@ -23,6 +23,10 @@ venv/
 /outputs/*
 !/outputs/*.md
 /outputs/figures/
+# Location reference recognition reports (stages 60–69): markdown tracked, data not
+!/outputs/locref/
+/outputs/locref/*
+!/outputs/locref/*.md
 
 # Scratch space, never shared
 /local/
@@ -30,3 +34,6 @@ venv/
 # Run logs
 fetch.log
 scripts/fetch.log
+
+# GazPNE2 model files placed by hand before building its member image (not redistributable here)
+/docker/locref/gazpne2/

@@ -1,0 +1,125 @@
+"""Adapters from each NER library to the member contract (:mod:`.protocol`).
+
+Each adapter is a factory returning ``tag_documents(docs) -> list[list[span]]``
+plus the library versions and device it ran with. Libraries are imported inside
+the factory, so an environment only needs the library of the member it runs.
+
+Long-text handling follows each tool's design. Stanza and Flair are document
+models for formal text and receive the whole article (Flair through its own
+sentence splitter, keeping offsets). GazPNE2 was built for tweets and receives
+sentence-like chunks of at most 400 characters (:func:`protocol.chunks`); this
+is recorded in the sidecar so the comparison with the survey can state it.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import sys
+from typing import Any, Callable
+
+from .protocol import Span, chunks
+
+Tagger = Callable[[list[dict[str, Any]]], list[list[Span]]]
+
+
+def _device() -> str:
+    try:
+        import torch
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except Exception:
+        return "cpu"
+
+
+def _version(module: str) -> str:
+    try:
+        return getattr(importlib.import_module(module), "__version__", "unknown")
+    except Exception:
+        return "absent"
+
+
+def stanza_member(model: str = "en") -> tuple[Tagger, dict[str, str], str]:
+    import stanza
+    device = _device()
+    nlp = stanza.Pipeline(model, processors="tokenize,ner", use_gpu=device == "cuda",
+                          download_method=None, verbose=False)
+
+    def tag(docs: list[dict[str, Any]]) -> list[list[Span]]:
+        out = []
+        for d in docs:
+            doc = nlp(d["text"])
+            out.append([{"start": e.start_char, "end": e.end_char, "text": e.text, "label": e.type}
+                        for e in doc.ents])
+        return out
+
+    return tag, {"stanza": _version("stanza"), "torch": _version("torch")}, device
+
+
+def flair_member(model: str) -> tuple[Tagger, dict[str, str], str]:
+    import flair
+    from flair.models import SequenceTagger
+    from flair.splitter import SegtokSentenceSplitter
+    device = _device()
+    flair.device = device
+    tagger = SequenceTagger.load(model)
+    splitter = SegtokSentenceSplitter()
+
+    def tag(docs: list[dict[str, Any]]) -> list[list[Span]]:
+        out = []
+        for d in docs:
+            sentences = splitter.split(d["text"])
+            if sentences:
+                tagger.predict(sentences, mini_batch_size=32)
+            spans = []
+            for s in sentences:
+                for e in s.get_spans("ner"):
+                    a = s.start_position + e.start_position
+                    spans.append({"start": a, "end": a + len(e.text), "text": e.text,
+                                  "label": e.get_label("ner").value,
+                                  "score": e.get_label("ner").score})
+            out.append(spans)
+        return out
+
+    return tag, {"flair": _version("flair"), "torch": _version("torch")}, device
+
+
+def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
+    """GazPNE2 (Hu et al.), run from its repository checkout (``GAZPNE2_HOME``).
+
+    Its ``extract_location`` returns inclusive end offsets and sometimes the
+    lowercased string; both are corrected and checked by the protocol.
+    """
+    home = os.environ.get("GAZPNE2_HOME", "/opt/GazPNE2")
+    sys.path.insert(0, home)
+    cwd = os.getcwd()
+    os.chdir(home)                           # the code loads its model files relative to itself
+    from main import GazPNE2                 # type: ignore[import-not-found]
+    model_obj = GazPNE2()
+    os.chdir(cwd)
+
+    def tag(docs: list[dict[str, Any]]) -> list[list[Span]]:
+        out = []
+        for d in docs:
+            pieces = chunks(d["text"])
+            spans: list[Span] = []
+            if pieces:
+                os.chdir(home)
+                found = model_obj.extract_location([p for _, p in pieces])
+                os.chdir(cwd)
+                for i, (offset, _piece) in enumerate(pieces):
+                    for loc in found.get(i, []):
+                        a, b = loc["offset"]
+                        spans.append({"start": offset + a, "end": offset + b + 1,
+                                      "text": loc["LOC"], "label": "LOC"})
+            out.append(spans)
+        return out
+
+    return tag, {"gazpne2": os.environ.get("GAZPNE2_COMMIT", "unknown"),
+                 "torch": _version("torch")}, _device()
+
+
+FACTORIES: dict[str, Callable[..., tuple[Tagger, dict[str, str], str]]] = {
+    "stanza": stanza_member,
+    "flair": flair_member,
+    "gazpne2": gazpne2_member,
+}

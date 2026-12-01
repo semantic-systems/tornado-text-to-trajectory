@@ -1,0 +1,207 @@
+# Location reference recognition — stages 60–69
+
+The implementation of the *Location reference recognition pipeline: development and
+experiment guide* (revision of 30 Nov 2026) and its step-7 *spatial role schema*. The
+guide is the specification; this file says where each part lives, how to run the two
+tracks of experiments, and what is still open.
+
+**Track A — the standard task first.** Develop on public development data, freeze, run
+once on the public held-out data and compare with the survey (Hu et al. 2023), EUPEG
+(Wang & Hu 2019) and HumSet-467 (Cafferata et al. 2026). **Track B — the new data.**
+Sample and annotate disaster news, then run the same frozen release on it once.
+
+## Where the guide lives in the code
+
+| guide | code |
+|---|---|
+| step 1 preprocess (NFC, offsets, metadata) | `locref/text.py`, `locref/datasets.py` (public datasets), `locref/corpus.py` (LexisNexis + Media Cloud) |
+| step 2a LLM extractor (thinking off, greedy, schema, log-probabilities) | `locref/extract.py`, `locref/llm.py`, `resources/prompts/extractor_v1.txt`, `resources/schemas/extractor_v1.json` |
+| step 2b NER members | `locref/members/`, `locref/runner.py`, `docker/locref/Dockerfile.member-*` |
+| step 3 align and cluster (D5) | `locref/align.py` |
+| steps 4–5 voting, agreement check (D6, D7) | `locref/vote.py`, `locref/calibration.py`; stacking: `locref/stacking.py` |
+| step 6 adjudicator (D7) | `locref/adjudicate.py`, `pipeline.adjudicate` |
+| step 7 role parser (D8) | `locref/roles.py`, `resources/prompts/roles_v1.txt`, `resources/schemas/roles_v1.json` |
+| D7/D8 option-probability readout, decision models | `locref/readout.py`, `llm.Client.option_probs`, `resources/prompts/*_readout_v1.txt` |
+| step 8 output (D9) | `locref/pipeline.records`, `resources/schemas/output_v1.json` |
+| D2 splits, Q8 | `locref/splits.py`, `[splits]` in the config |
+| D10 protocol | `locref/scoring.py`, `locref/stats.py`, `locref/calibration.py` |
+| published scores to compare with | `resources/published_scores.toml` |
+| every setting | `resources/config.toml` (its SHA-256, and that of every resource file, is written next to every output) |
+
+## How the held-out data are protected
+
+* **Split modes** (`[splits.mode]`): `whole_test` (the whole dataset is the test part,
+  as in the survey and EUPEG), `folds` (GeoWebNews: Gritta et al.'s fold 3 is the test
+  part, folds 1, 2, 4, 5 are development) and `split` (published split, else one seeded
+  draw flagged *provisional*). **Q8 (decided 1 Dec 2026): LGL, GeoVirus and TR-News are
+  held out whole**, as in the survey and EUPEG. HumSet-467 is held out whole too:
+  Cafferata et al. score all 467 documents.
+* A dataset held out whole has no `train`/`dev` part: every development script refuses it.
+* Stages 62, 63, 64, 65 and 68 refuse test parts and whole datasets. Single exception:
+  `62 --reproduction`, which runs **one off-the-shelf member** on a whole dataset for the
+  phase-3 exit check (it is never the LLM, and nothing is tuned on it).
+* Every read of a dataset part is logged in `interim/locref/access_log.jsonl` (script,
+  part, articles, split mode, purpose). Stage 69 refuses to run if the log shows a
+  dataset held out whole being used in development (for example under an earlier split
+  mode), or a test part read by anything other than 66, 69 or the reproduction check.
+* The split actually used is stored once by stage 61 and compared on every read; a
+  changed mode, seed or ratio stops the scripts until the old file is moved aside
+  deliberately.
+* Stage 69 runs test parts only from a frozen release: Q8 decided
+  (`splits.q8_decided = true`), no placeholder in the settings it needs, a clean working
+  tree under `src/` and `scripts/`, and a git tag at HEAD. `--allow-unfrozen` is for
+  smoke runs; such outputs carry `"frozen": false`.
+
+## Track A — the standard task
+
+Run on the GPU server, with vLLM serving the model (BF16, both L40S, thinking off).
+`<id>` is the served model id.
+
+```bash
+# phase 1 — data
+python scripts/60_fetch_locref_data.py
+python scripts/61_build_locref_articles.py datasets        # articles, splits, outputs/locref_ingest_report.md
+docker build -f docker/locref/Dockerfile.member-stanza-flair -t locref-member-stanza-flair:0.1 .
+
+# phase 3 exit — reproduce a survey score on a whole dataset (survey counting rule)
+python scripts/62_run_ner_members.py --members stanza --datasets lgl --part test --reproduction
+python scripts/66_score_locref.py reproduce --member stanza --dataset lgl
+
+# phases 4–7 — development parts only (D=the datasets that have one)
+D="geowebnews harvey2017 gandr"
+python scripts/62_run_ner_members.py --datasets $D --part dev
+python scripts/63_run_llm_extractor.py --model <id> screen --per-dataset 20     # D4 screen, every candidate
+python scripts/63_run_llm_extractor.py --model <id> --datasets $D --part dev
+python scripts/64_combine_locref.py calibrate --llm-model <id>                  # before tuning τ
+python scripts/67_select_members.py --llm-model <id>                            # D3
+python scripts/68_tune_locref.py voting --llm-model <id>                        # D5, D6
+python scripts/68_tune_locref.py stack --llm-model <id>                         # D6: rule vote vs stackers
+python scripts/68_tune_locref.py escalation --llm-model <id> --adjudicator-model <id>   # D7 knee
+python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id> --decision-models pplx_decider sieve
+python scripts/65_parse_roles.py --source gold --datasets gandr --part dev --model <id>
+python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
+python scripts/66_score_locref.py recognition --part dev --datasets $D \
+    --systems member:stanza llm:<id> ensemble:dev-rules ensemble:dev-adj \
+    --compare ensemble:dev-adj:member:stanza ensemble:dev-adj:ensemble:dev-rules
+
+# phase 9 — freeze: write the chosen values into config.toml, commit, tag (git tag recog-v1.0)
+# phase 10 — one run per held-out dataset, then the comparison table with published scores
+for d in lgl geovirus trnews geowebnews humset467; do
+  python scripts/69_run_locref.py --dataset $d --part test --out ${d}_test
+done
+python scripts/66_score_locref.py recognition --part test --datasets lgl \
+    --systems frozen:lgl_test frozen-llm:lgl_test frozen-member:lgl_test:stanza \
+              frozen-member:lgl_test:flair_ontonotes \
+    --compare frozen:lgl_test:frozen-member:lgl_test:stanza --published
+```
+
+The comparison with the literature has two kinds of rows. **Re-run** rows (the survey's
+approaches = our NER members, run in the same frozen release on the same articles) get
+paired bootstrap intervals and McNemar tests with Holm correction. **Published** rows
+(`--published`: EUPEG, survey, Cafferata et al.) are printed beside them but are never
+tested, because no per-article output exists. Each published row names its paper's own
+counting rule (`match`), re-implemented in `scoring.py`, and our systems are counted with
+that rule before the number is put beside it:
+
+| rule | paper | hit | partial overlap |
+|---|---|---|---|
+| `eupeg` | Wang & Hu 2019 | same string (case-insensitive), midpoints < 10 characters apart | miss + false positive |
+| `survey` | Hu et al. 2023 §4.2 | identical span | ½ FP + ½ FN |
+| `cafferata_exact` | Cafferata et al. 2026 | identical span after merging adjacent tags; "the X" = X | FP and FN |
+| `cafferata_partial` | Cafferata et al. 2026 | any overlap (once per gold tag) | hit |
+
+The survey prints only pooled scores; its per-dataset results come from the workbook in
+its footnote 56. Its "formal texts" figure (Fig. 7) pools exactly LGL, GeoVirus and
+TR-News. Best survey F1: LGL 0.755 and TR-News 0.823 (Flair NER OntoNotes), GeoVirus 0.931
+(Flair NER).
+
+Everything model-related is cached (`interim/locref/llm/<model>/cache_*.jsonl`), so stages
+64–68 rerun on stored outputs without a GPU. `python scripts/00_selftest.py` checks
+`locref/` without data (17 checks).
+
+## Track B — the new disaster-news data
+
+```bash
+python scripts/61_build_locref_articles.py corpus                       # LexisNexis + Media Cloud, dedup
+python scripts/61_build_locref_articles.py sample-test --exclude <wikipedia validation ids> --role-dev 30
+#   → annotate blind (two annotators, ≥ 20 % double), adjudicate disagreements
+python scripts/66_score_locref.py agreement annotator_a.jsonl annotator_b.jsonl   # human ceiling
+#   → resolved gold in step-1 format at interim/locref/articles/test.jsonl (dataset "test", held out whole)
+python scripts/69_run_locref.py --input interim/locref/articles/test.jsonl --test-set --out test
+python scripts/66_score_locref.py recognition --part test --datasets test \
+    --systems frozen:test frozen-llm:test frozen-member:test:stanza --compare frozen:test:frozen-member:test:stanza
+python scripts/69_run_locref.py --input interim/locref/corpus/lexisnexis.jsonl --out corpus_ln   # corpus run
+```
+
+The test-set annotation runs in parallel with Track A phases 3–7; it needs only the frozen
+guidelines. The same tagged release is used for both tracks.
+
+## What the data showed (30 Nov 2026, pinned copies)
+
+| dataset | source | articles | gold spans kept | note |
+|---|---|---:|---:|---|
+| LGL | EUPEG 97d5b6c | 588 | 5,088 | byte-identical to Gritta et al.'s copy; 4,462 linked to GeoNames; survey table: 5,057 |
+| GeoVirus | EUPEG 97d5b6c | 229 | 2,170 | **every** span shifted by one character, repaired. The file's 238 `<article>` strings include 9 empty, commented-out templates after `</articles>`: no duplicates exist (the guide's "230 unique texts, duplicates removed" should be corrected) |
+| TR-News | EUPEG 97d5b6c | 118 | 1,317 of 1,319 | byte-identical to Gritta's; 115 spans shifted by 1–10 characters (repaired), 2 ambiguous (dropped) |
+| GeoWebNews | Gritta 6947d46 | 200 | 2,718 toponyms | **not EUPEG**: EUPEG's copy predates Gritta's fix of six spans (9 Nov 2019), five of which are truncated there; 5 spans with negative offsets dropped |
+| Harvey2017 | geoai-lab de6fada | 1,000 | 1,738 | 128 descriptions (C5, C10, C11), 1,610 toponyms |
+| HumSet-467 | authors' repo 6dee1db | 467 | 7,745 | `gt_filtered_v2.json`, the only gold file and the one their metrics notebook scores: the improved annotation of Cafferata et al. §3.1 (their text: 8,213 toponyms, then 205 removed; the file holds 7,745 — ask the authors). No licence: used, not redistributed |
+| GANDR | Zenodo 15612556 | 2,000 | 1,985 | 15 reports where the expression does not occur (no gold span) |
+
+GeoWebNews folds: Gritta et al.'s `ner.py` takes `sorted(annotations.keys())[80:120]` with
+**string** ids, so fold 3 is positions 80–119 in string order ("170"…), which is also the
+order of `GWN.xml`. The code's binary literal/associative map is the one used here.
+
+The corpus is larger than the guide's planning figures: LexisNexis 24,917 articles / 21.3 M
+words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide §1/§7: 12 M,
+24 k). The longest articles have 13,855 and 17,041 words.
+
+## Decisions taken in the code that you should check
+
+1. **Survey reproduction target**: the survey counted 5,057 LGL toponyms where the file has
+   5,088, and 2,167 / 1,300 for GeoVirus / TR-News against 2,170 / 1,319; a reproduction gap
+   may come from that filtering, which the survey does not describe.
+2. **GeoWebNews**: test = fold 3, development = folds 1, 2, 4, 5. The EUPEG score for
+   GeoWebNews is on the whole dataset, so it is printed as "different evaluation set".
+3. **GeoWebNews file**: Gritta's corrected copy instead of EUPEG's (one line in
+   `datasets.SOURCES` to change if you prefer EUPEG's).
+4. **Place-definition mapping** per dataset (`datasets.SCORING`, printed under every table);
+   GeoVirus and TR-News keep all usages and drop adjectival forms until their papers are
+   checked. GANDR is scored as accuracy (share of annotated descriptions recognised).
+5. **GeoWebNews type mapping**, Harvey2017 levels (C5, C10, C11 = descriptions), NER label
+   sets per member, NER-only toponyms default to literal — as before.
+6. **Stacking (D6)**: stacker replaces only the toponym accept decision; features fixed in
+   `stacking.py`; label = strict match; threshold = F1-best on the training folds; "beats
+   the rule vote" = 95 % paired-bootstrap interval of ΔF1 (strict) above zero. When several
+   stackers win, the simplest is kept (logistic regression, then TabICLv2, then
+   TabPFN-3.5); a more complex one replaces it only if it beats it by the same criterion.
+7. **Readout (D7/D8)**: next-token probabilities over option letters, no constrained
+   decoding, renormalised over the letters (the mass held is reported); options asked in
+   schema order and reversed. Adjudicator gold = a gold span overlaps the cluster (the
+   readout cannot fix boundaries). Relation-class items: descriptions with exactly one gold
+   relation; GANDR's class = OFFSET_HEADING / NEAR / BETWEEN.
+8. **Decision-model check** (phase-1 exit): max |p − vendor p| ≤ 0.01 per option.
+9. **Test-set strata**, McNemar and bearings — as before.
+
+## Open items (your decision or a manual step)
+
+| # | item | needed by |
+|---|---|---|
+| 1 | Decision-model pass threshold (`readout.reference_tolerance`, now 0.01) | phase 1 |
+| 2 | HumSet-467: 7,745 tags in the file vs 8,213 − 205 in the paper — ask the authors | before phase 10 |
+| 3 | Served model ids, HF repository + revision per candidate, pinned vLLM tag; check per family that `enable_thinking=false` is the key its template reads | phase 5 |
+| 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
+| 5 | `pip install` pinned `tabpfn` (TabPFN-3.5 weights need licence acceptance) and `tabicl`; record versions in `[stacking]` | phase 6 |
+| 6 | GazPNE2 model zip and BERTweet into `docker/locref/gazpne2/`; nLORE code from its authors; FGLOCTweet by hand | phase 4 |
+| 7 | Few-shot examples (train parts only) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
+| 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |
+| 9 | Corpus size and long articles: `max_tokens_extract = 4096` will truncate the longest (recorded, never parsed partially) | phase 5 |
+| 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
+| 11 | Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG | now |
+
+## Not verified
+
+Run end to end on the real public datasets with a mock OpenAI-compatible server (also
+answering readout requests), regex stand-ins for the NER members and a stand-in decision
+model, all in a scratch data directory. Not yet run: a real vLLM model, the member images,
+TabPFN-3.5 / TabICLv2, and the vendors' decision-model packages.

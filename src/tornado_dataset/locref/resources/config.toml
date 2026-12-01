@@ -1,0 +1,258 @@
+# Location reference recognition — versioned pipeline configuration.
+#
+# One file holds every setting of steps 1–8 and of the evaluation protocol
+# (guide §3, decisions D1–D10). Experiments write a copy of the configuration
+# they ran with next to their outputs, together with its SHA-256 and the git
+# SHA, so every number can be traced to the exact settings that produced it.
+#
+# Settings marked DEV are chosen on development data only (phases 3–7) and are
+# frozen in a tagged release before the test set is opened (phase 9). Settings
+# marked FIXED come from the literature and the guide (D1, D9, D10) and are not
+# tuned. Values marked PLACEHOLDER must be filled before the step that needs
+# them runs; the code refuses to run with a placeholder where it matters.
+
+version = "recog-v0.1-dev"            # pipeline_version written into every output record
+
+[paths]
+# Relative to the project data directory (TORNADO_DATA_DIR).
+raw = "raw/locref"                    # downloaded public datasets, never edited
+interim = "interim/locref"            # articles, splits, member and LLM outputs
+processed = "processed/locref"        # frozen corpus output (step 8)
+
+# ── D2 datasets and splits ─────────────────────────────────────────────────
+[splits]
+seed = 20261127                        # fixed seed for every split this study creates
+ratios = { train = 0.7, dev = 0.1, test = 0.2 }   # article-level, used by mode "split" only
+# Q8 (guide §9), decided: LGL, GeoVirus and TR-News are used whole as held-out test
+# sets, as the survey, EUPEG and GANDR do, so scores are comparable with theirs.
+q8_decided = true                      # decided 1 Dec 2026: the three are held out whole
+geowebnews_test_fold = 3               # Gritta et al. (2020) test fold: sorted ids 80–119
+[splits.mode]                          # whole_test | folds | split (locref/splits.py)
+lgl = "whole_test"                     # Q8
+geovirus = "whole_test"                # Q8
+trnews = "whole_test"                  # Q8
+geowebnews = "folds"                   # dev = folds 1, 2, 4, 5; test = fold 3
+humset467 = "whole_test"               # compared with Cafferata et al. (2026), who use all 467
+harvey2017 = "split"                   # development only (guide §4)
+fgloctweet = "split"                   # development only
+gandr = "split"                        # development only; grouped by landmark
+test = "whole_test"                    # the annotated disaster-news test set (interim/locref/articles/test.jsonl)
+
+# ── step 1 ─────────────────────────────────────────────────────────────────
+[preprocess]
+unicode_form = "NFC"                  # FIXED (guide §2, step 1)
+
+# ── D3 NER members (step 2b) ───────────────────────────────────────────────
+# Each member is run through one contract: articles JSONL in, spans JSONL out
+# (tornado_dataset/locref/members/protocol.py). `runner` says how it is started:
+#   "local"  — in this Python environment (only if its library is installed),
+#   "docker" — the image named in `image` (built from docker/locref/),
+#   "command"— any command line; {input} and {output} are substituted.
+# `labels` lists the entity types counted as a toponym. They follow the survey's
+# use of each tool (Hu et al. 2023) and must be checked against it in phase 3.
+[members.stanza]
+adapter = "stanza"
+runner = "docker"
+image = "locref-member-stanza-flair:0.1"
+model = "en"                          # Stanza English pipeline, OntoNotes NER
+labels = ["GPE", "LOC", "FAC"]
+
+[members.flair_ontonotes]
+adapter = "flair"
+runner = "docker"
+image = "locref-member-stanza-flair:0.1"
+model = "flair/ner-english-ontonotes-large"
+labels = ["GPE", "LOC", "FAC"]
+
+[members.flair_conll]
+adapter = "flair"
+runner = "docker"
+image = "locref-member-stanza-flair:0.1"
+model = "flair/ner-english-large"
+labels = ["LOC"]
+
+[members.gazpne2]
+adapter = "gazpne2"
+runner = "docker"
+image = "locref-member-gazpne2:0.1"
+labels = ["LOC"]
+
+[members.nlore]
+# No public code was found for nLORE (checked 30 Nov 2026). Obtain it from its
+# authors and give the command that runs it on one articles file.
+runner = "command"
+command = "PLACEHOLDER"
+labels = ["LOC"]
+
+# ── D4 LLM configuration (steps 2a, 6, 7) ──────────────────────────────────
+[llm]
+api_base_env = "TORNADO_LLM_BASE"     # OpenAI-compatible vLLM server
+api_base_default = "http://127.0.0.1:8000/v1"
+temperature = 0.0                     # FIXED: greedy decoding (guide §2)
+require_schema = true                 # FIXED: a model without constrained decoding is excluded (D4)
+dtype = "bfloat16"                    # FIXED: unquantised BF16 (guide §3, Precision)
+concurrency = 16
+timeout_s = 600
+max_tokens_extract = 4096
+max_tokens_adjudicate = 1024
+max_tokens_roles = 2048
+# Served model ids for the two roles. PLACEHOLDER until D4 selects them; the
+# id must be exactly what the vLLM server reports at /v1/models.
+extractor_model = "PLACEHOLDER"
+adjudicator_model = "PLACEHOLDER"
+# FIXED (D4): reasoning (thinking) mode off for every model, so all run as greedy
+# single-pass extractors. Sent with every request; a model that still returns a
+# reasoning trace stops the run (llm.ThinkingOn). Check per family in the D4 screen
+# that this key is the one its chat template reads.
+chat_template_kwargs = { enable_thinking = false }
+
+# Candidate models for the D4 screen (guide §3). `hf_id` and `revision` must be
+# filled with the exact Hugging Face repository and commit before the screen,
+# so the release records checksums (guide §7).
+# Inkling 2 Mini is dropped: no official BF16 release (guide §3).
+[[llm.candidates]]
+name = "Qwen3.8-27B"
+hf_id = "PLACEHOLDER"
+revision = "PLACEHOLDER"
+[[llm.candidates]]
+name = "Muse Glimmer 30B"
+hf_id = "PLACEHOLDER"
+revision = "PLACEHOLDER"
+[[llm.candidates]]
+name = "Gemma 4 26B-A4B"
+hf_id = "PLACEHOLDER"
+revision = "PLACEHOLDER"
+family_flag = "gemma"                 # GANDR was generated by Gemma 3 27B: flag in tables (guide §8)
+[[llm.candidates]]
+name = "Ministral 3 14B"
+hf_id = "PLACEHOLDER"
+revision = "PLACEHOLDER"
+[[llm.candidates]]
+name = "K2 Horizon 7B"
+hf_id = "PLACEHOLDER"
+revision = "PLACEHOLDER"
+[[llm.candidates]]
+name = "Gemma 4 E4B"
+hf_id = "PLACEHOLDER"
+revision = "PLACEHOLDER"
+family_flag = "gemma"
+
+[extractor]
+prompt = "prompts/extractor_v1.txt"
+schema = "schemas/extractor_v1.json"
+fewshot = "prompts/fewshot_v1.jsonl"  # examples from train parts only, annotated to guidelines v1.0
+n_fewshot = 0                         # DEV (D4); 0 until the few-shot file is filled
+confidence_aggregate = "mean"         # DEV (D4): "mean" or "min" of the span's token log-probabilities
+
+# ── D5 span matching (step 3) ──────────────────────────────────────────────
+[align]
+cluster_overlap = 0.5                 # DEV: character IoU above which two spans join one cluster
+boundary_rule = "llm"                 # DEV: "llm" (LLM span wins), "majority" (most frequent span), "longest"
+
+# ── D6 voting (step 4) ─────────────────────────────────────────────────────
+[vote]
+members = ["stanza", "flair_ontonotes", "flair_conll", "gazpne2", "nlore"]   # DEV (D3): the selected members
+use_llm = true                        # false only for the NER-only baselines
+k = 2.0                               # DEV: weighted votes needed to accept a toponym
+tau = 0.9                             # DEV: LLM confidence that accepts a description on its own
+dispute_margin = 1.0                  # DEV: |score − k| below this is disputed (goes to step 6)
+desc_dispute_band = 0.2               # DEV: a description with τ − band ≤ confidence < τ and no passing toponym is disputed
+calibration = "calibration_extractor.json"   # DEV (D4): isotonic map fitted on dev; file under interim/; "" = uncalibrated
+operating_point_metric = "f1"         # D6 (guide §9): "f1"; alternative "f2" if missed references cost more
+method = "rule"                       # D6: "rule" unless a stacker beats it (scripts/68 stack); then "stack"
+stacker = ""                          # D6: fitted stacker file under interim/ (68 stack --save)
+stack_margin = 0.1                    # DEV: |p − threshold| below this is disputed when method = "stack"
+[vote.weights]                        # DEV: per-member weight
+llm = 1.0
+stanza = 1.0
+flair_ontonotes = 1.0
+flair_conll = 1.0
+gazpne2 = 1.0
+nlore = 1.0
+[vote.category_weights]               # DEV: extra LLM weight per category NER members cannot detect
+address = 1.0
+postal_code = 1.0
+highway_exit = 1.0
+
+# ── D7 adjudicator (steps 5–6) ─────────────────────────────────────────────
+[adjudicator]
+prompt = "prompts/adjudicator_v1.txt"
+schema = "schemas/adjudicator_v1.json"
+enabled = true
+# Escalation triggers; each can be switched off for the F1-vs-%-escalated curve.
+triggers = ["near_threshold", "boundary_conflict", "llm_only_low_confidence", "ner_only"]
+context_chars = 600                   # article context around the cluster shown in full article mode
+show_full_article = true              # FIXED (guide §2: the whole article goes into one prompt)
+
+# ── D6 stacking comparison (scripts/68_tune_locref.py stack) ───────────────
+[stacking]
+models = ["logreg", "tabpfn", "tabicl"]   # FIXED (guide §3, D6)
+folds = 5                             # article-grouped cross-fitting on development parts
+seed = 20261127
+# Exact package versions of the optional stackers, recorded in the release.
+tabpfn_version = "PLACEHOLDER"        # TabPFN-3.5 — research/internal use only (guide §8)
+tabicl_version = "PLACEHOLDER"        # TabICLv2 — BSD 3-Clause
+
+# ── D7/D8 readout comparisons and decision models (scripts/68 readout) ─────
+[readout]
+adjudicator_prompt = "prompts/adjudicator_readout_v1.txt"
+roles_prompt = "prompts/roles_readout_v1.txt"
+# Phase-1 exit (guide §7): on the vendor's own example inputs, a decision model run
+# split across both L40S must give the same answer on every item and no option
+# probability more than this far from the vendor's published value (0.01 = one
+# percentage point). Otherwise its runs move to one 80–96 GB GPU.
+reference_tolerance = 0.01
+
+# Decision models (robustness check, guide §3). Each runs through its vendor's own
+# package, wrapped by a command that follows the protocol in locref/readout.py
+# ({input}/{output} JSONL). `base_model` is the served vLLM id of the backbone it
+# was trained from, read out the same way, so decision training is separated
+# from the backbone family. Revisions are pinned by commit hash (guide §3).
+[decision_models.pplx_decider]
+name = "Perplexity Decider v1.3 27B"
+backbone = "Qwen3.8-27B"
+revision = "PLACEHOLDER"
+command = "PLACEHOLDER"
+base_model = "PLACEHOLDER"
+[decision_models.sieve]
+name = "Sieve-31B-v3"
+backbone = "Gemma 4 31B"
+revision = "PLACEHOLDER"
+command = "PLACEHOLDER"
+base_model = "PLACEHOLDER"
+family_flag = "gemma"
+
+# ── D8 role parser (step 7) ────────────────────────────────────────────────
+[roles]
+prompt = "prompts/roles_v1.txt"
+schema = "schemas/roles_v1.json"
+fewshot = "prompts/roles_fewshot_v1.jsonl"
+n_fewshot = 0                         # DEV (D8)
+
+# ── D9 output (step 8) ─────────────────────────────────────────────────────
+[output]
+schema = "schemas/output_v1.json"     # FIXED (D9)
+
+# ── D10 evaluation protocol ────────────────────────────────────────────────
+[evaluation]
+bootstrap_resamples = 10000           # FIXED (guide §5)
+bootstrap_seed = 20261127
+alpha = 0.01                          # FIXED: after Gritta et al. (2020)
+multiple_comparisons = "holm"         # FIXED
+relaxed_match = "overlap"             # FIXED: any character overlap
+ece_bins = 10                         # FIXED
+error_sample_per_level = 100          # FIXED (guide §5, error analysis)
+
+# ── test-set sampling (phase 8) ────────────────────────────────────────────
+[test_sample]
+n_articles = 150                      # Q1
+double_annotated_share = 0.2          # Q1
+seed = 20261127
+minhash_threshold = 0.8               # near-duplicate wire copies (Jaccard on 5-word shingles)
+minhash_permutations = 128
+# "Stratified by hazard type and news source" (guide §4): news source = corpus part
+# (LexisNexis, Media Cloud, later Wikipedia-cited); hazard type = stage 32/34's
+# other_hazard flag, the only hazard label the corpus carries. Outlets are not a
+# stratum (thousands of them for 150 articles); --max-per-outlet caps any one outlet.
+stratify_by = ["corpus", "other_hazard"]
+min_pub_date = "PLACEHOLDER"          # after the selected models' training cut-off (guide §4); ISO date

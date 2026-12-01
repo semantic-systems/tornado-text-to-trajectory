@@ -1,0 +1,167 @@
+#!/usr/bin/env python
+"""Stage 67 — choose the NER members (D3) on development parts.
+
+For every candidate member, on the development parts of the toponym datasets:
+single-member P/R/F1; pairwise agreement (span F1 of one member against
+another); error overlap (Jaccard of the gold toponyms each misses); oracle
+recall of the union. Then greedy forward selection: starting from the LLM
+alone, add the member that most raises development F1 of the ensemble under
+the configured voting, with ``k`` set to a simple majority of the current
+ensemble's weights (D6 is tuned only after D3, so selection must not depend on
+a tuned ``k``). Selection stops when the best addition's paired-bootstrap
+interval for ΔF1 includes zero — the noise level the guide sets as exit
+criterion.
+
+Speed is read from each member's sidecar and reported, never used (Q5).
+
+    python scripts/67_select_members.py --llm-model <id> --part dev
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from itertools import combinations
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tornado_dataset import config                                                   # noqa: E402
+from tornado_dataset.locref import datasets as ds, scoring, settings, stats as st    # noqa: E402
+from tornado_dataset.locref.experiments import (TOPONYM_SETS, Layout, development_sets,  # noqa: E402
+                                                 fmt, gold_spans, load_part,
+                                                 member_as_refs, member_spans, run_ensemble,
+                                                 system_refs, write_json)
+from tornado_dataset.locref.pipeline import view                                     # noqa: E402
+
+
+def pooled(lay, s, sets, part, refs_fn):
+    """Per-article counts pooled over datasets (each under its own mapping), strict."""
+    counts, misses = [], {}
+    for name in sets:
+        arts, _ = load_part(lay, name, part)
+        sc = ds.SCORING[name]
+        refs = refs_fn(name, arts)
+        for a in arts:
+            g = [(x["start"], x["end"]) for x in gold_spans(a, sc)]
+            p = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+            counts.append(scoring.counts(p, g, "strict"))
+            matched = {j for _, j in scoring.match(p, g, "strict")}
+            misses.update({(a["doc_id"], g[j]): True for j in range(len(g)) if j not in matched})
+    return counts, set(misses)
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", default=None)
+    p.add_argument("--llm-model", required=True)
+    p.add_argument("--candidates", nargs="+", default=None)
+    p.add_argument("--datasets", nargs="+", default=None,
+                   help="default: the toponym datasets with a development part (Q8)")
+    p.add_argument("--part", default="dev")
+    a = p.parse_args()
+    s = settings.load(a.config)
+    lay = Layout(s)
+    a.datasets = a.datasets or development_sets(s, TOPONYM_SETS)
+    ev = s["evaluation"]
+    n_boot, seed = int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
+    cands = a.candidates or s.member_names()
+    avail = [m for m in cands if all(lay.member(m, d, a.part).exists() for d in a.datasets)]
+    print("members with outputs on every dataset:", avail)
+
+    single, missed, speed = {}, {}, {}
+    for m in avail:
+        c, miss = pooled(lay, s, a.datasets, a.part,
+                         lambda name, arts, m=m: member_as_refs(arts, member_spans(lay, [m], name, a.part), m))
+        single[m] = st.prf(sum(x[0] for x in c), sum(x[1] for x in c), sum(x[2] for x in c))
+        missed[m] = miss
+        metas = [json.loads(Path(str(lay.member(m, d, a.part)) + ".meta.json").read_text())
+                 for d in a.datasets if Path(str(lay.member(m, d, a.part)) + ".meta.json").exists()]
+        w = sum(x["words"] for x in metas)
+        speed[m] = {"seconds_per_1000_words": 1000 * sum(x["wall_seconds"] for x in metas) / max(w, 1),
+                    "device": sorted({x["device"] for x in metas})}
+    gold_total = None
+    pair = {}
+    for x, y in combinations(avail, 2):
+        agree = []
+        for name in a.datasets:
+            arts, _ = load_part(lay, name, a.part)
+            sp = member_spans(lay, [x, y], name, a.part)
+            for art in arts:
+                px = [(q["start"], q["end"]) for q in sp.get(art["doc_id"], {}).get(x, [])]
+                py = [(q["start"], q["end"]) for q in sp.get(art["doc_id"], {}).get(y, [])]
+                agree.append(scoring.counts(px, py, "strict"))
+        f = st.prf(sum(q[0] for q in agree), sum(q[1] for q in agree), sum(q[2] for q in agree))[2]
+        inter, union = missed[x] & missed[y], missed[x] | missed[y]
+        pair[f"{x}|{y}"] = {"span_f1": f, "error_overlap_jaccard": len(inter) / max(len(union), 1)}
+    all_missed = set.intersection(*missed.values()) if missed else set()
+    c_any, _ = pooled(lay, s, a.datasets, a.part, lambda name, arts: member_as_refs(arts, member_spans(lay, avail[:1], name, a.part), avail[0])) if avail else ([], set())
+    gold_total = sum(x[0] + x[2] for x in c_any)
+    oracle_recall = 1 - len(all_missed) / max(gold_total, 1) if avail else float("nan")
+
+    def ensemble_counts(members):
+        w = sum(float(s["vote"]["weights"].get(m, 1.0)) for m in members) + float(s["vote"]["weights"]["llm"])
+        k = w / 2 + 1e-6                       # simple majority of the current ensemble
+        s2 = s.with_overrides({"vote.k": k, "adjudicator.enabled": False})
+        counts = []
+        for name in a.datasets:
+            arts, decs, _ = run_ensemble(lay, s2, name, a.part, a.llm_model, members)
+            refs = system_refs(decs)
+            sc = ds.SCORING[name]
+            for art in arts:
+                g = [(q["start"], q["end"]) for q in gold_spans(art, sc)]
+                pr = view(refs.get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+                counts.append(scoring.counts(pr, g, "strict"))
+        return counts
+
+    chosen, path = [], []
+    current = ensemble_counts([])
+    path.append({"members": [], "f1": st.prf(*map(sum, zip(*current)))[2]})
+    remaining = list(avail)
+    while remaining:
+        trials = {m: ensemble_counts(chosen + [m]) for m in remaining}
+        best = max(trials, key=lambda m: st.prf(*map(sum, zip(*trials[m])))[2])
+        diff = st.paired_bootstrap(trials[best], current, n_boot, seed)
+        step = {"add": best, "f1": st.prf(*map(sum, zip(*trials[best])))[2], "delta": diff}
+        path.append(step)
+        print(json.dumps(step))
+        if diff["lo"] <= 0:
+            step["stopped"] = "ΔF1 interval includes 0 (noise level)"
+            break
+        chosen.append(best)
+        remaining.remove(best)
+        current = trials[best]
+
+    res = {"single": single, "pairwise": pair, "oracle_recall_all_members": oracle_recall,
+           "speed": speed, "forward_selection": path, "selected": chosen,
+           "provenance": s.provenance(), "datasets": a.datasets, "part": a.part}
+    write_json(lay.root / "scores" / f"member_selection_{a.part}.json", res)
+    L = ["# NER member selection (D3) — development parts", "",
+         f"Datasets {', '.join(a.datasets)} ({a.part}), strict match, each under its own mapping.", "",
+         "| member | P | R | F1 | s / 1,000 words | device |", "|---|---|---|---|---|---|"]
+    for m, (pp, rr, ff) in single.items():
+        L.append(f"| {m} | {fmt(pp)} | {fmt(rr)} | {fmt(ff)} | "
+                 f"{speed[m]['seconds_per_1000_words']:.2f} | {', '.join(speed[m]['device'])} |")
+    L += ["", f"Oracle recall of all members together: {fmt(oracle_recall)}", "",
+          "| pair | span F1 between members | error overlap (Jaccard of misses) |", "|---|---|---|"]
+    for k, v in pair.items():
+        L.append(f"| {k} | {fmt(v['span_f1'])} | {v['error_overlap_jaccard']:.2f} |")
+    L += ["", "Forward selection (LLM + members, majority k, rule voting):", ""]
+    for stp in path:
+        if "add" in stp:
+            d = stp["delta"]
+            L.append(f"- add **{stp['add']}** → F1 {fmt(stp['f1'])}, ΔF1 {100 * d['diff']:+.1f} "
+                     f"[{100 * d['lo']:+.1f}, {100 * d['hi']:+.1f}]" + (f" — {stp['stopped']}" if stp.get("stopped") else ""))
+        else:
+            L.append(f"- LLM alone (as voter, k majority) → F1 {fmt(stp['f1'])}")
+    L += ["", f"Selected: {', '.join(chosen) or '(none)'}. Record this as `vote.members` before tuning D6."]
+    out = config.OUTPUT_DIR / "locref" / f"member_selection_{a.part}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

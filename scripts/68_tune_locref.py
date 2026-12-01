@@ -1,0 +1,502 @@
+#!/usr/bin/env python
+"""Stage 68 — tune span matching, voting and escalation on development parts (D5–D7).
+
+Subcommands
+-----------
+voting      grid over the D5/D6 settings with rule voting only (no adjudicator):
+            cluster overlap, boundary rule, k, τ, the LLM's weight and its
+            category weight. Writes every grid point with its pooled
+            development P/R/F1 (toponyms and descriptions apart), and the
+            precision-recall curve over k at the best other settings. The
+            operating point is the best F1 (or F2 if
+            ``vote.operating_point_metric = "f2"``, guide §9).
+escalation  at fixed voting settings, development F1 against % escalated for
+            nested trigger sets and dispute margins, with the adjudicator
+            model; the knee is the chosen D7 setting (no fixed budget).
+stack       D6: the rule vote against logistic-regression, TabPFN-3.5 and
+            TabICLv2 stacking on fixed cluster features, by article-grouped
+            cross-fitting; decision rule and features in locref/stacking.py.
+            ``--save`` fits the chosen stacker on all development clusters.
+readout     D7/D8: generated answers against the option-probability readout
+            of the same model, and the two decision models against the readout
+            of their base models (locref/readout.py). Tasks: ``adjudicator``
+            (disputed decisions) and ``roles`` (relation class and categorical
+            attributes on gold descriptions).
+decision-check
+            phase-1 exit: a decision model reproduces its vendor's reference
+            outputs on this hardware (split across both GPUs).
+
+Every point is scored on the same development articles; nothing here reads a
+test part. Record the chosen values in ``config.toml`` by hand — the frozen
+release is that file, not this script's output.
+
+    python scripts/68_tune_locref.py voting --llm-model <id>
+    python scripts/68_tune_locref.py escalation --llm-model <id> --adjudicator-model <id>
+    python scripts/68_tune_locref.py stack --llm-model <id>
+    python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id>
+    python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
+    python scripts/68_tune_locref.py decision-check --decision-model sieve --reference vendor_examples.jsonl
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from tornado_dataset import config                                                   # noqa: E402
+from tornado_dataset.locref import datasets as ds, readout as ro, scoring, settings  # noqa: E402
+from tornado_dataset.locref import stacking, stats as st                              # noqa: E402
+from tornado_dataset.locref.adjudicate import Adjudicator                            # noqa: E402
+from tornado_dataset.locref.experiments import (DESCRIPTION_SETS, TOPONYM_SETS,  # noqa: E402
+                                                 Layout, development_sets, fmt, fmt_ci, gold_spans,
+                                                 load_part,
+                                                 run_ensemble, system_refs, write_json)
+from tornado_dataset.locref.llm import from_settings                                 # noqa: E402
+from tornado_dataset.locref.pipeline import adjudicate, view                         # noqa: E402
+
+
+GRID = {
+    "align.cluster_overlap": [0.3, 0.5, 0.7, 1.0],
+    "align.boundary_rule": ["llm", "majority", "longest"],
+    "vote.k": [1.0, 1.5, 2.0, 2.5, 3.0, 3.5],
+    "vote.tau": [0.5, 0.7, 0.8, 0.9, 0.95],
+    "vote.weights.llm": [1.0, 1.5, 2.0],
+}
+
+
+def evaluate(lay, s, sets, part, llm_model, members, adjudicator=None):
+    out = {}
+    for level, names in (("toponym", sets[0]), ("description", sets[1])):
+        counts = []
+        n_dec = n_disp = 0
+        for name in names:
+            arts, decs, _ = run_ensemble(lay, s, name, part, llm_model, members)
+            n_dec += sum(len(v) for v in decs.values())
+            n_disp += sum(d.disputed for v in decs.values() for d in v)
+            if adjudicator is not None:
+                adjudicate(decs, {x["doc_id"]: x for x in arts}, adjudicator, s)
+            refs = system_refs(decs)
+            sc = ds.SCORING[name]
+            for a in arts:
+                g = [(q["start"], q["end"]) for q in gold_spans(a, sc)]
+                p = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+                counts.append(scoring.counts(p, g, "strict"))
+        tp, fp, fn = (sum(c[i] for c in counts) for i in range(3))
+        pr, rc, f1 = st.prf(tp, fp, fn)
+        out[level] = {"precision": pr, "recall": rc, "f1": f1, "f2": st.fbeta(tp, fp, fn, 2.0),
+                      "escalated": n_disp / max(n_dec, 1)}
+    return out
+
+
+def cmd_voting(a, s) -> int:
+    lay = Layout(s)
+    members = list(s["vote"]["members"])
+    metric = "f2" if s.get("vote.operating_point_metric") == "f2" else "f1"
+    sets = (a.toponym_sets, a.description_sets)
+    grid = {k: v[:2] for k, v in GRID.items()} if a.quick else GRID
+    keys = list(grid)
+    rows = []
+    for values in itertools.product(*(grid[k] for k in keys)):
+        ov = dict(zip(keys, values))
+        ov["adjudicator.enabled"] = False
+        res = evaluate(lay, s.with_overrides(ov), sets, a.part, a.llm_model, members)
+        rows.append({"settings": ov, **res})
+    rows.sort(key=lambda r: (r["toponym"][metric] or 0) + (r["description"][metric] or 0), reverse=True)
+    best = rows[0]
+    curve = [r for r in rows if all(r["settings"][k] == best["settings"][k] for k in keys if k != "vote.k")]
+    curve.sort(key=lambda r: r["settings"]["vote.k"])
+    write_json(lay.root / "scores" / f"tune_voting_{a.part}.json", {"rows": rows, "pr_curve_k": curve,
+                                                                   "provenance": s.provenance()})
+    L = ["# Voting grid (D5, D6) — development parts", "",
+         f"{len(rows)} grid points, rule voting only, strict match, operating point by {metric.upper()} "
+         "(toponym + description). Top 15:", "",
+         "| overlap | boundary | k | τ | w(LLM) | toponym P/R/F1 | description P/R/F1 |",
+         "|---|---|---|---|---|---|---|"]
+    for r in rows[:15]:
+        x = r["settings"]
+        t, d = r["toponym"], r["description"]
+        L.append(f"| {x['align.cluster_overlap']} | {x['align.boundary_rule']} | {x['vote.k']} | "
+                 f"{x['vote.tau']} | {x['vote.weights.llm']} | {fmt(t['precision'])}/{fmt(t['recall'])}/"
+                 f"{fmt(t['f1'])} | {fmt(d['precision'])}/{fmt(d['recall'])}/{fmt(d['f1'])} |")
+    L += ["", "Precision-recall over k at the best other settings (toponyms):", "",
+          "| k | P | R | F1 |", "|---|---|---|---|"]
+    for r in curve:
+        t = r["toponym"]
+        L.append(f"| {r['settings']['vote.k']} | {fmt(t['precision'])} | {fmt(t['recall'])} | {fmt(t['f1'])} |")
+    out = config.OUTPUT_DIR / "locref" / f"tune_voting_{a.part}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print(f"wrote {out}; best {json.dumps(best['settings'])}")
+    return 0
+
+
+def cmd_escalation(a, s) -> int:
+    lay = Layout(s)
+    members = list(s["vote"]["members"])
+    model = a.adjudicator_model or s.require("llm.adjudicator_model")
+    client = from_settings(s, model, lay.llm_cache(model, "adjudicate"))
+    client.check_model()
+    sets = (a.toponym_sets, a.description_sets)
+    trigger_sets = [[], ["near_threshold"], ["near_threshold", "boundary_conflict"],
+                    ["near_threshold", "boundary_conflict", "llm_only_low_confidence"],
+                    ["near_threshold", "boundary_conflict", "llm_only_low_confidence", "ner_only"]]
+    rows = []
+    points = [([], a.margins[0])] + [(t, m) for t in trigger_sets[1:] for m in a.margins]
+    for trig, margin in points:
+        ov = {"adjudicator.triggers": trig, "vote.dispute_margin": margin,
+              "adjudicator.enabled": bool(trig)}
+        s2 = s.with_overrides(ov)
+        res = evaluate(lay, s2, sets, a.part, a.llm_model, members,
+                       Adjudicator(s2, client) if trig else None)
+        rows.append({"settings": ov, **res})
+        print(json.dumps({"triggers": trig, "margin": margin,
+                          "toponym": res["toponym"], "description": res["description"]}))
+    write_json(lay.root / "scores" / f"tune_escalation_{a.part}.json", {"rows": rows,
+                                                                       "provenance": s.provenance()})
+    L = ["# Escalation (D7) — development F1 against % escalated", "",
+         "| triggers | margin | % escalated (toponyms) | toponym F1 | description F1 |", "|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda r: r["toponym"]["escalated"]):
+        x = r["settings"]
+        L.append(f"| {', '.join(x['adjudicator.triggers']) or 'none (rules only)'} | {x['vote.dispute_margin']} | "
+                 f"{fmt(r['toponym']['escalated'])} | {fmt(r['toponym']['f1'])} | {fmt(r['description']['f1'])} |")
+    out = config.OUTPUT_DIR / "locref" / f"tune_escalation_{a.part}.md"
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
+# ── D6 stacking ────────────────────────────────────────────────────────────
+def _recheck_descriptions(decs, tau: float) -> None:
+    for d in decs:
+        if d.kind == "description":
+            d.accepted = (any(decs[i].accepted for i in d.nested)
+                          or (d.calibrated is not None and d.calibrated >= tau))
+
+
+def _counts(arts, decs, name, mode="strict"):
+    sc = ds.SCORING[name]
+    refs = system_refs(decs)
+    out = []
+    for x in arts:
+        g = [(q["start"], q["end"]) for q in gold_spans(x, sc)]
+        p = view(refs.get(x["doc_id"], []), sc.view, sc.usage, sc.adjectival)
+        out.append(scoring.counts(p, g, mode))
+    return out
+
+
+def cmd_stack(a, s) -> int:
+    lay = Layout(s)
+    members = list(s["vote"]["members"])
+    sources = members + ["llm"]
+    cfg = s["stacking"]
+    k_folds, seed = int(cfg["folds"]), int(cfg["seed"])
+    ev = s["evaluation"]
+    s0 = s.with_overrides({"adjudicator.enabled": False, "vote.method": "rule"})
+    tau = float(s0["vote"]["tau"])
+    data = {}                                   # name → (arts, decisions)
+    rows, n_gold = [], {}
+    for name in a.toponym_sets:
+        arts, decs, _ = run_ensemble(lay, s0, name, a.part, a.llm_model, members)
+        data[name] = (arts, decs)
+        sc = ds.SCORING[name]
+        for x in arts:
+            key = f"{name}|{x['doc_id']}"
+            gold = {(q["start"], q["end"]) for q in gold_spans(x, sc)}
+            n_gold[key] = len(gold)
+            for d in decs[x["doc_id"]]:
+                if d.kind == "toponym":
+                    rows.append((key, stacking.features(d, sources), int((d.start, d.end) in gold)))
+    if not rows:
+        print("no toponym clusters on the development parts")
+        return 1
+    base = {m: [c for name, (arts, decs) in data.items() for c in _counts(arts, decs, name, m)]
+            for m in ("strict", "relaxed")}
+    res = {"rule": {"counts": base}}
+    for kind in cfg["models"]:
+        acc = stacking.cross_fit(kind, rows, n_gold, k_folds, seed)
+        if acc is None:
+            res[kind] = {"unavailable": f"package for {kind} not installed"}
+            continue
+        cnt = {"strict": [], "relaxed": []}
+        for name, (arts, decs) in data.items():
+            new = {}
+            for x in arts:
+                flags = iter(acc.get(f"{name}|{x['doc_id']}", []))
+                dd = [stacking_copy(d) for d in decs[x["doc_id"]]]
+                for d in dd:
+                    if d.kind == "toponym":
+                        d.accepted = bool(next(flags))
+                _recheck_descriptions(dd, tau)
+                new[x["doc_id"]] = dd
+            for m in cnt:
+                cnt[m] += _counts(arts, new, name, m)
+        res[kind] = {"counts": cnt}
+    n_boot, bseed = int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
+    for kind, r in res.items():
+        if "counts" not in r:
+            continue
+        for m in ("strict", "relaxed"):
+            c = r["counts"][m]
+            tp, fp, fn = (sum(x[i] for x in c) for i in range(3))
+            r[m] = dict(zip(("precision", "recall", "f1"), st.prf(tp, fp, fn)))
+            r[m]["f1_ci"] = st.bootstrap(c, n_boot, bseed, "f1")
+            if kind != "rule":
+                r[m]["vs_rule"] = st.paired_bootstrap(c, base[m], n_boot, bseed, "f1")
+    wins = [k for k in ("logreg", "tabpfn", "tabicl")
+            if "strict" in res.get(k, {}) and res[k]["strict"]["vs_rule"]["lo"] > 0]
+    # Simplest winner first (logreg < TabICLv2 < TabPFN-3.5, whose licence also
+    # restricts use); a more complex winner replaces it only if it beats it by the
+    # same criterion (95% paired-bootstrap interval of ΔF1 above zero).
+    choice = "rule"
+    for kind in ("logreg", "tabicl", "tabpfn"):
+        if kind not in wins:
+            continue
+        if choice == "rule":
+            choice = kind
+            continue
+        d = st.paired_bootstrap(res[kind]["counts"]["strict"], res[choice]["counts"]["strict"],
+                                n_boot, bseed, "f1")
+        res[f"{kind}_vs_{choice}"] = d
+        if d["lo"] > 0:
+            choice = kind
+    L = ["# D6 — rule vote against stacking (development parts, cross-fitted)", "",
+         f"{len(rows)} toponym clusters from {len(n_gold)} articles ({', '.join(a.toponym_sets)}); "
+         f"{k_folds} article-grouped folds, seed {seed}; features fixed in advance "
+         "(locref/stacking.py). A stacker beats the rule vote when the 95% paired-bootstrap "
+         "interval of ΔF1 (strict) lies above zero.", "",
+         "| system | strict P/R/F1 | strict F1 95% CI | ΔF1 vs rule [95% CI] | relaxed F1 |",
+         "|---|---|---|---|---|"]
+    for kind, r in res.items():
+        if "_vs_" in kind:
+            continue
+        if "strict" not in r:
+            L.append(f"| {kind} | {r.get('unavailable')} | | | |")
+            continue
+        x = r["strict"]
+        d = x.get("vs_rule")
+        L.append(f"| {kind} | {fmt(x['precision'])}/{fmt(x['recall'])}/{fmt(x['f1'])} | "
+                 f"{fmt_ci(x['f1_ci'])} | " + (f"{100 * d['diff']:+.1f} [{100 * d['lo']:+.1f}, "
+                 f"{100 * d['hi']:+.1f}]" if d else "–") + f" | {fmt(r['relaxed']['f1'])} |")
+    missing = [k for k in cfg["models"] if "unavailable" in res.get(k, {})]
+    L += ["", (f"**Incomplete — not a D6 decision:** {', '.join(missing)} did not run (install the "
+               "pinned packages, stacking.*_version). " if missing else "")
+          + f"Decision by the pre-registered rule{' on the models that ran' if missing else ''}: **{choice}**"
+          + (" (TabPFN-3.5: research use only — state its licence if it is used)" if choice == "tabpfn" else ""),
+          "", "Record it as `vote.method` (rule or stack) in config.toml; for a stacker, rerun "
+          f"with `--save {choice}` and set `vote.stacker`."]
+    if a.save:
+        state = stacking.fit_final(a.save, rows, sum(n_gold.values()), seed, sources)
+        path = lay.root / f"stacker_{a.save}.json"
+        stacking.save(path, state)
+        L.append(f"\nSaved `{path.name}` (threshold {state['threshold']:.3f}).")
+    write_json(lay.root / "scores" / f"stack_{a.part}.json",
+               {k: {m: v for m, v in r.items() if m != "counts"} for k, r in res.items()}
+               | {"choice": choice, "complete": not missing, "provenance": s.provenance()})
+    out = config.OUTPUT_DIR / "locref" / f"stack_{a.part}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    return 0
+
+
+def stacking_copy(d):
+    from tornado_dataset.locref.vote import Decision
+    return Decision.from_dict(d.as_dict())
+
+
+# ── D7/D8 readouts and decision models ─────────────────────────────────────
+def _overlaps(span, gold):
+    return any(span[0] < g[1] and g[0] < span[1] for g in gold)
+
+
+def _adjudicator_items(lay, s, a):
+    members = list(s["vote"]["members"])
+    rows = []
+    for name in list(a.toponym_sets) + list(a.description_sets):
+        arts, decs, _ = run_ensemble(lay, s, name, a.part, a.llm_model, members)
+        sc = ds.SCORING[name]
+        for x in arts:
+            gold = [(q["start"], q["end"]) for q in gold_spans(x, sc)]
+            for d in decs[x["doc_id"]]:
+                if d.disputed:
+                    rows.append((x, d, _overlaps((d.start, d.end), gold)))
+    return rows
+
+
+def _role_rows(lay, s, a):
+    rows, generative, self_flag = [], {}, {}
+    model = a.llm_model
+    for name in a.role_sets:
+        arts, _ = load_part(lay, name, a.part)
+        path = lay.roles(model, "gold", name, a.part)
+        recs = {}
+        if path.exists():
+            for r in ds.read_jsonl(path):
+                recs[(r["doc_id"], r["description_id"])] = r
+        for x in arts:
+            for g in x["gold"]:
+                if g["level"] != "description":
+                    continue
+                if name == "gandr":
+                    rel = g["attrs"]["relation"]
+                    gold = {"class_expected": "BETWEEN" if rel == "between" else
+                            "NEAR" if rel == "near" else "OFFSET_HEADING"}
+                else:
+                    gold = g.get("attrs", {}).get("roles")
+                    if not gold:
+                        continue
+                rows.append((x, {"start": g["start"], "end": g["end"], "text": g["text"]}, gold))
+                pred = recs.get((x["doc_id"], g["id"]))
+                key = f"{x['doc_id']}|{g['start']}-{g['end']}"
+                rels = (pred or {}).get("relations") or []
+                generative[key + "|relation"] = rels[0]["class"] if rels else None
+                self_flag[key + "|relation"] = rels[0].get("ambiguous") if rels else None
+                els = {e["id"]: e for e in (pred or {}).get("elements", []) or []}
+                for el in (gold.get("elements") or []):
+                    pe = els.get(el["id"])          # ids are matched only when the spans agree
+                    for attr in ro.ATTRIBUTES:
+                        if attr in el and pe is not None and tuple(pe.get("span") or ()) == tuple(el.get("span") or ()):
+                            generative[f"{key}|{el['id']}|{attr}"] = pe.get(attr)
+    return rows, generative, self_flag
+
+
+def cmd_readout(a, s) -> int:
+    lay = Layout(s)
+    bins = int(s["evaluation"]["ece_bins"])
+    if a.task == "adjudicator":
+        s = s.with_overrides({"adjudicator.enabled": True})
+        rows = _adjudicator_items(lay, s, a)
+        model = a.model or s.require("llm.adjudicator_model")
+        gen_client = from_settings(s, model, lay.llm_cache(model, "adjudicate"))
+        gen_client.check_model()
+        Adjudicator(s, gen_client).run([(x, d) for x, d, _ in rows])
+        items = ro.adjudicator_items(s, rows)
+        generative = {it.id: ("accept" if d.accepted else "reject") if d.decided_by == "adjudicator"
+                      else None for it, (_, d, _) in zip(items, rows)}
+        self_flag = {}
+    else:
+        model = a.model or s.require("llm.extractor_model")
+        rows, generative, self_flag = _role_rows(lay, s, a)
+        schema = json.loads(s.resource(s["roles"]["schema"]).read_text())
+        items = ro.role_items(s, rows, schema)
+    if not items:
+        print("no items: nothing disputed / no gold descriptions on these parts")
+        return 1
+    tasks = sorted({it.task for it in items})
+    systems = {}
+    systems[f"{model} — generated"] = {t: ro.generative_metrics([i for i in items if i.task == t], generative)
+                                       for t in tasks}
+    backends = [(f"{model} — readout", "llm", model)]
+    for dm in a.decision_models or []:
+        cfg = s[f"decision_models"][dm]
+        backends.append((f"{cfg['name']} — decision model", "decision", dm))
+        backends.append((f"{cfg['backbone']} (base of {cfg['name']}) — readout", "llm",
+                         s.require(f"decision_models.{dm}.base_model")))
+    readouts = {}
+    for label, kind, ident in backends:
+        if kind == "llm":
+            c = from_settings(s, ident, lay.llm_cache(ident, f"readout_{a.task}"))
+            c.check_model()
+            fwd, rev = ro.ask_llm(c, items, False), ro.ask_llm(c, items, True)
+        else:
+            dm = ro.DecisionModel(ident, s.require(f"decision_models.{ident}.command"))
+            fwd, rev = dm.ask(items, False), dm.ask(items, True)
+        readouts[label] = fwd
+        systems[label] = {t: ro.metrics([i for i in items if i.task == t], fwd, rev, bins)
+                          for t in tasks}
+    amb = ({lab: ro.ambiguity(items, fwd, self_flag) for lab, fwd in readouts.items()}
+           if a.task == "roles" else {})
+    write_json(lay.root / "scores" / f"readout_{a.task}_{a.part}.json",
+               {"systems": systems, "ambiguity": amb, "provenance": s.provenance()})
+    L = [f"# Readout comparison — {a.task} ({a.part})", "",
+         "Same items for every system. Readout = next-token probabilities over option letters "
+         "(no generation, no constraint); each item is asked with the options in schema order and "
+         "reversed. ECE on the top option's probability. Robustness check, not a contribution "
+         "(guide §8).", ""]
+    for t in tasks:
+        L += [f"## {t}", "", "| system | items | accuracy | macro-F1 | ECE | flips on reorder | "
+              "mass on letters | s / item |", "|---|---:|---|---|---|---|---|---|"]
+        for label, m in systems.items():
+            x = m[t]
+            e = x.get("ece")
+            L.append(f"| {label} | {x['items']} | {fmt(x['accuracy'])} | {fmt(x['macro_f1'])} | "
+                     f"{fmt(e['ece']) if e else '–'} | {fmt(x.get('reorder_flip_share'))} | "
+                     f"{fmt(x.get('mean_mass'))} | "
+                     + (f"{x['seconds_per_item']:.3g}" if x.get("seconds_per_item") else "–") + " |")
+        L.append("")
+    if amb:
+        L += ["## Ambiguity (D8): does a small top-2 gap predict the annotated flag better than the "
+              "model's own flag?", "", "| system | relations | ambiguous | AUROC small gap | "
+              "AUROC own flag |", "|---|---:|---:|---|---|"]
+        for label, x in amb.items():
+            L.append(f"| {label} | {x['items']} | {x['ambiguous']} | {fmt(x['auroc_small_gap'], False)} | "
+                     f"{fmt(x['auroc_self_flag'], False)} |")
+    if any("gemma" in lab.lower() for lab in systems) and "gandr" in getattr(a, "role_sets", []):
+        L += ["", "Gemma-family results on GANDR may be inflated (GANDR was written by Gemma 3 27B)."]
+    out = config.OUTPUT_DIR / "locref" / f"readout_{a.task}_{a.part}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    return 0
+
+
+def cmd_decision_check(a, s) -> int:
+    dm = ro.DecisionModel(a.decision_model, s.require(f"decision_models.{a.decision_model}.command"))
+    res = ro.check_reference(dm, Path(a.reference), float(s["readout"]["reference_tolerance"]))
+    print(json.dumps(res, indent=1))
+    if not res["ok"]:
+        print("NOT reproduced on this hardware: run this model on one 80–96 GB GPU (guide §7) "
+              "and report those runs separately")
+    return 0 if res["ok"] else 1
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", default=None)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("voting", "escalation", "stack", "readout"):
+        q = sub.add_parser(name)
+        q.add_argument("--llm-model", required=True)
+        q.add_argument("--part", default="dev")
+        q.add_argument("--toponym-sets", nargs="+", default=None,
+                       help="default: toponym datasets with a development part (Q8)")
+        q.add_argument("--description-sets", nargs="+", default=None)
+        if name == "voting":
+            q.add_argument("--quick", action="store_true", help="two values per setting (smoke test)")
+        if name == "escalation":
+            q.add_argument("--adjudicator-model", default=None)
+            q.add_argument("--margins", nargs="+", type=float, default=[0.5, 1.0, 1.5])
+        if name == "stack":
+            q.add_argument("--save", choices=stacking.MODELS, default=None,
+                           help="fit this stacker on all development clusters and save it")
+        if name == "readout":
+            q.add_argument("--task", choices=("adjudicator", "roles"), required=True)
+            q.add_argument("--model", default=None,
+                           help="model read out (default: adjudicator or extractor model)")
+            q.add_argument("--decision-models", nargs="+", default=None,
+                           help="keys of [decision_models.*] to add, each with its base model")
+            q.add_argument("--role-sets", nargs="+", default=["gandr"],
+                           help="datasets with gold descriptions (GANDR, the role-annotated sample)")
+    q = sub.add_parser("decision-check")
+    q.add_argument("--decision-model", required=True)
+    q.add_argument("--reference", required=True, help="vendor reference JSONL (locref/readout.py)")
+    q.add_argument("--part", default="dev")
+    a = p.parse_args()
+    s = settings.load(a.config)
+    if hasattr(a, "toponym_sets"):
+        a.toponym_sets = a.toponym_sets or development_sets(s, TOPONYM_SETS)
+        a.description_sets = a.description_sets or development_sets(s, DESCRIPTION_SETS)
+    if a.part == "test":
+        print("refusing: tuning never reads a test part")
+        return 2
+    return {"voting": cmd_voting, "escalation": cmd_escalation, "stack": cmd_stack,
+            "readout": cmd_readout, "decision-check": cmd_decision_check}[a.cmd](a, s)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
