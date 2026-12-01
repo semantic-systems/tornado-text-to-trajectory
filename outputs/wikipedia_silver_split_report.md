@@ -9,7 +9,7 @@ Imbalance 0.485 (sum of total variation distances over 6 variables). Pool: news 
 
 All silver rows (also close calls, rejected links, passages, texts without body) carry the split of their episodes: heldout 3453, validation 400.
 
-Since the freeze: 59 new silver texts placed by their episodes and appended to the list; 0 frozen texts whose episodes now point elsewhere keep their frozen side; 276 listed texts moved into or out of the pool (their side unchanged).
+Since the freeze: 0 new silver texts placed by their episodes and appended to the list; 0 frozen texts whose episodes now point elsewhere keep their frozen side; 0 listed texts moved into or out of the pool (their side unchanged).
 
 Media Cloud silver headlines (by `mc_dup_group`): heldout 438, validation 61.
 

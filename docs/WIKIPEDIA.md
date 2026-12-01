@@ -211,9 +211,10 @@ does not (a town the record lacks, a rating revised since).
 
 Only the rating or a place the record names decides between several
 tornadoes: a town near the path is near a neighbouring tornado's too. Three
-close calls are probably one tornado split into two Storm Events records (same
-date, rating and a county: Wadena 2010, Henryville 2012, Minden–Harlan 2024),
-flagged in `possible_split_with`.
+close calls share date, rating and a county with another cited record
+(`possible_split_with`); a look at them found one real split (Henryville 2012:
+one EF4 as two Storm Events records) and two neighbouring tornadoes (Wadena
+2010, Minden–Harlan 2024). All nine close calls picked the right tornado.
 
 **News** inherits a tornado only when every tornado-level passage citing it
 agrees, and takes the least certain target among them. When it was published
@@ -347,7 +348,8 @@ python scripts/00_selftest.py                           # 140 checks, no data ne
 ## Open items
 
 - Label the 97-row silver hand-check sheet to measure precision per target.
-- Chain the possible Storm Events splits (Wadena, Henryville, Minden–Harlan) in stage 14.
+- Chain the Henryville split (one EF4 as two Storm Events records) in stage 14; the `possible_split_with` flag also catches neighbouring tornadoes (Wadena, Minden–Harlan).
+- Refetch Storm Events once NCEI holds the Little Rock office's 2025 records (missing from the 19 Nov 2026 release): the 14 March Arkansas tornadoes link to partial records until then.
 - Decide how to count duplicates in evaluation (passage pairs via
   `summarises`, syndicated copies via `story_primary` / `mc_dup_group`).
 - Upload the newer outputs to the server; push the branch.

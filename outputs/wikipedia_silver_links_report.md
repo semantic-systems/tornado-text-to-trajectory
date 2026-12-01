@@ -1,6 +1,6 @@
 # Silver links: Wikipedia text and cited news to tornadoes
 
-Generated 2026-12-01T14:13:58+00:00 by `scripts/44_wikipedia_silver_links.py`.
+Generated 2026-12-01T14:48:44+00:00 by `scripts/44_wikipedia_silver_links.py`.
 
 Wikipedia passages about one tornado cite its NCEI Storm Events record; Storm Events chains county segments into tornadoes and stage 14 links them to DAT hazards. The news a passage cites inherits its tornado. These are **silver** labels — drawn by editors, checked automatically against Storm Events, not by a person — for evaluating the news → tornado linker. Written to `data/processed/wikipedia_silver_links.csv`.
 
@@ -29,13 +29,13 @@ Each link records three things apart (`text.silver`), not one grade:
 
 | date state place rating   |   single |   picked |   close |   rejected |
 |:--------------------------|---------:|---------:|--------:|-----------:|
-| ✓ ✓ ✓ ✓                   |      253 |       20 |       9 |          0 |
-| ✓ ✓ ✓ ✗                   |        6 |        0 |       0 |          0 |
+| ✓ ✓ ✓ ✓                   |      255 |       20 |       9 |          0 |
+| ✓ ✓ ✓ ✗                   |        4 |        0 |       0 |          0 |
 | ✓ ✓ – ✓                   |        2 |        1 |       0 |          0 |
 | ✓ ✓ ✗ ✗                   |        2 |        0 |       0 |          0 |
 | ✗ ✗ ✗ ✗                   |        0 |        0 |       0 |          1 |
 
-291 passages are corroborated; 9 have a soft check that disagrees (a place the record's vocabulary lacks, a rating revised since).
+291 passages are corroborated; 7 have a soft check that disagrees (a place the record's vocabulary lacks, a rating revised since).
 
 **Possibly one tornado split in Storm Events** (same date, same rating, a county in common — stage 14 did not chain them): 2010 Wadena tornado (setor_245557 and setor_238665); Tornado outbreak of March 2–3, 2012 § New Pekin–Henryville–Chelsea, Indiana/Bedford, Kentucky (setor_359390 and setor_359389); 2024 Minden–Harlan tornado (setor_1167525 and setor_1167521). The link goes to one of them; the other's geometry is missing from it.
 
