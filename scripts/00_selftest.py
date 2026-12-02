@@ -1449,6 +1449,39 @@ def locref_token_logprobs_skip_the_end_of_turn_token() -> None:
     assert _tokens(lp, text) == []                       # different bytes: nothing is placed
 
 
+def locref_screen_subset_is_fixed_and_scorable() -> None:
+    """Every D4 candidate is screened on the same development articles, and stage 66 can
+    load exactly those (part "screen")."""
+    import os, tempfile
+    from tornado_dataset.locref import datasets as ds, settings as ls
+    from tornado_dataset.locref.experiments import Layout, load_part, screen_subset
+    old = os.environ.get("TORNADO_DATA_DIR")
+    with tempfile.TemporaryDirectory() as tmp:
+        os.environ["TORNADO_DATA_DIR"] = tmp
+        try:
+            lay = Layout(ls.load(None))
+            ds.write_jsonl(lay.articles("harvey2017"), (
+                {"doc_id": f"harvey2017:{i:04d}", "dataset": "harvey2017", "text": f"tweet {i}",
+                 "gold": [], "meta": {}} for i in range(200)))
+            first = [a["doc_id"] for a in screen_subset(lay, "harvey2017", 5)]
+            again = [a["doc_id"] for a in screen_subset(lay, "harvey2017", 5)]
+            assert first == again and len(first) == 5
+            loaded = [a["doc_id"] for a in load_part(lay, "harvey2017", "screen")[0]]
+            assert loaded == first, (loaded, first)
+            dev = {a["doc_id"] for a in load_part(lay, "harvey2017", "dev")[0]}
+            assert set(first) <= dev
+            try:
+                screen_subset(lay, "harvey2017", 6)
+                raise AssertionError("a screen with another --per-dataset was accepted")
+            except ValueError:
+                pass
+        finally:
+            if old is None:
+                os.environ.pop("TORNADO_DATA_DIR", None)
+            else:
+                os.environ["TORNADO_DATA_DIR"] = old
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1675,6 +1708,7 @@ for name, fn in [
     ("locref: member spans repair only normalised forms", locref_member_spans_repair_only_normalised_forms),
     ("locref: client refuses names without our prefix", locref_client_refuses_names_without_our_prefix),
     ("locref: token logprobs skip the end-of-turn token", locref_token_logprobs_skip_the_end_of_turn_token),
+    ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

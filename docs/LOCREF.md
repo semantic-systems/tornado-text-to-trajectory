@@ -72,6 +72,8 @@ python scripts/66_score_locref.py reproduce --member stanza --dataset lgl
 D="geowebnews harvey2017 fgloctweet gandr"
 python scripts/62_run_ner_members.py --datasets $D --part dev
 python scripts/63_run_llm_extractor.py --model <id> screen --per-dataset 20     # D4 screen, every candidate
+python scripts/66_score_locref.py recognition --part screen --datasets geowebnews harvey2017 fgloctweet gandr \
+    --systems llm:<id> llm:<id2> ...                                           # the screen's quality, for the shortlist
 python scripts/63_run_llm_extractor.py --model <id> --datasets $D --part dev
 python scripts/64_combine_locref.py calibrate --llm-model <id>                  # before tuning τ
 python scripts/67_select_members.py --llm-model <id>                            # D3
@@ -313,6 +315,12 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     result because it is served anyway as the Sieve decision model's base (D7/D8) and passes
     every hard filter (62.5 GB in BF16, about 25 GB left for the KV cache). Three of the five
     are Gemma models: their GANDR results carry the family flag.
+14. **D4 screen (2 Dec 2026).** Every candidate is screened on the same 20 development
+    articles per dataset (ids fixed in `interim/locref/llm/screen_ids_<dataset>.json` by the first
+    screen; a screen with other articles is refused) and scored with `66 recognition --part
+    screen`. vLLM's greedy decoding is not bit-reproducible across runs (batch composition
+    changes the arithmetic: the two Qwen3.8-27B screens differed slightly in output tokens), so
+    the cached answers are the record of every run, and results are always computed from them.
 
 ## Open items (your decision or a manual step)
 

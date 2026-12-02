@@ -19,6 +19,7 @@ adjudicator. Scores never require re-running a model.
 from __future__ import annotations
 
 import json
+import random
 import re
 import sys
 from datetime import datetime, timezone
@@ -84,8 +85,40 @@ def development_sets(settings: Settings, names: Iterable[str]) -> list[str]:
     return [n for n in names if splits.mode_of(settings["splits"], n) != "whole_test"]
 
 
+def screen_ids_path(lay: Layout, dataset: str) -> Path:
+    return lay.root / "llm" / f"screen_ids_{dataset}.json"
+
+
+def screen_subset(lay: Layout, dataset: str, n: int) -> list[dict[str, Any]]:
+    """The D4 screen subset: ``n`` development articles drawn with the split seed. The ids are
+    written once (stage 63) and every later screen must use the same ones, so all candidates
+    are screened, and scored, on identical articles."""
+    arts, _ = load_part(lay, dataset, "dev", purpose="D4 screen")
+    arts = sorted(arts, key=lambda r: r["doc_id"])
+    random.Random(int(lay.s["splits"]["seed"])).shuffle(arts)
+    arts = arts[:n]
+    ids = [a["doc_id"] for a in arts]
+    path = screen_ids_path(lay, dataset)
+    if path.exists():
+        fixed = json.loads(path.read_text(encoding="utf-8"))["doc_ids"]
+        if fixed != ids:
+            raise ValueError(f"{dataset}: this screen would use other articles than the one before "
+                             f"({path}); screen every candidate with the same --per-dataset")
+    else:
+        write_json(path, {"dataset": dataset, "per_dataset": n, "doc_ids": ids})
+    return arts
+
+
 def load_part(lay: Layout, dataset: str, part: str, purpose: str = ""
               ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if part == "screen":                       # the D4 screen subset of the development part
+        path = screen_ids_path(lay, dataset)
+        if not path.exists():
+            raise FileNotFoundError(f"no D4 screen for {dataset} ({path}): run 63 ... screen first")
+        ids = json.loads(path.read_text(encoding="utf-8"))["doc_ids"]
+        dev, split = load_part(lay, dataset, "dev", purpose or "D4 screen")
+        by_id = {r["doc_id"]: r for r in dev}
+        return [by_id[i] for i in ids], {**split, "part": "screen"}
     recs = _cached_jsonl(lay.articles(dataset))
     if part == "all":
         split = {"provisional": False, "mode": "all", "source": "whole dataset"}

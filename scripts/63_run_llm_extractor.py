@@ -28,7 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset.locref import datasets as ds, settings                       # noqa: E402
-from tornado_dataset.locref.experiments import (Layout, development_sets, load_part,  # noqa: E402
+from tornado_dataset.locref.experiments import (Layout, development_sets, load_part, screen_subset,  # noqa: E402
                                                  write_json)
 from tornado_dataset.locref.extract import Extractor                              # noqa: E402
 from tornado_dataset.locref.llm import Client, from_settings                      # noqa: E402
@@ -106,12 +106,8 @@ def main() -> int:
     if a.cmd == "screen":
         a.datasets = a.datasets or development_sets(
             s, ["lgl", "geovirus", "trnews", "geowebnews", "harvey2017", "fgloctweet", "gandr"])
-        subsets = {}
-        for name in a.datasets:
-            arts, _ = load_part(lay, name, "dev")
-            arts = sorted(arts, key=lambda r: r["doc_id"])
-            random.Random(int(s["splits"]["seed"])).shuffle(arts)
-            subsets[name] = arts[: a.per_dataset]
+        # same articles for every candidate; scored with 66 recognition --part screen
+        subsets = {name: screen_subset(lay, name, a.per_dataset) for name in a.datasets}
         return run(a, s, lay, subsets, "screen")
     if a.part in ("test", "all"):
         print("refusing: test parts (and whole datasets, which contain them) are run only by "
