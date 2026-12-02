@@ -67,17 +67,28 @@ for c in "${cands[@]}"; do
     echo "   could not start (see $logs/$name.log)"; failed+=("$name"); continue
   fi
   owner=$(id -un | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')
-  ready=0
+  ready=0 state=starting
   for _ in $(seq 1 $((wait_minutes * 6))); do
     if "$here/vllm.sh" models 2>/dev/null | grep -q "\"$name\""; then ready=1; break; fi
     state=$(docker inspect -f '{{.State.Status}}' "locref-vllm-$owner" 2>/dev/null || echo gone)
-    [ "$state" = running ] || break
+    case "$state" in exited|dead|gone) break ;; esac      # created/restarting: still starting
     sleep 10
   done
   docker logs --tail 200 "locref-vllm-$owner" >>"$logs/$name.log" 2>&1 || true
   if [ "$ready" != 1 ]; then
-    echo "   server did not come up within $wait_minutes min or stopped (see $logs/$name.log)"
-    failed+=("$name"); continue
+    case "$state" in
+      exited|dead|gone)
+        code=$(docker inspect -f '{{.State.ExitCode}}' "locref-vllm-$owner" 2>/dev/null || echo '?')
+        echo "   server stopped (exit code $code); its last lines:"
+        docker logs --tail 8 "locref-vllm-$owner" 2>&1 | sed 's/^/     | /' || true ;;
+      *) echo "   server did not serve the model within $wait_minutes min" ;;
+    esac
+    echo "   full log: $logs/$name.log"
+    failed+=("$name")
+    if [ "${#screened[@]}" -eq 0 ] && [ "${#failed[@]}" -ge 2 ]; then
+      echo "== the first two models both failed: stopping (fix the cause, then run again)"; break
+    fi
+    continue
   fi
   echo "   serving; screening — $(date '+%H:%M')"
   if (cd "$repo" && "$py" scripts/63_run_llm_extractor.py --model "$name" screen \

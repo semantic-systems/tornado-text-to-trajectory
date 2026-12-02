@@ -333,7 +333,9 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     `}`, and of the tokens it allowed, greedy decoding chose whitespace until `max_tokens`. Same 9 articles for both models where
     both failed. Fix for every candidate, not only Gemma: no free whitespace inside
     schema-constrained JSON (`--structured-outputs-config` in `compose.yaml`,
-    `llm.json_whitespace = "none"`, part of every cache key). All five candidates are
+    `llm.json_whitespace = "none"`, part of every cache key). vLLM 0.34 allows this only with
+    an explicit backend, so the backend is fixed to xgrammar (`llm.structured_backend`, also in
+    the key); before, `auto` chose it per request. All five candidates are
     screened again with it (`screen_all.sh --redo`); the earlier answers stay in the caches
     under their old keys.
 16. **Extractor prompt v2 (2 Dec 2026, decided by Kai before any screen F1 was read).** v1

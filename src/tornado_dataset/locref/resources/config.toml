@@ -125,6 +125,7 @@ chat_template_kwargs = { enable_thinking = false }
 # --structured-outputs-config); this value is part of every cache key, so answers made with
 # and without it are never mixed.
 json_whitespace = "none"
+structured_backend = "xgrammar"       # FIXED (D4): vLLM 0.34 allows json_whitespace only with xgrammar or guidance; in the cache key
 
 # Candidate models for the D4 screen (guide §3): official repositories, BF16 weights, pinned
 # commits (Hugging Face API, 2 Dec 2026). Code reads only `chat_template_kwargs` here; the served id

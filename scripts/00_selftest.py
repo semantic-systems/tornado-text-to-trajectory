@@ -1456,7 +1456,7 @@ def locref_per_model_template_options_and_whitespace_key() -> None:
     s = settings.load()
     assert llm.from_settings(s, "locref-ministral-3-14b", None).chat_template_kwargs == {}
     assert llm.from_settings(s, "locref-gemma-4-31b", None).chat_template_kwargs == {"enable_thinking": False}
-    assert llm.from_settings(s, "locref-gemma-4-31b", None).decoding == "json_whitespace=none"
+    assert llm.from_settings(s, "locref-gemma-4-31b", None).decoding == "json_whitespace=none;structured_backend=xgrammar"
     k = llm._key("m", "s", "p", 0.0, {"a": 1}, "")
     assert k == llm._key("m", "s", "p", 0.0, {"a": 1}, "", "")       # older caches stay readable
     assert k != llm._key("m", "s", "p", 0.0, {"a": 1}, "", "json_whitespace=none")

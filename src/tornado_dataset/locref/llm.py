@@ -368,7 +368,8 @@ def from_settings(settings, model: str, cache_path: Path | None) -> Client:
                   cache_path=cache_path, temperature=float(llm["temperature"]),
                   concurrency=int(llm["concurrency"]), timeout=int(llm["timeout_s"]),
                   chat_template_kwargs=chat_template_kwargs(settings, model),
-                  decoding=f"json_whitespace={llm['json_whitespace']}" if llm.get("json_whitespace") else "")
+                  decoding=";".join(f"{k}={llm[k]}" for k in ("json_whitespace", "structured_backend")
+                                    if llm.get(k)))
 
 
 def chat_template_kwargs(settings, model: str) -> dict[str, Any]:
