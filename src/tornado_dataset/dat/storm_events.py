@@ -55,8 +55,11 @@ _TZ_OFFSET = {"EST": -5, "CST": -6, "MST": -7, "PST": -8, "AKST": -9, "HST": -10
 CONTINUATION_GAP_S = 1_800.0
 # Among several such rows (a county can hold more than one tornado that half
 # hour), the continuation is the one nearest in space *and* time to where and
-# when this row ends: sqrt(km² + (minutes · CONTINUATION_KM_PER_MIN)²). A
-# tornado moves about 0.5–1 km a minute, so a minute weighs as a kilometre.
+# when this row ends: sqrt(km² + (minutes · CONTINUATION_KM_PER_MIN)²), a
+# minute weighing as the distance a tornado typically moves in it. Storm Events
+# rows of 3 min or more (2010–2025) move a median 0.93 km/min (half between 0.59
+# and 1.29). Any value from 0.5 to 3 km/min gives the same chains; each row's own
+# speed or heading is noisier (1–2 min segments, times to the minute) and no better.
 # Distance alone chained Henryville 2012's Washington County EF4 (ends 20:08 UTC)
 # to a Clark County EF1 0.9 km away beginning 20:30, over its own Clark County
 # segment 1.6 km away beginning 20:09.
