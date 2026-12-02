@@ -42,6 +42,10 @@ def main() -> int:
         errors = Counter(r.get("error") or "?" for rs in recs.values() for r in rs if r["status"] == "failed")
         for msg, n in errors.most_common():
             print(f"failed ×{n}: {msg[:400]}")
+        for name, rs in recs.items():
+            for r in rs:
+                if r["status"] == "invalid":
+                    print(f"invalid: {name}:{r['doc_id']}: {(r.get('error') or '')[:300]}")
         ok_tok = [(r.get("usage") or {}).get("completion_tokens", 0)
                   for rs in recs.values() for r in rs if r["status"] == "ok"]
         if ok_tok:

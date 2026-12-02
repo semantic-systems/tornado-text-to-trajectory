@@ -330,14 +330,13 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     31B (10 of 80) were cut off at `max_tokens`: 57 answers, each 98–99 % whitespace after
     the first mention, always right after `category`, before the required `adjectival` and
     `nested`. Our reading: the model would have closed the object there, the grammar forbade
-    `}`, and of the tokens it allowed, greedy decoding chose whitespace until `max_tokens`. Same 9 articles for both models where
-    both failed. Fix for every candidate, not only Gemma: no free whitespace inside
+    `}`, and of the tokens it allowed, greedy decoding chose whitespace until `max_tokens`.
+    Same 9 articles for both models where both failed. Fix for every candidate, not only Gemma: no free whitespace inside
     schema-constrained JSON (`--structured-outputs-config` in `compose.yaml`,
     `llm.json_whitespace = "none"`, part of every cache key). vLLM 0.34 allows this only with
     an explicit backend, so the backend is fixed to xgrammar (`llm.structured_backend`, also in
-    the key); before, `auto` chose it per request. All five candidates are
-    screened again with it (`screen_all.sh --redo`); the earlier answers stay in the caches
-    under their old keys.
+    the key); before, `auto` chose it per request. This fix was rejected after the next
+    screen (decision 17).
 16. **Extractor prompt v2 (2 Dec 2026, decided by Kai before any screen F1 was read).** v1
     never told the model which keys an answer has; vLLM enforces the schema while decoding
     but does not show it to the model. v2 (`prompts/extractor_v2.txt`) adds two output rules:
@@ -348,6 +347,19 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     --dataset <d> [--doc-id <id>]` writes the request body to `outputs/locref/prompts/`
     and, with that model's server up, also writes the prompt text after its chat template
     (from vLLM's `/tokenize` and `/detokenize`).
+17. **No-whitespace JSON rejected (2 Dec 2026, decided by Kai before any screen F1 was
+    read).** The second screen (prompt v2, `json_whitespace = "none"`) collapsed for two
+    models: Qwen3.8-27B answered `{"mentions":[]}` for 79 of 80 articles (median 7 output
+    tokens, against 244 in the first screen), Ministral 3 14B for 56 of 79, while Gemma 4
+    26B-A4B under the same prompt and setting gave 6.7 mentions per answer. Our reading:
+    models that write formatted JSON lose the token they would choose after `{"mentions":`
+    and `[`, and greedy decoding then takes `]`. A token-level constraint that helps one
+    family and silences another is not neutral, so it is dropped: whitespace as vLLM allows by
+    default, with the backend still fixed to xgrammar (`llm.json_whitespace = "any"`,
+    `llm.structured_backend`, both in every cache key). The Gemma loop is addressed by prompt
+    v2 (the keys are listed); an answer still cut off at `max_tokens` is a failure, as
+    always. Decoding settings are judged on the screen subset by valid, cut-off and empty
+    answers only. The answers of both rejected settings stay in the caches.
 
 ## Open items (your decision or a manual step)
 

@@ -118,14 +118,14 @@ chat_template_kwargs = { enable_thinking = false }
 # A candidate's own `chat_template_kwargs` replaces this one: Ministral 3 runs in vLLM's
 # Mistral tokenizer mode, which has no chat template and rejects the field (400, D4 screen
 # 2 Dec 2026); it has no reasoning mode to turn off, and ThinkingOn still guards the answers.
-# FIXED (D4, 2 Dec 2026): no free whitespace inside schema-constrained JSON. The schema grammar
-# otherwise allows any whitespace between tokens, and Gemma 4 E4B and 31B filled 57 of 160
-# screen answers with whitespace up to max_tokens (98-99 % of the text) where the grammar
-# forbade the token they wanted. Set on the server (docker/locref/compose.yaml,
-# --structured-outputs-config); this value is part of every cache key, so answers made with
-# and without it are never mixed.
-json_whitespace = "none"
-structured_backend = "xgrammar"       # FIXED (D4): vLLM 0.34 allows json_whitespace only with xgrammar or guidance; in the cache key
+# FIXED (D4, 2 Dec 2026): JSON whitespace as the model writes it ("any", vLLM's default), with
+# the xgrammar backend fixed for every model and request (vLLM's "auto" chooses per request).
+# Both are part of every cache key. Tried and rejected on the screen subset, judged by valid,
+# cut-off and empty answers only, never by F1 (docs/LOCREF.md decisions 15 and 17): "none"
+# (no free whitespace) made Qwen3.8-27B answer an empty list for 79 of 80 articles and
+# Ministral 3 14B for 56 of 79.
+json_whitespace = "any"
+structured_backend = "xgrammar"
 
 # Candidate models for the D4 screen (guide §3): official repositories, BF16 weights, pinned
 # commits (Hugging Face API, 2 Dec 2026). Code reads only `chat_template_kwargs` here; the served id

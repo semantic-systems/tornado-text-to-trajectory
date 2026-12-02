@@ -13,9 +13,9 @@
 #   - the container runs as your user, so the Hugging Face cache stays owned by you.
 #
 # --max-logprobs 20: the option-probability readout asks for the top 20 tokens.
-# --structured-outputs-config: no free whitespace inside schema-constrained JSON, for every
-#   model (config.toml llm.json_whitespace; Gemma 4 whitespace loops in the D4 screen).
-#   vLLM 0.34 accepts it only with an explicit backend (xgrammar or guidance), not "auto".
+# --structured-outputs-config: the xgrammar backend for every model and request, whitespace
+#   as vLLM allows by default (config.toml llm.structured_backend, llm.json_whitespace = "any").
+#   Forbidding whitespace was tried and rejected (docs/LOCREF.md decision 17).
 # LOCREF_EXTRA_ARGS: per-model flags from config.toml [[llm.candidates]] vllm_extra_args.
 # --max-model-len: the longest corpus article is ~17,000 words (~23,000 tokens).
 name: locref-${LOCREF_OWNER:?run through docker/locref/vllm.sh}
@@ -45,7 +45,7 @@ services:
       --gpu-memory-utilization ${LOCREF_GPU_UTIL:-0.90}
       --max-model-len ${LOCREF_MAX_LEN:-32768}
       --max-logprobs 20 --seed 0
-      --structured-outputs-config '{"backend": "xgrammar", "disable_any_whitespace": true}'
+      --structured-outputs-config '{"backend": "xgrammar", "disable_any_whitespace": false}'
       ${LOCREF_EXTRA_ARGS:-}
     ports: ["127.0.0.1:${LOCREF_PORT:-18000}:8000"]
     shm_size: 16gb
