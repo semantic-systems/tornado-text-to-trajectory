@@ -289,15 +289,25 @@ def _no_thinking(model: str, message: dict[str, Any], text: str) -> None:
 
 
 def _tokens(logprobs: dict[str, Any] | None, text: str) -> list[tuple[int, float]]:
+    """(utf-8 byte length, log-probability) per token of ``text``.
+
+    Tokens after the end of the text are left out: vLLM (0.34, Qwen3.8) reports the end-of-turn
+    token (``<|im_end|>``) among the log-probabilities but not in the text. The tokens kept must
+    reproduce the text byte for byte; otherwise none are kept, so a log-probability is never
+    placed on the wrong characters.
+    """
     if not logprobs or not logprobs.get("content"):
         return []
-    out = []
+    target = text.encode("utf-8")
+    out, parts, pos = [], [], 0
     for t in logprobs["content"]:
-        nbytes = len(t["bytes"]) if t.get("bytes") is not None else len(t["token"].encode("utf-8"))
-        out.append((nbytes, round(float(t["logprob"]), 5)))
-    if sum(n for n, _ in out) != len(text.encode("utf-8")):
-        # Token bytes do not reproduce the text (e.g. a special token was
-        # stripped); log-probabilities cannot be placed, so none are kept.
+        if pos >= len(target):
+            break                                    # past the text: end-of-turn token(s)
+        b = bytes(t["bytes"]) if t.get("bytes") is not None else t["token"].encode("utf-8")
+        out.append((len(b), round(float(t["logprob"]), 5)))
+        parts.append(b)
+        pos += len(b)
+    if b"".join(parts) != target:
         return []
     return out
 

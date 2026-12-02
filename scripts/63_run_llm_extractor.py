@@ -73,6 +73,10 @@ def run(a, s, lay: Layout, subsets: dict[str, list[dict]], part_label: str) -> i
         print(name, json.dumps(summary[name]))
     write_json(lay.root / "llm" / client_slug(model) / f"summary_{part_label}.json",
                {"model": model, "provenance": s.provenance(), "client": client.stats, "datasets": summary})
+    no_conf = sum(v["confidence_unavailable"] for v in summary.values())
+    if no_conf:
+        print(f"{no_conf} answers have no span confidences (token log-probabilities could not be "
+              "placed) — calibration, voting and stacking need them; check before using this model")
     bad = sum(v["articles"] - v["ok"] for v in summary.values())
     if bad:
         print(f"{bad} answers are not schema-valid — phase 5 exit criterion not met for this model")

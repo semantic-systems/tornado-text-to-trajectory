@@ -1435,6 +1435,20 @@ def locref_client_refuses_names_without_our_prefix() -> None:
         assert "must start with" in str(exc), exc
 
 
+def locref_token_logprobs_skip_the_end_of_turn_token() -> None:
+    """vLLM 0.34 reports <|im_end|> among the log-probabilities but not in the text (probe of
+    2 Dec 2026): the answer's tokens are kept; tokens that do not reproduce the text are not."""
+    from tornado_dataset.locref.llm import _tokens
+    text = '{"text": "Houston"}'
+    pieces = ['{"', 'text', '":', ' "', 'Houston', '"}']
+    lp = {"content": [{"token": x, "bytes": list(x.encode()), "logprob": -0.1} for x in pieces]
+          + [{"token": "<|im_end|>", "bytes": list(b"<|im_end|>"), "logprob": 0.0}]}
+    got = _tokens(lp, text)
+    assert [n for n, _ in got] == [len(x.encode()) for x in pieces], got
+    lp["content"][4] = {"token": "Housten", "bytes": list(b"Housten"), "logprob": -0.1}
+    assert _tokens(lp, text) == []                       # different bytes: nothing is placed
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1660,6 +1674,7 @@ for name, fn in [
     ("locref: member errors fail the run", locref_member_errors_fail_the_run),
     ("locref: member spans repair only normalised forms", locref_member_spans_repair_only_normalised_forms),
     ("locref: client refuses names without our prefix", locref_client_refuses_names_without_our_prefix),
+    ("locref: token logprobs skip the end-of-turn token", locref_token_logprobs_skip_the_end_of_turn_token),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),
