@@ -370,6 +370,18 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     v2 (the keys are listed); an answer still cut off at `max_tokens` is a failure, as
     always. Decoding settings are judged on the screen subset by valid, cut-off and empty
     answers only. The answers of both rejected settings stay in the caches.
+18. **Third D4 screen and the shortlist rule (2 Dec 2026, decided by Kai before any screen F1
+    was read).** Prompt v2, whitespace allowed, xgrammar: Qwen3.8-27B and the three Gemma 4
+    models 80 of 80 valid, nothing cut off (6.5 to 7.5 mentions per answer, 17 to 19 empty
+    answers each, the same articles naming no place). Ministral 3 14B 78 of 80: one answer
+    on `geowebnews:0` was genuine and long (81 mentions, 74 distinct) and stopped at
+    `max_tokens_extract = 4096`; the other (`geowebnews:299`, "India" 82 times) looks like a
+    repetition loop. The limit is raised to 8192 for every model; a cached answer that was
+    cut off under a smaller limit is asked again (`llm.Client.complete`), a complete one is
+    reused, so only cut-off answers change. Shortlist rule: the screen is a validity filter
+    only. Every candidate with all screen answers valid, none cut off and confidences present
+    goes on to the full development parts, where the extractor is chosen; screen F1 is
+    reported, never used to rank (80 articles give confidence intervals several points wide).
 
 ## Open items (your decision or a manual step)
 
@@ -383,7 +395,7 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
 | 6 | GazPNE2 model zip into `docker/locref/gazpne2/` (BERTweet is rebuilt in the build); nLORE code from its authors (FGLOCTweet: placed and pinned 1 Dec) | phase 4 |
 | 7 | Few-shot examples (train parts only) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
 | 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |
-| 9 | Corpus size and long articles: `max_tokens_extract = 4096` will truncate the longest (recorded, never parsed partially) | phase 5 |
+| 9 | Corpus size and long articles: `max_tokens_extract` raised to 8192 (decision 18); still check the longest corpus articles (cut-offs are recorded, never parsed partially) | phase 5 |
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
 | 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
 

@@ -1480,6 +1480,28 @@ def locref_gazpne2_offsets_map_back_from_its_ascii_text() -> None:
     assert text[back[gz.index("station")]:].startswith("station")
 
 
+def locref_cut_off_answers_are_not_reused_under_a_larger_limit() -> None:
+    """max_tokens is not in the cache key: an answer cut off at 4096 is asked again at 8192,
+    a complete one is reused."""
+    import json, tempfile
+    from pathlib import Path
+    from tornado_dataset.locref import llm
+    with tempfile.TemporaryDirectory() as tmp:
+        c = llm.Client("locref-x", api_base="http://127.0.0.1:9/v1", cache_path=Path(tmp) / "c.jsonl")
+        c.timeout = 1
+        k_cut = llm._key("locref-x", "s", "cut", 0.0, None, "")
+        k_ok = llm._key("locref-x", "s", "ok", 0.0, None, "")
+        c._cache[k_cut] = {"text": "{", "finish_reason": "length", "usage": {"completion_tokens": 4096}}
+        c._cache[k_ok] = {"text": "{}", "finish_reason": "stop", "usage": {"completion_tokens": 2}}
+        assert c.complete("s", "ok", None, 8192).cached
+        assert c.complete("s", "cut", None, 4096).cached
+        llm.MAX_ATTEMPTS, saved = 1, llm.MAX_ATTEMPTS
+        try:
+            assert not c.complete("s", "cut", None, 8192).cached     # asked again (no server here)
+        finally:
+            llm.MAX_ATTEMPTS = saved
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1741,6 +1763,7 @@ for name, fn in [
     ("locref: token logprobs skip the end-of-turn token", locref_token_logprobs_skip_the_end_of_turn_token),
     ("locref: per-model template options; whitespace in the cache key", locref_per_model_template_options_and_whitespace_key),
     ("locref: GazPNE2 offsets map back from its ASCII text", locref_gazpne2_offsets_map_back_from_its_ascii_text),
+    ("locref: cut-off answers are not reused under a larger limit", locref_cut_off_answers_are_not_reused_under_a_larger_limit),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),

@@ -180,6 +180,10 @@ class Client:
                    self.decoding if schema is not None else "")
         with self._lock:
             hit = self._cache.get(key)
+        if (hit is not None and hit.get("finish_reason") == "length"
+                and (hit.get("usage") or {}).get("completion_tokens", 0) < max_tokens):
+            hit = None        # cut off under a smaller max_tokens: ask again (max_tokens is not
+                              # in the key; a complete answer holds for any larger limit)
         if hit is not None:
             with self._lock:
                 self.stats["cached"] += 1

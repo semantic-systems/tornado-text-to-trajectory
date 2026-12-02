@@ -102,7 +102,8 @@ require_schema = true                 # FIXED: a model without constrained decod
 dtype = "bfloat16"                    # FIXED: unquantised BF16 (guide §3, Precision)
 concurrency = 16
 timeout_s = 600
-max_tokens_extract = 4096
+max_tokens_extract = 8192             # FIXED (D4, 2 Dec 2026; was 4096): a genuine 81-mention answer was cut off (LOCREF.md decision 18).
+                                      # Longest article ~23,000 tokens + prompt ~1,000 + 8,192 fits --max-model-len 32768.
 max_tokens_adjudicate = 1024
 max_tokens_roles = 2048
 # Served model ids for the two roles. PLACEHOLDER until D4 selects them; the
