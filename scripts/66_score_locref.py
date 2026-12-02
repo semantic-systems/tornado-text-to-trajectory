@@ -428,6 +428,9 @@ def cmd_select(a, s) -> int:
                                                                     seed, measure[name], level)}
     passed = [m for m in models if entry[m]["ok"] == entry[m]["articles"]
               and entry[m]["confidence_unavailable"] == 0]
+    # --sensitivity: the same rules with the entry condition (R1.3) ignored; reported beside the
+    # decision, never instead of it (written to its own file)
+    eligible = list(models) if a.sensitivity else passed
     point = {m: sum(rows[m][d]["strict"] for d in a.datasets) / len(a.datasets) for m in models}
     no_gandr = [d for d in a.datasets if d != "gandr"]
     point_ng = {m: sum(rows[m][d]["strict"] for d in no_gandr) / max(len(no_gandr), 1) for m in models}
@@ -449,11 +452,13 @@ def cmd_select(a, s) -> int:
                       for lv, v in lab.items()}
         except Exception as exc:                      # reported, never decisive (R1.8)
             ece[m] = {"error": str(exc)[:100]}
-    decision: dict = {"rule": "R1 (docs/LOCREF.md, decided 2 Dec 2026, choice A)", "passed": passed}
-    if passed:
-        dist = st.macro_bootstrap({m: counts[m] for m in passed}, measure, n_boot, seed)
-        best = max(passed, key=lambda m: point[m])
-        comp = st.macro_compare(dist, best, alpha, level, point) if len(passed) > 1 else {}
+    decision: dict = {"rule": "R1 (docs/LOCREF.md, decided 2 Dec 2026, choice A)"
+                      + ("; SENSITIVITY ANALYSIS: entry condition R1.3 ignored, not the decision"
+                         if a.sensitivity else ""), "passed": passed, "eligible": eligible}
+    if eligible:
+        dist = st.macro_bootstrap({m: counts[m] for m in eligible}, measure, n_boot, seed)
+        best = max(eligible, key=lambda m: point[m])
+        comp = st.macro_compare(dist, best, alpha, level, point) if len(eligible) > 1 else {}
         tied = [best] + [m for m, c in comp.items() if not c["holm"]["reject"]]
         fast = [m for m in tied if m in tput]
         if len(tied) == 1:
@@ -464,14 +469,19 @@ def cmd_select(a, s) -> int:
         else:
             chosen, why = None, ("tie: throughput needed from runs without cached answers for "
                                  + ", ".join(m for m in tied if m not in tput or tput[m]["cached"]))
-        best_ng = max(passed, key=lambda m: point_ng[m])
+        best_ng = max(eligible, key=lambda m: point_ng[m])
         decision.update(best=best, tied=tied, chosen=chosen, reason=why, comparisons=comp,
                         best_without_gandr=best_ng,
                         note_without_gandr=("same" if best_ng == best else
                                             f"{best_ng} without GANDR; reported, the selection stands (R1.7)"))
     else:
         decision.update(chosen=None, reason="no model meets the entry condition (R1.3): diagnose first")
-    L = [f"# Extractor selection (R1) — {a.part} parts", "",
+    L = [f"# Extractor selection (R1) — {a.part} parts"
+         + (" — sensitivity analysis, NOT the decision" if a.sensitivity else ""), ""]
+    if a.sensitivity:
+        L += ["The entry condition (R1.3) is ignored: every model below is compared, including those "
+              "that fail it. The R1 decision is the one in the file written without --sensitivity.", ""]
+    L += [
          f"Datasets: {', '.join(a.datasets)}. Measure per dataset: strict F1, GANDR strict accuracy "
          f"(partial gold). Macro = unweighted mean. {int(100 * level)} % intervals by bootstrap over "
          f"articles; ties: stratified paired bootstrap, Holm at α = {alpha}.", "",
@@ -500,10 +510,11 @@ def cmd_select(a, s) -> int:
             L.append(f"| {m} | {fmt(c['diff'])} | [{fmt(c['lo'])}, {fmt(c['hi'])}] | "
                      f"{max(c['p_bootstrap'], 1 / n_boot):.4f} | {c['holm']['p_holm']:.4f} | "
                      f"{'yes' if c['holm']['reject'] else 'no'} |")
-    L += ["", f"**Chosen: {decision.get('chosen') or 'none yet'}** — {decision['reason']}."]
+    label = "Would be chosen without the entry condition" if a.sensitivity else "Chosen"
+    L += ["", f"**{label}: {decision.get('chosen') or 'none yet'}** — {decision['reason']}."]
     if "note_without_gandr" in decision:
         L.append(f"Without GANDR: {decision['note_without_gandr']}.")
-    out = a.out or f"select_{a.part}"
+    out = a.out or (f"select_{a.part}_sensitivity" if a.sensitivity else f"select_{a.part}")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{out}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     write_json(OUT / f"{out}.json", {"decision": decision, "entry": entry, "scores": rows,
@@ -539,6 +550,9 @@ def main() -> int:
     se.add_argument("--datasets", nargs="+", default=["geowebnews", "harvey2017", "fgloctweet", "gandr"])
     se.add_argument("--part", default="dev")
     se.add_argument("--out", default=None)
+    se.add_argument("--sensitivity", action="store_true",
+                    help="ignore the entry condition (R1.3); reported beside the decision, written "
+                         "to select_<part>_sensitivity, never the decision")
     ag = sub.add_parser("agreement")
     ag.add_argument("a", type=Path)
     ag.add_argument("b", type=Path)

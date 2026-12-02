@@ -1552,6 +1552,33 @@ def locref_r3_length_cap() -> None:
     assert m.word_limit([7], 0.25) == 7
 
 
+def locref_r3_fewshot_checker() -> None:
+    """R3.4: the annotation checker accepts a correct example and catches case, order and
+    level errors."""
+    import importlib.util
+    import json as _j
+    spec = importlib.util.spec_from_file_location("check63d", REPO / "scripts" / "63d_check_fewshot.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    from tornado_dataset.locref import settings as _s
+    s = _s.load()
+    schema = _j.loads(s.resource(s["extractor"]["schema"]).read_text())
+    t = "Officials in Moore said it struck 2 miles north of Moore near I-35."
+    top = lambda x, u="literal", c="admin_unit": {"text": x, "level": "toponym", "usage": u,
+                                                   "category": c, "adjectival": False, "nested": []}
+    desc = {"text": "2 miles north of Moore", "level": "description", "usage": "not_applicable",
+            "category": "offset", "adjectival": False,
+            "nested": [{"text": "Moore", "usage": "literal", "category": "admin_unit", "adjectival": False}]}
+    ex = lambda ms: {"doc_id": "x", "dataset": "gandr", "source_part": "train", "text": t,
+                     "source_gold": [], "output": {"mentions": ms}}
+    ok = [top("Moore", "associative"), desc, top("I-35", c="traffic_way")]
+    assert m.check(ex(ok), 1, schema) == ([], [])
+    assert any("character for character" in e for e in m.check(ex([top("moore")]), 1, schema)[0])
+    assert any("out of order" in e for e in m.check(ex([top("I-35"), top("Officials in")]), 1, schema)[0])
+    bad = dict(desc, usage="literal")
+    assert any("not_applicable" in e for e in m.check(ex([bad]), 1, schema)[0])
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1817,6 +1844,7 @@ for name, fn in [
     ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
     ("locref: R1 macro bootstrap and ties", locref_r1_macro_bootstrap_and_ties),
     ("locref: R3 length cap", locref_r3_length_cap),
+    ("locref: R3 few-shot checker", locref_r3_fewshot_checker),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),

@@ -3,6 +3,7 @@
 
     python scripts/63b_diagnose_screen.py                     # every model with a screen
     python scripts/63b_diagnose_screen.py locref-gemma-4-31b  # only these
+    python scripts/63b_diagnose_screen.py --part dev locref-qwen3.8-27b   # the development runs
 
 For each model:
   * the errors of failed requests (no answer came back), counted by message;
@@ -33,12 +34,18 @@ def jsonl(p: Path) -> list[dict]:
 
 def main() -> int:
     root = Path(os.environ["TORNADO_DATA_DIR"]) / "interim/locref/llm"
-    models = sys.argv[1:] or sorted(p.parent.name for p in root.glob("*/summary_screen.json"))
+    args = sys.argv[1:]
+    part = "screen"
+    if "--part" in args:
+        i = args.index("--part")
+        part = args[i + 1]
+        del args[i:i + 2]
+    models = args or sorted(p.parent.name for p in root.glob(f"*/summary_{part}.json"))
     truncated_by: dict[str, set[str]] = {}
     for m in models:
         d = root / m
         print(f"\n=== {m}")
-        recs = {name: jsonl(d / f"{name}_screen.jsonl") for name in DATASETS}
+        recs = {name: jsonl(d / f"{name}_{part}.jsonl") for name in DATASETS}
         errors = Counter(r.get("error") or "?" for rs in recs.values() for r in rs if r["status"] == "failed")
         for msg, n in errors.most_common():
             print(f"failed ×{n}: {msg[:400]}")

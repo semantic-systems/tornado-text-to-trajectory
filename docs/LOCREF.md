@@ -325,7 +325,13 @@ for every article, so the development data cannot show whether a model uses the 
     later offsets of that piece. The adapter now maps them back character by character
     (`adapters.gazpne2_index_map`), and the span check compares letters without accents
     ("Compiegne" for "Compiègne"). A third LGL run measures the member as published, with
-    nothing chosen on the result; all three runs are reported.
+    nothing chosen on the result; all three runs are reported. *Third run (2 Dec 2026):* 69.6
+    [68.0, 71.2] against 68.9 (+0.7): **reproduced**. 5,584 spans; the span check repaired 73
+    by case and 199 by normalisation (hyphens and apostrophes GazPNE2 turns into spaces or
+    drops, e.g. "Fargo-Moorhead") and dropped 2 still shifted by one or two characters ("42nd
+    street", "soviet union"); 0 member errors; 31.4 s per 1,000 words on CPU. The first two
+    runs' deficit was our offset handling, not the member. The two remaining shifts are left
+    as they are (2 of 5,584 spans).
 13. **D4 candidates (2 Dec 2026).** Official repositories at pinned commits, all BF16 and
     Apache-2.0 (`config.toml` `[[llm.candidates]]`). Ministral 3 14B is taken from Mistral's
     `-BF16` repository (the plain Instruct repository is FP8) and needs Mistral's vLLM loading
@@ -502,6 +508,11 @@ is seen; a change is a new dated rule with its reason, and both are reported.
 - `66_score_locref.py select --models <ids> [--datasets ...] [--part dev]`: the R1 table and
   decision (entry condition, per-dataset measure with intervals, macro, macro without GANDR,
   ties after Holm, throughput, ECE), `outputs/locref/select_dev.{md,json}`.
+  `--sensitivity` repeats the same rules with the entry condition ignored, written to
+  `select_dev_sensitivity.{md,json}` and marked as not the decision (added 2 Dec 2026 after
+  the R1 result, to report how much the entry condition decided; it changes nothing in R1).
+- `63b_diagnose_screen.py --part dev [ids]`: the cut-off and failure diagnosis on the
+  development runs.
 - `63_run_llm_extractor.py --fresh`: asks every article again, ignoring cached answers, so the
   throughput of R1.6 is measured (the 20 screen articles per dataset are development
   articles and would otherwise come from the cache).
@@ -510,6 +521,38 @@ is seen; a change is a new dated rule with its reason, and both are reported.
 - `63c_pick_fewshot.py`: the R3.3 selection (as amended), written to
   `outputs/locref/fewshot_candidates.jsonl` for annotation; it prints the GANDR cap and the
   length quartiles, and the quartiles again if the filter leaves nothing.
+
+## Handed on to geocoding (decided by Kai, 2 Dec 2026)
+
+**Qualified toponyms ("Joplin, Missouri").** Recognition keeps them as two toponyms, as
+every benchmark and the survey's counting rule do (guidelines v1.0, definition 2). They are
+linked in two places only:
+
+- *Inside a location description*, step 7 records the link: a CONTAINED_AT relation of
+  Joplin in Missouri (`roles_v1.txt`), in the description's `roles`.
+- *Standalone toponyms* ("The tornado hit Joplin, Missouri, on Sunday") are not parsed by
+  step 7, and the step-8 output (`output_v1`) carries no link between them. This is
+  deliberate: the link is not part of recognition, no gold data annotate it, and it is
+  not scored. No `contained_in` field is added to the output.
+
+The geocoding stage derives the link from the step-8 records (span, category, document
+text), with this rule:
+
+1. **Candidate pair:** two toponym records A, B of the same document, B the next toponym
+   after A, the text between them only a comma and whitespace (`A.span.end` … `B.span.start`
+   matches `^\s*,\s*$`), B of category `admin_unit` (a state abbreviation such as "Mo." or
+   "TX" is an `admin_unit` toponym too). Chains link in turn: "Joplin, Jasper County,
+   Missouri" gives Joplin in Jasper County in Missouri.
+2. **Confirmation by the gazetteer, not by the pattern:** a list of places ("Joplin, Moore
+   and Norman") has the same form, and cities are `admin_unit` too. A pair is used as a
+   containment constraint only if the gazetteer has a place named A inside a unit named B
+   (GNIS or Census for US places; `geo/gazetteer.py`); otherwise A and B are resolved
+   independently. Report how many candidate pairs were confirmed, and how many were not.
+3. **Use:** a confirmed pair restricts A's candidates to those inside B, the classic cue
+   (Lieberman, Samet & Sankaranarayanan 2010 call it a comma group); Moore, Oklahoma
+   against the other Moores, and the several Oxfords in Mississippi.
+4. **Descriptions** take the same constraint from their CONTAINED_AT relations, so both
+   cases reach the geocoder in one form.
 
 ## Open items (your decision or a manual step)
 
