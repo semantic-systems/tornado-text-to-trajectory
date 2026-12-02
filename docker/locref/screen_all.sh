@@ -3,6 +3,10 @@
 #
 #   docker/locref/screen_all.sh            screen every candidate not screened yet
 #   docker/locref/screen_all.sh --redo     screen all of them again (answers come from the cache)
+#   docker/locref/screen_all.sh --part dev [served names]
+#                                          phase 5: each model on the development parts, every
+#                                          article asked anew (--fresh, throughput for R1), then
+#                                          66 select (R1) over the models that ran
 #   docker/locref/screen_all.sh --prompts [served names]
 #                                          screen nothing: write each model's request and the prompt
 #                                          after its chat template for the first screen article of
@@ -22,11 +26,13 @@ repo=$(cd "$here/../.." && pwd)
 py="$repo/.venv/bin/python"
 per_dataset=${PER_DATASET:-20}
 wait_minutes=${WAIT_MINUTES:-45}
-redo=0 prompts=0 only=()
+redo=0 prompts=0 part=screen only=() expect_part=0
 for arg in "$@"; do
-  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; locref-*) only+=("$arg") ;;
-    *) echo "unknown argument: $arg" >&2; exit 2 ;; esac
+  if [ "$expect_part" = 1 ]; then part=$arg; expect_part=0; continue; fi
+  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; --part) expect_part=1 ;;
+    locref-*) only+=("$arg") ;; *) echo "unknown argument: $arg" >&2; exit 2 ;; esac
 done
+case "$part" in screen|dev) ;; *) echo "--part must be screen or dev (test parts run only from a frozen release)" >&2; exit 2 ;; esac
 datasets=(geowebnews harvey2017 fgloctweet gandr)
 logs=~/locref_screen_logs; mkdir -p "$logs"
 base_env=${LOCREF_ENV:-$here/vllm.env}
@@ -41,10 +47,10 @@ for c in tomllib.load(open(sys.argv[1], "rb"))["llm"]["candidates"]:
 EOF
 )
 
-done_ok() {   # a complete screen: every dataset with all answers valid and confidences present
-  "$py" - "$1" <<'EOF'
+done_ok() {   # a complete run: every dataset with all answers valid and confidences present
+  "$py" - "$1" "$part" <<'EOF'
 import json, os, sys
-p = os.path.join(os.environ["TORNADO_DATA_DIR"], "interim/locref/llm", sys.argv[1], "summary_screen.json")
+p = os.path.join(os.environ["TORNADO_DATA_DIR"], "interim/locref/llm", sys.argv[1], "summary_%s.json" % sys.argv[2])
 try:
     d = json.load(open(p))["datasets"]
 except (OSError, KeyError, ValueError):
@@ -59,13 +65,13 @@ trap 'rm -f "$tmp_env"' EXIT
 cp "$base_env" "$tmp_env"
 export LOCREF_ENV=$tmp_env
 eval "$("$here/vllm.sh" env)"       # TORNADO_DATA_DIR, TORNADO_LLM_BASE, TORNADO_LLM_API_KEY
-screened=() failed=()
+screened=() failed=() ran=()
 
 for c in "${cands[@]}"; do
   IFS='|' read -r name hf rev extra <<<"$c"
   if [ "${#only[@]}" -gt 0 ] && ! printf '%s\n' "${only[@]}" | grep -qx "$name"; then continue; fi
   if [ "$prompts" = 0 ] && [ "$redo" = 0 ] && done_ok "$name"; then
-    echo "== $name: already screened, skipped"; screened+=("$name"); continue
+    echo "== $name: $part part already complete, skipped"; screened+=("$name"); continue
   fi
   echo "== $name ($hf @ ${rev:0:7}) — $(date '+%H:%M')"
   # this model's lines replace the model lines of vllm.env
@@ -109,9 +115,14 @@ for c in "${cands[@]}"; do
     if [ "$ok" = 1 ]; then screened+=("$name"); else failed+=("$name"); fi
     continue
   fi
-  echo "   serving; screening — $(date '+%H:%M')"
-  if (cd "$repo" && "$py" scripts/63_run_llm_extractor.py --model "$name" screen \
-        --per-dataset "$per_dataset") 2>&1 | tee -a "$logs/$name.log"; then
+  echo "   serving; running the $part part — $(date '+%H:%M')"
+  if [ "$part" = dev ]; then
+    run63=(--model "$name" --fresh --datasets "${datasets[@]}" --part dev)
+  else
+    run63=(--model "$name" screen --per-dataset "$per_dataset")
+  fi
+  if (cd "$repo" && "$py" scripts/63_run_llm_extractor.py "${run63[@]}") 2>&1 | tee -a "$logs/$name.log"; then
+    ran+=("$name")
     if done_ok "$name"; then screened+=("$name"); else failed+=("$name"); fi
   else
     failed+=("$name")
@@ -122,7 +133,15 @@ done
 echo "== our vLLM server is stopped — $(date '+%H:%M')"
 echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || echo 'screened:') ${screened[*]:-none}"
 echo "failed:   ${failed[*]:-none}"
-if [ "$prompts" = 0 ] && [ "${#screened[@]}" -gt 0 ]; then
+if [ "$prompts" = 0 ] && [ "$part" = dev ]; then
+  # R1 over every model whose run finished (also those that failed the entry condition: the
+  # table shows why). Models skipped as already done count as run.
+  sel=("${ran[@]}"); for n in "${screened[@]}"; do printf '%s\n' "${sel[@]}" | grep -qx "$n" || sel+=("$n"); done
+  if [ "${#sel[@]}" -gt 0 ]; then
+    (cd "$repo" && "$py" scripts/66_score_locref.py select --models "${sel[@]}" --part dev) \
+      2>&1 | tee "$logs/select_dev.log" | tail -4
+  fi
+elif [ "$prompts" = 0 ] && [ "${#screened[@]}" -gt 0 ]; then
   systems=(); for n in "${screened[@]}"; do systems+=("llm:$n"); done
   (cd "$repo" && "$py" scripts/66_score_locref.py recognition --part screen \
       --datasets geowebnews harvey2017 fgloctweet gandr --systems "${systems[@]}" --out screen_all) \

@@ -1523,6 +1523,23 @@ def locref_article_metadata_and_empty_prompt_lines() -> None:
     assert fill(tpl, title="T", date="", text="x") == "Article\nTitle: T\nText:\nx"
 
 
+def locref_r1_macro_bootstrap_and_ties() -> None:
+    """R1.6: stratified paired bootstrap of a macro mean; identical systems are tied, a clearly
+    worse one is not; intervals follow the requested level."""
+    from tornado_dataset.locref import stats as st
+    good = {"d1": [(1, 0, 0)] * 90 + [(0, 1, 1)] * 10, "d2": [(1, 0, 0)] * 40 + [(0, 0, 1)] * 10}
+    bad = {"d1": [(1, 0, 0)] * 50 + [(0, 1, 1)] * 50, "d2": [(1, 0, 0)] * 20 + [(0, 0, 1)] * 30}
+    dist = st.macro_bootstrap({"a": good, "b": dict(good), "c": bad},
+                              {"d1": "f1", "d2": "recall"}, 2000, 1)
+    comp = st.macro_compare(dist, "a", 0.01, 0.99)
+    assert not comp["b"]["holm"]["reject"] and comp["b"]["diff"] == 0
+    assert comp["c"]["holm"]["reject"] and comp["c"]["lo"] > 0
+    c = [(1, 0, 0), (0, 1, 1)] * 50
+    lo99, hi99 = st.bootstrap(c, 2000, 1, level=0.99)
+    lo95, hi95 = st.bootstrap(c, 2000, 1)
+    assert lo99 <= lo95 and hi99 >= hi95
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1786,6 +1803,7 @@ for name, fn in [
     ("locref: GazPNE2 offsets map back from its ASCII text", locref_gazpne2_offsets_map_back_from_its_ascii_text),
     ("locref: cut-off answers are not reused under a larger limit", locref_cut_off_answers_are_not_reused_under_a_larger_limit),
     ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
+    ("locref: R1 macro bootstrap and ties", locref_r1_macro_bootstrap_and_ties),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),

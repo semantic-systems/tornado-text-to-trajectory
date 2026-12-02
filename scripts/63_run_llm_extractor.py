@@ -50,6 +50,10 @@ def client_for(s, model: str, lay: Layout, role: str) -> Client:
 def run(a, s, lay: Layout, subsets: dict[str, list[dict]], part_label: str) -> int:
     model = a.model or s.require("llm.extractor_model")
     client = client_for(s, model, lay, "extract")
+    if getattr(a, "fresh", False):
+        # R1.6: throughput from a run without cached answers. Every article is asked again; the
+        # new answers are appended to the cache and become the ones later runs read.
+        client._cache = {}
     if not a.offline:
         client.check_model()
     ex = Extractor(s, client)
@@ -134,6 +138,8 @@ def main() -> int:
     p.add_argument("--config", default=None)
     p.add_argument("--model", default=None, help="served model id (default: llm.extractor_model)")
     p.add_argument("--offline", action="store_true", help="answer from the cache only (no model check)")
+    p.add_argument("--fresh", action="store_true",
+                   help="ask every article again, ignoring cached answers (throughput, R1.6)")
     sub = p.add_subparsers(dest="cmd")
     sc = sub.add_parser("screen")
     sc.add_argument("--datasets", nargs="+", default=None,

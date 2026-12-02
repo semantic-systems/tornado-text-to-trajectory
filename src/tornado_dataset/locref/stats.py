@@ -55,8 +55,9 @@ def _stat_vec(sums, which: str):
     return {"precision": p, "recall": r, "f1": f}[which]
 
 
-def bootstrap(counts: Sequence[Counts], n: int, seed: int, which: str = "f1") -> tuple[float, float]:
-    """Percentile 95% interval of a micro-averaged P, R or F1, resampling articles."""
+def bootstrap(counts: Sequence[Counts], n: int, seed: int, which: str = "f1",
+              level: float = 0.95) -> tuple[float, float]:
+    """Percentile interval (default 95 %) of a micro-averaged P, R or F1, resampling articles."""
     import numpy as np
     if not counts:
         return float("nan"), float("nan")
@@ -64,11 +65,12 @@ def bootstrap(counts: Sequence[Counts], n: int, seed: int, which: str = "f1") ->
     v = v[~np.isnan(v)]
     if not len(v):
         return float("nan"), float("nan")
-    return float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))
+    q = 50 * (1 - level)
+    return float(np.percentile(v, q)), float(np.percentile(v, 100 - q))
 
 
 def paired_bootstrap(a: Sequence[Counts], b: Sequence[Counts], n: int, seed: int,
-                     which: str = "f1") -> dict[str, float]:
+                     which: str = "f1", level: float = 0.95) -> dict[str, float]:
     """Difference stat(a) − stat(b), the same article resamples for both systems."""
     import numpy as np
     if len(a) != len(b):
@@ -87,8 +89,63 @@ def paired_bootstrap(a: Sequence[Counts], b: Sequence[Counts], n: int, seed: int
                   - _stat_vec(B.sum(axis=0, keepdims=True), which)[0])
     diffs = diffs[~np.isnan(diffs)]
     p = 2 * min((diffs <= 0).mean(), (diffs >= 0).mean())
-    return {"diff": point, "lo": float(np.percentile(diffs, 2.5)),
-            "hi": float(np.percentile(diffs, 97.5)), "p_bootstrap": float(min(1.0, p))}
+    q = 50 * (1 - level)
+    return {"diff": point, "lo": float(np.percentile(diffs, q)),
+            "hi": float(np.percentile(diffs, 100 - q)), "p_bootstrap": float(min(1.0, p)),
+            "level": level}
+
+
+def macro_bootstrap(systems: dict[str, dict[str, Sequence[Counts]]], which: dict[str, str],
+                    n: int, seed: int) -> dict[str, "np.ndarray"]:
+    """Bootstrap distribution of a macro mean over datasets, for several systems at once.
+
+    ``systems[system][dataset]`` holds one (tp, fp, fn) per article, in the same article order
+    for every system; ``which[dataset]`` names the dataset's measure ("f1", or "recall" for
+    partial gold). Articles are resampled within each dataset (stratified), and every
+    system sees the same resamples, so differences between systems are paired. Returns, per
+    system, the n resampled macro means (a resample in which a dataset's measure is
+    undefined is dropped for all systems)."""
+    import numpy as np
+    names = list(systems)
+    datasets = list(which)
+    rng = np.random.default_rng(seed)
+    per = {s: np.zeros(n) for s in names}
+    valid = np.ones(n, dtype=bool)
+    for d in datasets:
+        k = len(systems[names[0]][d])
+        if any(len(systems[s][d]) != k for s in names):
+            raise ValueError(f"{d}: systems are not scored on the same articles")
+        arrs = {s: np.asarray(systems[s][d], dtype=np.float64).reshape(-1, 3) for s in names}
+        step = max(1, 2_000_000 // max(k, 1))
+        for s0 in range(0, n, step):
+            s1 = min(n, s0 + step)
+            idx = rng.integers(0, k, size=(s1 - s0, k))
+            for s in names:
+                v = _stat_vec(arrs[s][idx].sum(axis=1), which[d])
+                valid[s0:s1] &= ~np.isnan(v)
+                per[s][s0:s1] += np.nan_to_num(v)
+    return {s: per[s][valid] / len(datasets) for s in names}
+
+
+def macro_compare(dist: dict[str, "np.ndarray"], best: str, alpha: float, level: float,
+                  point: dict[str, float] | None = None) -> dict[str, dict[str, float]]:
+    """Paired differences best − other from :func:`macro_bootstrap`, two-sided bootstrap p,
+    Holm-corrected over the others at ``alpha``; an interval at ``level``."""
+    import numpy as np
+    q = 50 * (1 - level)
+    out, pvals = {}, {}
+    for s, v in dist.items():
+        if s == best:
+            continue
+        d = dist[best] - v
+        p = float(min(1.0, 2 * min((d <= 0).mean(), (d >= 0).mean())))
+        diff = point[best] - point[s] if point else float(d.mean())
+        out[s] = {"diff": float(diff), "lo": float(np.percentile(d, q)),
+                  "hi": float(np.percentile(d, 100 - q)), "p_bootstrap": p}
+        pvals[s] = p
+    for s, h in holm(pvals, alpha).items():
+        out[s]["holm"] = h
+    return out
 
 
 def mcnemar(a_correct: Sequence[bool], b_correct: Sequence[bool]) -> dict[str, float]:

@@ -380,6 +380,140 @@ def cmd_agreement(a, s) -> int:
     return 0
 
 
+def _labelled_candidates(lay, model: str, part: str):
+    """Stage 64's (doc, confidence, correct) rows, for the ECE in the R1 table."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("s64", Path(__file__).with_name("64_combine_locref.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.labelled_candidates(lay, model, part)
+
+
+def cmd_select(a, s) -> int:
+    """R1 of the pre-registered rules (docs/LOCREF.md): the extractor on the development parts."""
+    from tornado_dataset.locref import calibration
+    from tornado_dataset.locref.experiments import slug
+    lay = Layout(s)
+    ev = s["evaluation"]
+    alpha, n_boot, seed = float(ev["alpha"]), int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
+    level = 1 - alpha
+    models, measure, counts, rows = a.models, {}, {m: {} for m in a.models}, {}
+    entry = {m: {"articles": 0, "missing": 0, "ok": 0, "invalid": 0, "truncated": 0, "failed": 0,
+                 "confidence_unavailable": 0} for m in models}
+    for name in a.datasets:
+        arts, _ = load_part(lay, name, a.part, purpose="R1 extractor selection")
+        sc = ds.SCORING.get(name, ds.SCORING["test"])
+        measure[name] = "recall" if sc.partial_gold else "f1"
+        for m in models:
+            recs = read_by_doc(lay.llm(m, name, a.part))
+            e = entry[m]
+            e["articles"] += len(arts)
+            for art in arts:
+                r = recs.get(art["doc_id"])
+                if r is None:
+                    e["missing"] += 1
+                    continue
+                e[r["status"]] = e.get(r["status"], 0) + 1
+                e["confidence_unavailable"] += r.get("confidence_status") == "unavailable"
+            refs = llm_as_refs(arts, recs)
+            strict = score_system(arts, refs, name, s, "strict")
+            relaxed = score_system(arts, refs, name, s, "relaxed")
+            counts[m][name] = strict["_counts"]
+            key = "accuracy" if sc.partial_gold else "f1"
+            rows.setdefault(m, {})[name] = {
+                "measure": "accuracy" if sc.partial_gold else "F1",
+                "strict": strict[key], "strict_ci": st.bootstrap(strict["_counts"], n_boot, seed,
+                                                                 measure[name], level),
+                "relaxed": relaxed[key], "relaxed_ci": st.bootstrap(relaxed["_counts"], n_boot,
+                                                                    seed, measure[name], level)}
+    passed = [m for m in models if entry[m]["ok"] == entry[m]["articles"]
+              and entry[m]["confidence_unavailable"] == 0]
+    point = {m: sum(rows[m][d]["strict"] for d in a.datasets) / len(a.datasets) for m in models}
+    no_gandr = [d for d in a.datasets if d != "gandr"]
+    point_ng = {m: sum(rows[m][d]["strict"] for d in no_gandr) / max(len(no_gandr), 1) for m in models}
+    tput = {}
+    for m in models:
+        summ = lay.root / "llm" / slug(m) / f"summary_{a.part}.json"
+        if summ.exists():
+            d = json.loads(summ.read_text())
+            sel = [v for k, v in d["datasets"].items() if k in a.datasets]
+            words = sum(v["words"] for v in sel)
+            tput[m] = {"s_per_1000_words": 1000 * sum(v["wall_seconds"] for v in sel) / max(words, 1),
+                       "cached": int(d.get("client", {}).get("cached", 0))}
+    ece = {}
+    for m in models:
+        try:
+            lab = _labelled_candidates(lay, m, a.part)
+            ece[m] = {lv: calibration.ece([c for _, c, _ in v], [y for _, _, y in v],
+                                          int(ev["ece_bins"]))["ece"] if v else None
+                      for lv, v in lab.items()}
+        except Exception as exc:                      # reported, never decisive (R1.8)
+            ece[m] = {"error": str(exc)[:100]}
+    decision: dict = {"rule": "R1 (docs/LOCREF.md, decided 2 Dec 2026, choice A)", "passed": passed}
+    if passed:
+        dist = st.macro_bootstrap({m: counts[m] for m in passed}, measure, n_boot, seed)
+        best = max(passed, key=lambda m: point[m])
+        comp = st.macro_compare(dist, best, alpha, level, point) if len(passed) > 1 else {}
+        tied = [best] + [m for m, c in comp.items() if not c["holm"]["reject"]]
+        fast = [m for m in tied if m in tput]
+        if len(tied) == 1:
+            chosen, why = best, "highest macro score, every other model significantly lower"
+        elif len(fast) == len(tied) and all(tput[m]["cached"] == 0 for m in tied):
+            chosen = min(tied, key=lambda m: tput[m]["s_per_1000_words"])
+            why = f"tied with {', '.join(x for x in tied if x != chosen)}: the fastest of the tied"
+        else:
+            chosen, why = None, ("tie: throughput needed from runs without cached answers for "
+                                 + ", ".join(m for m in tied if m not in tput or tput[m]["cached"]))
+        best_ng = max(passed, key=lambda m: point_ng[m])
+        decision.update(best=best, tied=tied, chosen=chosen, reason=why, comparisons=comp,
+                        best_without_gandr=best_ng,
+                        note_without_gandr=("same" if best_ng == best else
+                                            f"{best_ng} without GANDR; reported, the selection stands (R1.7)"))
+    else:
+        decision.update(chosen=None, reason="no model meets the entry condition (R1.3): diagnose first")
+    L = [f"# Extractor selection (R1) — {a.part} parts", "",
+         f"Datasets: {', '.join(a.datasets)}. Measure per dataset: strict F1, GANDR strict accuracy "
+         f"(partial gold). Macro = unweighted mean. {int(100 * level)} % intervals by bootstrap over "
+         f"articles; ties: stratified paired bootstrap, Holm at α = {alpha}.", "",
+         "| model | entry | " + " | ".join(a.datasets) + " | macro | macro w/o GANDR | s / 1,000 words | ECE top. / desc. |",
+         "|---|---|" + "---|" * len(a.datasets) + "---|---|---|---|"]
+    for m in models:
+        e = entry[m]
+        ok = "pass" if m in passed else (f"fail: {e['ok']}/{e['articles']} valid, "
+                                          f"{e['missing']} missing, {e['confidence_unavailable']} no conf.")
+        cells = [fmt(rows[m][d]["strict"]) + fmt_ci(rows[m][d]["strict_ci"]) for d in a.datasets]
+        tp_ = tput.get(m)
+        tcell = "–" if not tp_ else f"{tp_['s_per_1000_words']:.1f}" + (" (cached)" if tp_["cached"] else "")
+        ec = ece.get(m, {})
+        ecell = " / ".join(fmt(ec.get(lv), pct=False) if not isinstance(ec.get(lv), float)
+                           else f"{ec[lv]:.3f}" for lv in ("toponym", "description"))
+        L.append(f"| {m} | {ok} | " + " | ".join(cells) + f" | {fmt(point[m])} | {fmt(point_ng[m])} | {tcell} | {ecell} |")
+    L += ["", "Relaxed (any overlap), same measure:", "",
+          "| model | " + " | ".join(a.datasets) + " |", "|---|" + "---|" * len(a.datasets)]
+    for m in models:
+        L.append(f"| {m} | " + " | ".join(fmt(rows[m][d]["relaxed"]) + fmt_ci(rows[m][d]["relaxed_ci"])
+                                          for d in a.datasets) + " |")
+    if decision.get("comparisons"):
+        L += ["", f"Difference to {decision['best']} (macro, paired):", "",
+              "| model | difference | interval | p | p (Holm) | significant |", "|---|---|---|---|---|---|"]
+        for m, c in decision["comparisons"].items():
+            L.append(f"| {m} | {fmt(c['diff'])} | [{fmt(c['lo'])}, {fmt(c['hi'])}] | "
+                     f"{max(c['p_bootstrap'], 1 / n_boot):.4f} | {c['holm']['p_holm']:.4f} | "
+                     f"{'yes' if c['holm']['reject'] else 'no'} |")
+    L += ["", f"**Chosen: {decision.get('chosen') or 'none yet'}** — {decision['reason']}."]
+    if "note_without_gandr" in decision:
+        L.append(f"Without GANDR: {decision['note_without_gandr']}.")
+    out = a.out or f"select_{a.part}"
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{out}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    write_json(OUT / f"{out}.json", {"decision": decision, "entry": entry, "scores": rows,
+                                     "macro": point, "macro_without_gandr": point_ng,
+                                     "throughput": tput, "ece": ece, "provenance": s.provenance()})
+    print("\n".join(L[-2:]))
+    print(f"wrote {OUT / (out + '.md')}")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default=None)
@@ -400,6 +534,11 @@ def main() -> int:
     ro.add_argument("--datasets", nargs="+", default=["gandr"])
     ro.add_argument("--part", default="dev")
     ro.add_argument("--out", default=None)
+    se = sub.add_parser("select", help="R1: choose the extractor on the development parts")
+    se.add_argument("--models", nargs="+", required=True, help="served ids")
+    se.add_argument("--datasets", nargs="+", default=["geowebnews", "harvey2017", "fgloctweet", "gandr"])
+    se.add_argument("--part", default="dev")
+    se.add_argument("--out", default=None)
     ag = sub.add_parser("agreement")
     ag.add_argument("a", type=Path)
     ag.add_argument("b", type=Path)
@@ -409,7 +548,7 @@ def main() -> int:
     if getattr(a, "part", None) == "test" and a.cmd != "agreement":
         print("note: scoring a test part — only on the outputs of the single frozen run (stage 69)")
     return {"recognition": cmd_recognition, "roles": cmd_roles, "agreement": cmd_agreement,
-            "reproduce": cmd_reproduce}[a.cmd](a, s)
+            "reproduce": cmd_reproduce, "select": cmd_select}[a.cmd](a, s)
 
 
 if __name__ == "__main__":
