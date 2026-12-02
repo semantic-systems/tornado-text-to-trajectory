@@ -83,6 +83,41 @@ def run(a, s, lay: Layout, subsets: dict[str, list[dict]], part_label: str) -> i
     return 0
 
 
+def show_prompt(a, s, lay: Layout) -> int:
+    """outputs/locref/prompts/<model>_<dataset>_<doc>.{json,txt}: the request body as sent
+    (API key left out: it is a header) and the text the model reads."""
+    model = a.model or s.require("llm.extractor_model")
+    arts = screen_subset(lay, a.dataset, a.per_dataset)
+    art = next((x for x in arts if a.doc_id in (None, x["doc_id"])), None)
+    if art is None:
+        print(f"{a.doc_id} is not in the {a.dataset} screen subset")
+        return 2
+    client = from_settings(s, model, None)
+    ex = Extractor(s, client)
+    system, user = ex.prompt(art)
+    payload = client.request(system, user, ex.schema, ex.max_tokens, client.temperature)
+    from tornado_dataset import config
+    out = config.OUTPUT_DIR / "locref" / "prompts"                                   # as stage 66
+    out.mkdir(parents=True, exist_ok=True)
+    stem = out / f"{client_slug(model)}_{a.dataset}_{slug_id(art['doc_id'])}"
+    write_json(stem.with_suffix(".json"), {"note": f"server decoding: {client.decoding or 'default'}; "
+                                           "the cache key includes it", "request": payload})
+    print(f"request body: {stem.with_suffix('.json')}")
+    try:
+        r = client.rendered(payload)
+    except Exception as exc:                      # server down, or no /tokenize
+        print(f"no rendered prompt ({type(exc).__name__}: {str(exc)[:200]}); start the server "
+              "with this model (vllm.sh up) for the text after the chat template")
+        return 0
+    stem.with_suffix(".txt").write_text(r["text"], encoding="utf-8")
+    print(f"prompt as the model reads it ({r['prompt_tokens']} tokens): {stem.with_suffix('.txt')}")
+    return 0
+
+
+def slug_id(doc_id: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in str(doc_id))
+
+
 def client_slug(model: str) -> str:
     from tornado_dataset.locref.experiments import slug
     return slug(model)
@@ -98,11 +133,18 @@ def main() -> int:
     sc.add_argument("--datasets", nargs="+", default=None,
                     help="default: every dataset with a development part (Q8)")
     sc.add_argument("--per-dataset", type=int, default=20)
+    sp = sub.add_parser("show-prompt", help="write the exact request for one screen article (and, "
+                        "with the server up, the prompt after its chat template); calls no model")
+    sp.add_argument("--dataset", default="geowebnews")
+    sp.add_argument("--doc-id", default=None, help="default: the first article of the screen subset")
+    sp.add_argument("--per-dataset", type=int, default=20)
     p.add_argument("--datasets", nargs="+", default=[])
     p.add_argument("--part", default="dev")
     a = p.parse_args()
     s = settings.load(a.config)
     lay = Layout(s)
+    if a.cmd == "show-prompt":
+        return show_prompt(a, s, lay)
     if a.cmd == "screen":
         a.datasets = a.datasets or development_sets(
             s, ["lgl", "geovirus", "trnews", "geowebnews", "harvey2017", "fgloctweet", "gandr"])

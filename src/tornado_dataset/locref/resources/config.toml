@@ -193,7 +193,7 @@ thinking_off = "enable_thinking=false"
 family_flag = "gemma"
 
 [extractor]
-prompt = "prompts/extractor_v1.txt"
+prompt = "prompts/extractor_v2.txt"   # v2 (2 Dec 2026): output rules list the keys in schema order (LOCREF.md decision 16)
 schema = "schemas/extractor_v1.json"
 fewshot = "prompts/fewshot_v1.jsonl"  # examples from train parts only, annotated to guidelines v1.0
 n_fewshot = 0                         # DEV (D4); 0 until the few-shot file is filled

@@ -336,6 +336,16 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     `llm.json_whitespace = "none"`, part of every cache key). All five candidates are
     screened again with it (`screen_all.sh --redo`); the earlier answers stay in the caches
     under their old keys.
+16. **Extractor prompt v2 (2 Dec 2026, decided by Kai before any screen F1 was read).** v1
+    never told the model which keys an answer has; vLLM enforces the schema while decoding
+    but does not show it to the model. v2 (`prompts/extractor_v2.txt`) adds two output rules:
+    the `{"mentions": [...]}` wrapper, and the six keys of a mention in schema order
+    (`adjectival` false for a description, `nested` empty for a toponym). The definitions
+    block, which the adjudicator reuses, is unchanged. v1 stays in the repository as the
+    prompt of the first screen. To see what a model gets: `63 --model <id> show-prompt
+    --dataset <d> [--doc-id <id>]` writes the request body to `outputs/locref/prompts/`
+    and, with that model's server up, also writes the prompt text after its chat template
+    (from vLLM's `/tokenize` and `/detokenize`).
 
 ## Open items (your decision or a manual step)
 

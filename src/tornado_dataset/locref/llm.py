@@ -133,6 +133,45 @@ class Client:
         if self.model not in served:
             raise LLMError(f"model {self.model!r} is not served at {self.api_base} (serves {served})")
 
+    def request(self, system: str, prompt: str, schema: dict[str, Any] | None, max_tokens: int,
+                temperature: float) -> dict[str, Any]:
+        """The chat-completions request body exactly as :meth:`complete` sends it."""
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "temperature": temperature, "max_tokens": max_tokens,
+        }
+        if temperature == 0.0:
+            payload["seed"] = 0
+        if schema is not None:
+            payload["response_format"] = {"type": "json_schema",
+                                          "json_schema": {"name": "output", "schema": schema,
+                                                          "strict": True}}
+        if self.logprobs:
+            payload["logprobs"] = True
+        if self.chat_template_kwargs:
+            payload["chat_template_kwargs"] = self.chat_template_kwargs
+        return payload
+
+    def rendered(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """The prompt text the model reads, after the server applies its chat template.
+
+        Asks the server's ``/tokenize`` (same messages and template options as the request)
+        and turns the token ids back into text with ``/detokenize``. The schema is not part of
+        it: vLLM enforces it while decoding and does not add it to the prompt.
+        """
+        root = self.api_base[:-3] if self.api_base.endswith("/v1") else self.api_base
+        body = {"model": self.model, "messages": payload["messages"], "add_generation_prompt": True}
+        if payload.get("chat_template_kwargs"):
+            body["chat_template_kwargs"] = payload["chat_template_kwargs"]
+        r = self._session.post(f"{root}/tokenize", json=body, timeout=self.timeout)
+        r.raise_for_status()
+        ids = r.json()["tokens"]
+        d = self._session.post(f"{root}/detokenize", json={"model": self.model, "tokens": ids},
+                               timeout=self.timeout)
+        d.raise_for_status()
+        return {"prompt_tokens": len(ids), "text": d.json()["prompt"]}
+
     def complete(self, system: str, prompt: str, schema: dict[str, Any] | None, max_tokens: int,
                  variant: str = "", temperature: float | None = None) -> Answer:
         temp = self.temperature if temperature is None else temperature
@@ -146,22 +185,7 @@ class Client:
             return Answer(hit["text"], [tuple(t) for t in hit.get("tokens", [])],
                           hit.get("finish_reason"), hit.get("usage", {}), cached=True)
 
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            "temperature": temp, "max_tokens": max_tokens,
-        }
-        if temp == 0.0:
-            payload["seed"] = 0
-        if schema is not None:
-            payload["response_format"] = {"type": "json_schema",
-                                          "json_schema": {"name": "output", "schema": schema,
-                                                          "strict": True}}
-        if self.logprobs:
-            payload["logprobs"] = True
-        if self.chat_template_kwargs:
-            payload["chat_template_kwargs"] = self.chat_template_kwargs
-
+        payload = self.request(system, prompt, schema, max_tokens, temp)
         last = ""
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
