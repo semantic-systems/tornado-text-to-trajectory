@@ -267,6 +267,17 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     names and marker descriptions in tweets; Harvey2017 and GANDR remain the main description
     development sets. The paper reports 9,405 tweets and 5,768 references; the file has 9,435
     tweets, 5,758 references after 89 exact duplicates are dropped.
+12. **Phase-3 reproduction (2 Dec 2026, LGL, survey counting rule).** Stanza 1.10.1: 71.4 F1
+    [69.7, 73.0] against the survey's 72.2 (−0.8): **reproduced**; the phase-3 exit is met.
+    GazPNE2 (commit 41ccc8f, CPU, extract_location defaults): 67.4 [65.7, 69.1] against 68.9
+    (−1.5): not within one point. Ruled out: code version (no functional change since March
+    2022), the BERTweet rebuild (proven equivalent), CPU vs GPU, formal mode and `osmembed`
+    (unused in both), the 31 extra gold spans (at most about 0.3 points). Remaining: GazPNE2's
+    own evaluation script uses `single_person_c_t = 0.2` where extract_location uses 0.23, and
+    reads a preprocessed LGL file that is not published (`data/test_data/formal/lgl_preproceed.json`),
+    so its sentence splitting cannot be matched. The evaluation script's setting was fixed in
+    `[members.gazpne2] model` before one diagnostic rerun, and is kept for every later run
+    whatever that run shows; both runs are reported.
 
 ## Open items (your decision or a manual step)
 

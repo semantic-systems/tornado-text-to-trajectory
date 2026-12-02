@@ -85,12 +85,31 @@ def flair_member(model: str) -> tuple[Tagger, dict[str, str], str]:
     return tag, {"flair": _version("flair"), "torch": _version("torch")}, device
 
 
+# extract_location's thresholds (GazPNE2 main.py) that a run may set through --model.
+GAZPNE2_OPTIONS = ("thres", "special_con_t", "abb_ent_thres", "context_thres", "special_ent_t",
+                   "merge_thres", "fc_ratio", "abb_context_thres", "num_context_thres",
+                   "single_person_c_t")
+
+
+def gazpne2_options(spec: str) -> Dict[str, float]:
+    """``"name=value,name=value"`` -> keyword arguments for extract_location ("" -> {})."""
+    out: Dict[str, float] = {}
+    for item in filter(None, (x.strip() for x in spec.split(","))):
+        name, _, value = item.partition("=")
+        if name not in GAZPNE2_OPTIONS or not value:
+            raise ValueError(f"GazPNE2 option {item!r}: expected one of {GAZPNE2_OPTIONS} as name=value")
+        out[name] = float(value)
+    return out
+
+
 def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
     """GazPNE2 (Hu et al.), run from its repository checkout (``GAZPNE2_HOME``).
 
     Its ``extract_location`` returns inclusive end offsets and sometimes the
-    lowercased string; both are corrected and checked by the protocol.
+    lowercased string; both are corrected and checked by the protocol. ``model``
+    carries threshold overrides for extract_location (:func:`gazpne2_options`).
     """
+    options = gazpne2_options(model)
     home = os.environ.get("GAZPNE2_HOME", "/opt/GazPNE2")
     sys.path.insert(0, home)
     cwd = os.getcwd()
@@ -115,7 +134,7 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
                 # such failures are counted instead of passing as "no location found".
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    found = model_obj.extract_location([p for _, p in pieces])
+                    found = model_obj.extract_location([p for _, p in pieces], **options)
                 os.chdir(cwd)
                 lines = buf.getvalue().splitlines()
                 for k, line in enumerate(lines):

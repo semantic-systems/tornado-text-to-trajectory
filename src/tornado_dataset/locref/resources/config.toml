@@ -80,6 +80,11 @@ labels = ["LOC"]
 # (torch 1.4, cuDNN 7) fails on Ada GPUs (L40S: CUDNN_STATUS_EXECUTION_FAILED on every
 # document, 1 Dec 2026). Without a GPU in the container, Stanza runs on the CPU.
 gpu = false
+# Thresholds of GazPNE2's own evaluation script (main.py command-line defaults), which the
+# survey's first author (GazPNE2's author) used; extract_location's default differs only in
+# single_person_c_t (0.23). Fixed on 2 Dec 2026 before the second LGL reproduction run, after
+# the first (0.23) gave 67.4 vs 68.9; kept for every later run whatever that run shows.
+model = "single_person_c_t=0.2"
 
 [members.nlore]
 # No public code was found for nLORE (checked 30 Nov 2026). Obtain it from its
