@@ -58,6 +58,7 @@ class Answer:
     usage: dict[str, int] = field(default_factory=dict)
     cached: bool = False
     error: str | None = None
+    key: str = ""                                 # cache key (links a parsed record to its raw answer)
 
     @property
     def ok(self) -> bool:
@@ -183,7 +184,7 @@ class Client:
             with self._lock:
                 self.stats["cached"] += 1
             return Answer(hit["text"], [tuple(t) for t in hit.get("tokens", [])],
-                          hit.get("finish_reason"), hit.get("usage", {}), cached=True)
+                          hit.get("finish_reason"), hit.get("usage", {}), cached=True, key=key)
 
         payload = self.request(system, prompt, schema, max_tokens, temp)
         last = ""
@@ -218,7 +219,7 @@ class Client:
                 time.sleep(2.0 * attempt)
                 continue
             ans = Answer(text, tokens, finish, {k: usage.get(k, 0) for k in
-                                                ("prompt_tokens", "completion_tokens")})
+                                                ("prompt_tokens", "completion_tokens")}, key=key)
             with self._lock:
                 self.stats["called"] += 1
                 if finish == "length":
@@ -229,7 +230,7 @@ class Client:
             return ans
         with self._lock:
             self.stats["failed"] += 1
-        return Answer(None, error=last)
+        return Answer(None, error=last, key=key)
 
     def option_probs(self, system: str, prompt: str, labels: Sequence[str],
                      variant: str = "") -> dict[str, Any]:

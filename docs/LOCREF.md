@@ -350,8 +350,10 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
 17. **No-whitespace JSON rejected (2 Dec 2026, decided by Kai before any screen F1 was
     read).** The second screen (prompt v2, `json_whitespace = "none"`) collapsed for two
     models: Qwen3.8-27B answered `{"mentions":[]}` for 79 of 80 articles (median 7 output
-    tokens, against 244 in the first screen), Ministral 3 14B for 56 of 79, while Gemma 4
-    26B-A4B under the same prompt and setting gave 6.7 mentions per answer. Our reading:
+    tokens, against 244 in the first screen), Ministral 3 14B for 56 of 79, and Gemma 4 E4B
+    apparently for all 80 (exactly 6 output tokens per answer, the length of
+    `{"mentions":[]}`), while Gemma 4 26B-A4B (6.7 mentions per answer) and 31B (7.2, no
+    answer cut off) worked under the same prompt and setting. Our reading:
     models that write formatted JSON lose the token they would choose after `{"mentions":`
     and `[`, and greedy decoding then takes `]`. A token-level constraint that helps one
     family and silences another is not neutral, so it is dropped: whitespace as vLLM allows by

@@ -82,6 +82,8 @@ class Extractor:
     def parse(self, article: dict[str, Any], ans: Answer) -> dict[str, Any]:
         rec: dict[str, Any] = {"doc_id": article["doc_id"], "model": self.client.model,
                                "status": "ok", "mentions": [], "usage": ans.usage}
+        if ans.key:
+            rec["cache_key"] = ans.key                 # the raw answer in cache_extract.jsonl
         if ans.text is None:
             rec["status"] = "failed"
             rec["error"] = ans.error

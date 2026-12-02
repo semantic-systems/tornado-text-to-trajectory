@@ -122,8 +122,8 @@ chat_template_kwargs = { enable_thinking = false }
 # the xgrammar backend fixed for every model and request (vLLM's "auto" chooses per request).
 # Both are part of every cache key. Tried and rejected on the screen subset, judged by valid,
 # cut-off and empty answers only, never by F1 (docs/LOCREF.md decisions 15 and 17): "none"
-# (no free whitespace) made Qwen3.8-27B answer an empty list for 79 of 80 articles and
-# Ministral 3 14B for 56 of 79.
+# (no free whitespace) made Qwen3.8-27B answer an empty list for 79 of 80 articles,
+# Ministral 3 14B for 56 of 79 and Gemma 4 E4B apparently for all 80.
 json_whitespace = "any"
 structured_backend = "xgrammar"
 

@@ -59,14 +59,24 @@ def main() -> int:
                   f"empty {sum(n == 0 for n in n_m)} of {len(n_m)}; per dataset: " + ", ".join(
                       f"{name} {sum(len(r.get('mentions') or []) for r in rs if r['status'] == 'ok')}"
                       for name, rs in recs.items() if rs))
-            last = [c for c in jsonl(d / "cache_extract.jsonl") if c.get("finish_reason") == "stop"][-3:]
+            vkeys = {r["cache_key"] for r in valid if r.get("cache_key")}
+            last = [c for c in jsonl(d / "cache_extract.jsonl") if c.get("finish_reason") == "stop"
+                    and (not vkeys or c.get("key") in vkeys)][-3:]
             for c in last:                      # the newest answers (the cache is appended to)
                 print(f"  newest answer: {(c.get('text') or '')[:200]!r}")
         trunc = {f"{name}:{r['doc_id']}" for name, rs in recs.items() for r in rs if r["status"] == "truncated"}
         truncated_by[m] = trunc
         if trunc:
             print(f"cut off: {len(trunc)} articles: {', '.join(sorted(trunc))}")
-        cut = [c for c in jsonl(d / "cache_extract.jsonl") if c.get("finish_reason") == "length"]
+        cache = jsonl(d / "cache_extract.jsonl")
+        keys = {r["cache_key"] for rs in recs.values() for r in rs if r.get("cache_key")}
+        if keys:                               # only this screen's answers
+            cut = [c for c in cache if c.get("key") in keys and c.get("finish_reason") == "length"]
+        else:                                  # records written before cache keys were kept
+            cut = [c for c in cache if c.get("finish_reason") == "length"]
+            if cut:
+                print(f"  (these records carry no cache keys: the {len(cut)} cut-off answers below "
+                      "are from every screen of this model, not only the latest)")
         for i, c in enumerate(cut, 1):
             t = c.get("text") or ""
             names = TEXT.findall(t)
