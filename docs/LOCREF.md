@@ -321,6 +321,21 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     screen`. vLLM's greedy decoding is not bit-reproducible across runs (batch composition
     changes the arithmetic: the two Qwen3.8-27B screens differed slightly in output tokens), so
     the cached answers are the record of every run, and results are always computed from them.
+15. **First full D4 screen (2 Dec 2026): two failures were our setup, fixed before any F1
+    was read.** Diagnosed with `scripts/63b_diagnose_screen.py` from the stored answers.
+    (a) Ministral 3 14B: all 80 requests rejected (400 "chat_template is not supported for
+    Mistral tokenizers") because `chat_template_kwargs` was sent to every model. A candidate's
+    own `chat_template_kwargs` now replaces the `[llm]` default; Ministral's is empty (it has no
+    reasoning mode; `ThinkingOn` still checks every answer). (b) Gemma 4 E4B (47 of 80) and
+    31B (10 of 80) were cut off at `max_tokens`: 57 answers, each 98–99 % whitespace after
+    the first mention, always right after `category`, before the required `adjectival` and
+    `nested`. Our reading: the model would have closed the object there, the grammar forbade
+    `}`, and of the tokens it allowed, greedy decoding chose whitespace until `max_tokens`. Same 9 articles for both models where
+    both failed. Fix for every candidate, not only Gemma: no free whitespace inside
+    schema-constrained JSON (`--structured-outputs-config` in `compose.yaml`,
+    `llm.json_whitespace = "none"`, part of every cache key). All five candidates are
+    screened again with it (`screen_all.sh --redo`); the earlier answers stay in the caches
+    under their old keys.
 
 ## Open items (your decision or a manual step)
 

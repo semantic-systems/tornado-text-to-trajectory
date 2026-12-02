@@ -1449,6 +1449,19 @@ def locref_token_logprobs_skip_the_end_of_turn_token() -> None:
     assert _tokens(lp, text) == []                       # different bytes: nothing is placed
 
 
+def locref_per_model_template_options_and_whitespace_key() -> None:
+    """D4 screen, 2 Dec 2026: Ministral (Mistral tokenizer mode) gets no chat-template options,
+    the others reasoning off; the JSON-whitespace setting is part of every schema answer's key."""
+    from tornado_dataset.locref import llm, settings
+    s = settings.load()
+    assert llm.from_settings(s, "locref-ministral-3-14b", None).chat_template_kwargs == {}
+    assert llm.from_settings(s, "locref-gemma-4-31b", None).chat_template_kwargs == {"enable_thinking": False}
+    assert llm.from_settings(s, "locref-gemma-4-31b", None).decoding == "json_whitespace=none"
+    k = llm._key("m", "s", "p", 0.0, {"a": 1}, "")
+    assert k == llm._key("m", "s", "p", 0.0, {"a": 1}, "", "")       # older caches stay readable
+    assert k != llm._key("m", "s", "p", 0.0, {"a": 1}, "", "json_whitespace=none")
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1708,6 +1721,7 @@ for name, fn in [
     ("locref: member spans repair only normalised forms", locref_member_spans_repair_only_normalised_forms),
     ("locref: client refuses names without our prefix", locref_client_refuses_names_without_our_prefix),
     ("locref: token logprobs skip the end-of-turn token", locref_token_logprobs_skip_the_end_of_turn_token),
+    ("locref: per-model template options; whitespace in the cache key", locref_per_model_template_options_and_whitespace_key),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),

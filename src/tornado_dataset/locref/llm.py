@@ -85,9 +85,12 @@ class Answer:
 
 
 def _key(model: str, system: str, prompt: str, temperature: float, schema: dict | None,
-         variant: str) -> str:
-    blob = "\x00".join([model, system, prompt, f"{temperature:g}",
-                        json.dumps(schema, sort_keys=True) if schema else "", variant])
+         variant: str, decoding: str = "") -> str:
+    # `decoding` names server-side settings that change the answer (llm.json_whitespace); it is
+    # left out of the key when empty, so keys made before it existed stay valid.
+    parts = [model, system, prompt, f"{temperature:g}",
+             json.dumps(schema, sort_keys=True) if schema else "", variant]
+    blob = "\x00".join(parts + ([decoding] if decoding else []))
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
@@ -95,7 +98,7 @@ class Client:
     def __init__(self, model: str, api_base: str | None = None, cache_path: Path | None = None,
                  temperature: float = 0.0, concurrency: int = 16, timeout: int = 600,
                  chat_template_kwargs: dict[str, Any] | None = None, logprobs: bool = True,
-                 api_key: str | None = None):
+                 api_key: str | None = None, decoding: str = ""):
         self.model = model
         self.api_base = (api_base or os.environ.get("TORNADO_LLM_BASE", "http://127.0.0.1:18000/v1")).rstrip("/")
         self.temperature = temperature
@@ -103,6 +106,7 @@ class Client:
         self.timeout = timeout
         self.chat_template_kwargs = chat_template_kwargs or {}
         self.logprobs = logprobs
+        self.decoding = decoding
         self._session = requests.Session()
         self._session.headers.update({"Authorization": f"Bearer {api_key or os.environ.get('TORNADO_LLM_API_KEY', 'EMPTY')}"})
         self._lock = threading.Lock()
@@ -132,7 +136,8 @@ class Client:
     def complete(self, system: str, prompt: str, schema: dict[str, Any] | None, max_tokens: int,
                  variant: str = "", temperature: float | None = None) -> Answer:
         temp = self.temperature if temperature is None else temperature
-        key = _key(self.model, system, prompt, temp, schema, variant)
+        key = _key(self.model, system, prompt, temp, schema, variant,
+                   self.decoding if schema is not None else "")
         with self._lock:
             hit = self._cache.get(key)
         if hit is not None:
@@ -338,4 +343,14 @@ def from_settings(settings, model: str, cache_path: Path | None) -> Client:
     return Client(model, api_base=os.environ.get(llm["api_base_env"], llm["api_base_default"]),
                   cache_path=cache_path, temperature=float(llm["temperature"]),
                   concurrency=int(llm["concurrency"]), timeout=int(llm["timeout_s"]),
-                  chat_template_kwargs=dict(llm.get("chat_template_kwargs", {})))
+                  chat_template_kwargs=chat_template_kwargs(settings, model),
+                  decoding=f"json_whitespace={llm['json_whitespace']}" if llm.get("json_whitespace") else "")
+
+
+def chat_template_kwargs(settings, model: str) -> dict[str, Any]:
+    """The candidate's own ``chat_template_kwargs`` if it has the key, else the ``[llm]`` default."""
+    llm = settings["llm"]
+    for c in llm.get("candidates", []):
+        if c.get("served") == model and "chat_template_kwargs" in c:
+            return dict(c["chat_template_kwargs"])
+    return dict(llm.get("chat_template_kwargs", {}))

@@ -115,9 +115,19 @@ adjudicator_model = "PLACEHOLDER"
 # reasoning trace stops the run (llm.ThinkingOn). Check per family in the D4 screen
 # that this key is the one its chat template reads.
 chat_template_kwargs = { enable_thinking = false }
+# A candidate's own `chat_template_kwargs` replaces this one: Ministral 3 runs in vLLM's
+# Mistral tokenizer mode, which has no chat template and rejects the field (400, D4 screen
+# 2 Dec 2026); it has no reasoning mode to turn off, and ThinkingOn still guards the answers.
+# FIXED (D4, 2 Dec 2026): no free whitespace inside schema-constrained JSON. The schema grammar
+# otherwise allows any whitespace between tokens, and Gemma 4 E4B and 31B filled 57 of 160
+# screen answers with whitespace up to max_tokens (98-99 % of the text) where the grammar
+# forbade the token they wanted. Set on the server (docker/locref/compose.yaml,
+# --structured-outputs-config); this value is part of every cache key, so answers made with
+# and without it are never mixed.
+json_whitespace = "none"
 
 # Candidate models for the D4 screen (guide §3): official repositories, BF16 weights, pinned
-# commits (Hugging Face API, 2 Dec 2026). Record only — no code reads this list; the served id
+# commits (Hugging Face API, 2 Dec 2026). Code reads only `chat_template_kwargs` here; the served id
 # goes into docker/locref/vllm.env (LOCREF_NAME) and, once chosen, into extractor_model above.
 # `thinking_off` says whether the chat template can turn reasoning off (our FIXED rule).
 # Inkling 2 Mini is dropped: no official BF16 release (guide §3). Muse Glimmer 30B and K2
@@ -156,6 +166,7 @@ revision = "e4cc03482199411cf0051723b3303e2c6a93c8b6"
 params_b = 13.9                       # BF16; Apache-2.0
 thinking_off = "no reasoning mode (instruct model)"
 vllm_extra_args = "--tokenizer-mode mistral --config-format mistral --load-format mistral"
+chat_template_kwargs = {}           # Mistral tokenizer mode: no chat template (see [llm])
 [[llm.candidates]]
 name = "K2 Horizon 7B"
 served = "locref-k2-horizon-7b"
