@@ -30,6 +30,9 @@ services:
       HF_HOME: /hf
       HOME: /tmp/locref-home
       HF_TOKEN: ${HF_TOKEN:-}
+      # nvidia-smi numbers GPUs by PCI bus; CUDA numbers them fastest-first unless told
+      # otherwise. PCI order makes LOCREF_GPUS mean the GPUs vllm.sh checked.
+      CUDA_DEVICE_ORDER: PCI_BUS_ID
       CUDA_VISIBLE_DEVICES: ${LOCREF_GPUS:-0,1}
     command: >
       --model ${LOCREF_MODEL:?set LOCREF_MODEL} --revision ${LOCREF_REVISION:?set LOCREF_REVISION}

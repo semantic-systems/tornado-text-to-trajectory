@@ -41,6 +41,11 @@ case "${1:-}" in
     if ss -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$port\$"; then
       echo "port $port is in use (ss -ltn); choose another LOCREF_PORT" >&2; exit 2
     fi
+    echo "GPUs on this server (index, name, memory in use, processes):"
+    nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv,noheader
+    nvidia-smi --query-compute-apps=gpu_bus_id,pid,used_memory --format=csv,noheader 2>/dev/null \
+      | while IFS=, read -r bus pid mem; do
+          echo "  process $pid ($(ps -o user= -p "$pid" 2>/dev/null || echo '?')) on $bus:$mem"; done
     busy=0
     for g in ${LOCREF_GPUS//,/ }; do
       used=$(nvidia-smi --id="$g" --query-gpu=memory.used --format=csv,noheader,nounits | tr -d ' ')
@@ -63,7 +68,8 @@ case "${1:-}" in
   logs)   dc logs -f --tail 100 vllm ;;
   models) curl -sf -H "Authorization: Bearer $LOCREF_API_KEY" "http://127.0.0.1:$port/v1/models" \
             | python3 -m json.tool || { echo "no answer on 127.0.0.1:$port (still loading? $0 logs)" >&2; exit 1; } ;;
-  env)    echo "export TORNADO_LLM_BASE=http://127.0.0.1:$port/v1"
+  env)    echo "export TORNADO_DATA_DIR=$TORNADO_DATA_DIR"
+          echo "export TORNADO_LLM_BASE=http://127.0.0.1:$port/v1"
           echo "export TORNADO_LLM_API_KEY=$LOCREF_API_KEY" ;;
   *)      sed -n '2,13p' "$0"; exit 2 ;;
 esac
