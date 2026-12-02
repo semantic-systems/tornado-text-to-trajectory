@@ -34,6 +34,10 @@ import requests
 MAX_ATTEMPTS = 4
 
 
+
+# Our vLLM servers serve every model under a name with this prefix (docker/locref/vllm.sh).
+SERVED_PREFIX = "locref-"
+
 class LLMError(RuntimeError):
     pass
 
@@ -93,7 +97,7 @@ class Client:
                  chat_template_kwargs: dict[str, Any] | None = None, logprobs: bool = True,
                  api_key: str | None = None):
         self.model = model
-        self.api_base = (api_base or os.environ.get("TORNADO_LLM_BASE", "http://127.0.0.1:8000/v1")).rstrip("/")
+        self.api_base = (api_base or os.environ.get("TORNADO_LLM_BASE", "http://127.0.0.1:18000/v1")).rstrip("/")
         self.temperature = temperature
         self.concurrency = concurrency
         self.timeout = timeout
@@ -112,11 +116,16 @@ class Client:
         return [m["id"] for m in r.json().get("data", [])]
 
     def check_model(self) -> None:
+        if not self.model.startswith(SERVED_PREFIX):
+            raise LLMError(f"served model id {self.model!r} must start with {SERVED_PREFIX!r}, so this "
+                           "client can never mistake another user's vLLM server for ours")
         try:
             served = self.served_models()
         except requests.RequestException as exc:
-            raise LLMError(f"cannot reach {self.api_base} ({exc}); forward the port: "
-                           "ssh -N -L 8000:localhost:8000 you@server") from exc
+            port = (self.api_base.split("://", 1)[-1].split("/", 1)[0].rpartition(":")[2] or "18000")
+            raise LLMError(f"cannot reach {self.api_base} ({exc}); start it (docker/locref/vllm.sh up), "
+                           f"set TORNADO_LLM_BASE and TORNADO_LLM_API_KEY (eval \"$(docker/locref/vllm.sh env)\"), "
+                           f"or forward the port: ssh -N -L {port}:127.0.0.1:{port} you@server") from exc
         if self.model not in served:
             raise LLMError(f"model {self.model!r} is not served at {self.api_base} (serves {served})")
 

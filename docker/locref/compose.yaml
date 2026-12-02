@@ -1,28 +1,47 @@
-# One-command setup for the location reference recognition pipeline.
+# vLLM server and pipeline container for location reference recognition.
 #
-#   export LOCREF_MODEL=<hf repo of the model>   LOCREF_REVISION=<commit>
-#   export LOCREF_NAME=<served id, exactly as in config.toml [llm]>
-#   export VLLM_IMAGE=vllm/vllm-openai:<pinned tag>  TORNADO_DATA_DIR=/path/to/data
-#   docker compose -f docker/locref/compose.yaml up -d vllm
-#   docker compose -f docker/locref/compose.yaml run --rm pipeline scripts/69_run_locref.py --input ... --out ...
+# Start and stop it with docker/locref/vllm.sh (up | down | status | logs | models | env),
+# which reads docker/locref/vllm.env and sets the variables below. On a server shared with
+# other vLLM users, everything here is kept apart from theirs:
+#   - compose project, container names and labels carry your user name (LOCREF_OWNER);
+#   - the API port is your own (LOCREF_PORT, default 18000) and bound to 127.0.0.1 only;
+#   - only the GPUs you name are used (LOCREF_GPUS) — vllm.sh refuses to start while
+#     another process holds memory on them;
+#   - the server requires your API key (LOCREF_API_KEY, kept in ~/.config/locref), so nobody
+#     else's client talks to it by accident, and its served model name starts with "locref-",
+#     which our client checks, so ours never talks to theirs;
+#   - the container runs as your user, so the Hugging Face cache stays owned by you.
 #
-# Build the member images first (Dockerfile.member-*). Both L40S GPUs go to vLLM
-# (tensor parallel 2, BF16); members run one at a time on the GPUs between LLM jobs.
 # --max-logprobs 20: the option-probability readout asks for the top 20 tokens.
 # --max-model-len: the longest corpus article is ~17,000 words (~23,000 tokens).
+name: locref-${LOCREF_OWNER:?run through docker/locref/vllm.sh}
+
 services:
   vllm:
     image: ${VLLM_IMAGE:?set VLLM_IMAGE to a pinned vllm/vllm-openai tag}
+    container_name: locref-vllm-${LOCREF_OWNER}
+    labels:
+      org.locref.owner: ${LOCREF_OWNER}
+      org.locref.project: tornado-text-to-trajectory
+      org.locref.model: ${LOCREF_NAME:?set LOCREF_NAME}
+    user: "${LOCREF_UID:?}:${LOCREF_GID:?}"
+    environment:
+      HF_HOME: /hf
+      HOME: /tmp/locref-home
+      HF_TOKEN: ${HF_TOKEN:-}
+      CUDA_VISIBLE_DEVICES: ${LOCREF_GPUS:-0,1}
     command: >
       --model ${LOCREF_MODEL:?set LOCREF_MODEL} --revision ${LOCREF_REVISION:?set LOCREF_REVISION}
-      --served-model-name ${LOCREF_NAME:?set LOCREF_NAME}
-      --dtype bfloat16 --tensor-parallel-size 2 --enable-prefix-caching
+      --served-model-name ${LOCREF_NAME}
+      --api-key ${LOCREF_API_KEY:?run through docker/locref/vllm.sh}
+      --dtype bfloat16 --tensor-parallel-size ${LOCREF_TP:-2} --enable-prefix-caching
+      --gpu-memory-utilization ${LOCREF_GPU_UTIL:-0.90}
       --max-model-len ${LOCREF_MAX_LEN:-32768}
       --max-logprobs 20 --seed 0
-    ports: ["8000:8000"]
-    ipc: host
+    ports: ["127.0.0.1:${LOCREF_PORT:-18000}:8000"]
+    shm_size: 16gb
     volumes:
-      - ${HF_CACHE:-~/.cache/huggingface}:/root/.cache/huggingface
+      - ${HF_CACHE:?set HF_CACHE}:/hf
     deploy:
       resources:
         reservations:
@@ -30,13 +49,19 @@ services:
 
   pipeline:
     image: locref-pipeline:0.1
+    container_name: locref-pipeline-${LOCREF_OWNER}
+    labels:
+      org.locref.owner: ${LOCREF_OWNER}
+      org.locref.project: tornado-text-to-trajectory
     # The data directory is mounted at the SAME path as on the host: member
     # containers are started through the host's Docker socket, so the paths the
     # pipeline passes to `docker run -v` must be host paths.
     environment:
       TORNADO_LLM_BASE: http://vllm:8000/v1
+      TORNADO_LLM_API_KEY: ${LOCREF_API_KEY}
       TORNADO_DATA_DIR: ${TORNADO_DATA_DIR:?set TORNADO_DATA_DIR}
     volumes:
       - ${TORNADO_DATA_DIR}:${TORNADO_DATA_DIR}
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on: [vllm]
+    profiles: [pipeline]

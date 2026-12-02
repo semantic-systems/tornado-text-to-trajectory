@@ -37,3 +37,6 @@ scripts/fetch.log
 
 # GazPNE2 model files placed by hand before building its member image (not redistributable here)
 /docker/locref/gazpne2/
+
+# Your vLLM settings (docker/locref/vllm.env.example is the template)
+/docker/locref/vllm.env

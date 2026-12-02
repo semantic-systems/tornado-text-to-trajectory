@@ -1425,6 +1425,16 @@ def locref_member_spans_repair_only_normalised_forms() -> None:
     assert st == {"normalised_repaired": 4, "dropped_mismatch": 2}, st
 
 
+def locref_client_refuses_names_without_our_prefix() -> None:
+    """On a shared server our client only talks to a model served as locref-* (vllm.sh)."""
+    from tornado_dataset.locref.llm import Client, LLMError
+    try:
+        Client("Qwen3.8-27B", api_base="http://127.0.0.1:9/v1").check_model()
+        raise AssertionError("a model name without the locref- prefix was accepted")
+    except LLMError as exc:
+        assert "must start with" in str(exc), exc
+
+
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
     from tornado_dataset.locref.splits import draw
     ids = [f"d{i}" for i in range(100)]
@@ -1649,6 +1659,7 @@ for name, fn in [
     ("locref: member commands parse in the member CLI", locref_member_commands_parse_in_the_member_cli),
     ("locref: member errors fail the run", locref_member_errors_fail_the_run),
     ("locref: member spans repair only normalised forms", locref_member_spans_repair_only_normalised_forms),
+    ("locref: client refuses names without our prefix", locref_client_refuses_names_without_our_prefix),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),

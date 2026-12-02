@@ -7,7 +7,7 @@ and the parsed mentions are written per dataset part. Reports the share of
 schema-valid answers (exit criterion of phase 5: 100% on development
 articles), truncations, and throughput.
 
-    ssh -N -L 8000:localhost:8000 you@gpu-server          # vLLM serving the model
+    eval "$(docker/locref/vllm.sh env)"                   # our vLLM server (docker/locref/vllm.sh up)
     python scripts/63_run_llm_extractor.py --model <served id> --datasets lgl harvey2017 --part dev
     python scripts/63_run_llm_extractor.py --model <id> screen --per-dataset 20   # D4 screen subset
 

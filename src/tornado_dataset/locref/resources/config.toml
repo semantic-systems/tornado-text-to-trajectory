@@ -96,7 +96,7 @@ labels = ["LOC"]
 # ── D4 LLM configuration (steps 2a, 6, 7) ──────────────────────────────────
 [llm]
 api_base_env = "TORNADO_LLM_BASE"     # OpenAI-compatible vLLM server
-api_base_default = "http://127.0.0.1:8000/v1"
+api_base_default = "http://127.0.0.1:18000/v1"   # LOCREF_PORT in docker/locref/vllm.env
 temperature = 0.0                     # FIXED: greedy decoding (guide §2)
 require_schema = true                 # FIXED: a model without constrained decoding is excluded (D4)
 dtype = "bfloat16"                    # FIXED: unquantised BF16 (guide §3, Precision)
@@ -106,7 +106,8 @@ max_tokens_extract = 4096
 max_tokens_adjudicate = 1024
 max_tokens_roles = 2048
 # Served model ids for the two roles. PLACEHOLDER until D4 selects them; the
-# id must be exactly what the vLLM server reports at /v1/models.
+# id must be exactly what the vLLM server reports at /v1/models, and start with
+# "locref-" (LOCREF_NAME in docker/locref/vllm.env; llm.SERVED_PREFIX).
 extractor_model = "PLACEHOLDER"
 adjudicator_model = "PLACEHOLDER"
 # FIXED (D4): reasoning (thinking) mode off for every model, so all run as greedy

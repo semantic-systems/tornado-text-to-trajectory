@@ -54,7 +54,8 @@ Sample and annotate disaster news, then run the same frozen release on it once.
 
 ## Track A — the standard task
 
-Run on the GPU server, with vLLM serving the model (BF16, both L40S, thinking off).
+Run on the GPU server, with vLLM serving the model (BF16, both L40S, thinking off; see
+"Serving a model with vLLM" below).
 `<id>` is the served model id.
 
 ```bash
@@ -181,6 +182,30 @@ and weights; members then run with `--network none`, one container per dataset p
 If `docker build` fails on permission, your account needs to be in the server's `docker`
 group (ask the administrator); `--gpus all` needs the NVIDIA container toolkit, which
 `docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi` checks.
+
+## Serving a model with vLLM on a shared server (part D)
+
+`docker/locref/vllm.sh` runs this project's own vLLM server, kept apart from other users':
+compose project, container (`locref-vllm-<you>`) and labels carry your user name; the port
+(`LOCREF_PORT`, default 18000) is bound to 127.0.0.1; only the GPUs you name are used, and
+`up` refuses GPUs that hold memory, a taken port, or a served name without the `locref-`
+prefix; the server requires an API key created once in `~/.config/locref/vllm_api_key`;
+the container runs as you, so the Hugging Face cache stays yours. The client refuses any
+model id without the `locref-` prefix (`llm.SERVED_PREFIX`), so it cannot use someone
+else's server by mistake. (The key keeps clients apart; it is not a secret from people who
+can run `docker inspect`, which on a Docker host means root-equivalent users.)
+
+1. `cp docker/locref/vllm.env.example docker/locref/vllm.env` and fill it in: pinned
+   `VLLM_IMAGE`, the candidate's `LOCREF_MODEL` / `LOCREF_REVISION`, `LOCREF_NAME=locref-…`
+   (also its id in `config.toml`), free GPUs (`nvidia-smi`), a free port (`ss -ltn`).
+2. Gated models (Gemma): accept the licence on huggingface.co, then
+   `HF_HOME=<HF_CACHE> huggingface-cli login` once (or set `HF_TOKEN`).
+3. `docker/locref/vllm.sh up`, then `vllm.sh logs` until "Application startup complete",
+   then `vllm.sh models` lists `locref-…`.
+4. In the shell that runs the pipeline: `eval "$(docker/locref/vllm.sh env)"`. From a laptop:
+   `ssh -N -L 18000:127.0.0.1:18000 you@server` and the same two exports.
+5. Next candidate: `vllm.sh down`, change the three model lines, `vllm.sh up`.
+   `vllm.sh status` shows only your containers.
 
 ## Track B — the new disaster-news data
 
