@@ -3,6 +3,10 @@
 #
 #   docker/locref/screen_all.sh            screen every candidate not screened yet
 #   docker/locref/screen_all.sh --redo     screen all of them again (answers come from the cache)
+#   docker/locref/screen_all.sh --prompts [served names]
+#                                          screen nothing: write each model's request and the prompt
+#                                          after its chat template for the first screen article of
+#                                          every dataset (63 show-prompt; outputs/locref/prompts/)
 #
 # For each candidate that is not excluded ([[llm.candidates]] without `excluded`): stop our
 # vLLM server, start it with that model (repository, commit, served name and extra flags from
@@ -18,7 +22,12 @@ repo=$(cd "$here/../.." && pwd)
 py="$repo/.venv/bin/python"
 per_dataset=${PER_DATASET:-20}
 wait_minutes=${WAIT_MINUTES:-45}
-redo=0; [ "${1:-}" = "--redo" ] && redo=1
+redo=0 prompts=0 only=()
+for arg in "$@"; do
+  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; locref-*) only+=("$arg") ;;
+    *) echo "unknown argument: $arg" >&2; exit 2 ;; esac
+done
+datasets=(geowebnews harvey2017 fgloctweet gandr)
 logs=~/locref_screen_logs; mkdir -p "$logs"
 base_env=${LOCREF_ENV:-$here/vllm.env}
 [ -f "$base_env" ] || { echo "missing $base_env (copy vllm.env.example)" >&2; exit 2; }
@@ -54,7 +63,8 @@ screened=() failed=()
 
 for c in "${cands[@]}"; do
   IFS='|' read -r name hf rev extra <<<"$c"
-  if [ "$redo" = 0 ] && done_ok "$name"; then
+  if [ "${#only[@]}" -gt 0 ] && ! printf '%s\n' "${only[@]}" | grep -qx "$name"; then continue; fi
+  if [ "$prompts" = 0 ] && [ "$redo" = 0 ] && done_ok "$name"; then
     echo "== $name: already screened, skipped"; screened+=("$name"); continue
   fi
   echo "== $name ($hf @ ${rev:0:7}) — $(date '+%H:%M')"
@@ -90,6 +100,15 @@ for c in "${cands[@]}"; do
     fi
     continue
   fi
+  if [ "$prompts" = 1 ]; then
+    ok=1
+    for ds in "${datasets[@]}"; do
+      (cd "$repo" && "$py" scripts/63_run_llm_extractor.py --model "$name" show-prompt \
+          --dataset "$ds" --per-dataset "$per_dataset") 2>&1 | tee -a "$logs/$name.log" | sed 's/^/   /' || ok=0
+    done
+    if [ "$ok" = 1 ]; then screened+=("$name"); else failed+=("$name"); fi
+    continue
+  fi
   echo "   serving; screening — $(date '+%H:%M')"
   if (cd "$repo" && "$py" scripts/63_run_llm_extractor.py --model "$name" screen \
         --per-dataset "$per_dataset") 2>&1 | tee -a "$logs/$name.log"; then
@@ -101,9 +120,9 @@ done
 
 "$here/vllm.sh" down >/dev/null 2>&1 || true
 echo "== our vLLM server is stopped — $(date '+%H:%M')"
-echo "screened: ${screened[*]:-none}"
+echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || echo 'screened:') ${screened[*]:-none}"
 echo "failed:   ${failed[*]:-none}"
-if [ "${#screened[@]}" -gt 0 ]; then
+if [ "$prompts" = 0 ] && [ "${#screened[@]}" -gt 0 ]; then
   systems=(); for n in "${screened[@]}"; do systems+=("llm:$n"); done
   (cd "$repo" && "$py" scripts/66_score_locref.py recognition --part screen \
       --datasets geowebnews harvey2017 fgloctweet gandr --systems "${systems[@]}" --out screen_all) \
