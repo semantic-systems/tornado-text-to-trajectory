@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Run the D4 screen for every candidate in config.toml, one after another, unattended.
+#
+#   docker/locref/screen_all.sh            screen every candidate not screened yet
+#   docker/locref/screen_all.sh --redo     screen all of them again (answers come from the cache)
+#
+# For each candidate that is not excluded ([[llm.candidates]] without `excluded`): stop our
+# vLLM server, start it with that model (repository, commit, served name and extra flags from
+# config.toml; everything else from docker/locref/vllm.env), wait until it serves the model,
+# run `63_run_llm_extractor.py ... screen`, and go on. A model whose server does not come up
+# is logged and skipped. At the end our server is stopped (the GPUs are free for others), and
+# all screened candidates are scored together (66 recognition --part screen).
+#
+# Run it inside tmux. Logs: ~/locref_screen_logs/<served name>.log
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+py="$repo/.venv/bin/python"
+per_dataset=${PER_DATASET:-20}
+wait_minutes=${WAIT_MINUTES:-45}
+redo=0; [ "${1:-}" = "--redo" ] && redo=1
+logs=~/locref_screen_logs; mkdir -p "$logs"
+base_env=${LOCREF_ENV:-$here/vllm.env}
+[ -f "$base_env" ] || { echo "missing $base_env (copy vllm.env.example)" >&2; exit 2; }
+
+# candidates: served|hf_id|revision|extra_args, in config order, excluded ones left out
+mapfile -t cands < <("$py" - "$repo/src/tornado_dataset/locref/resources/config.toml" <<'EOF'
+import sys, tomllib
+for c in tomllib.load(open(sys.argv[1], "rb"))["llm"]["candidates"]:
+    if not c.get("excluded"):
+        print("|".join([c["served"], c["hf_id"], c["revision"], c.get("vllm_extra_args", "")]))
+EOF
+)
+
+done_ok() {   # a complete screen: every dataset with all answers valid and confidences present
+  "$py" - "$1" <<'EOF'
+import json, os, sys
+p = os.path.join(os.environ["TORNADO_DATA_DIR"], "interim/locref/llm", sys.argv[1], "summary_screen.json")
+try:
+    d = json.load(open(p))["datasets"]
+except (OSError, KeyError, ValueError):
+    sys.exit(1)
+sys.exit(0 if d and all(v["ok"] == v["articles"] and v["confidence_unavailable"] == 0
+                        for v in d.values()) else 1)
+EOF
+}
+
+tmp_env=$(mktemp "$logs/vllm_env.XXXXXX")
+trap 'rm -f "$tmp_env"' EXIT
+cp "$base_env" "$tmp_env"
+export LOCREF_ENV=$tmp_env
+eval "$("$here/vllm.sh" env)"       # TORNADO_DATA_DIR, TORNADO_LLM_BASE, TORNADO_LLM_API_KEY
+screened=() failed=()
+
+for c in "${cands[@]}"; do
+  IFS='|' read -r name hf rev extra <<<"$c"
+  if [ "$redo" = 0 ] && done_ok "$name"; then
+    echo "== $name: already screened, skipped"; screened+=("$name"); continue
+  fi
+  echo "== $name ($hf @ ${rev:0:7}) — $(date '+%H:%M')"
+  # this model's lines replace the model lines of vllm.env
+  grep -v -E '^(LOCREF_MODEL|LOCREF_REVISION|LOCREF_NAME|LOCREF_EXTRA_ARGS)=' "$base_env" > "$tmp_env"
+  printf 'LOCREF_MODEL=%s\nLOCREF_REVISION=%s\nLOCREF_NAME=%s\nLOCREF_EXTRA_ARGS="%s"\n' \
+    "$hf" "$rev" "$name" "$extra" >> "$tmp_env"
+  "$here/vllm.sh" down >/dev/null 2>&1 || true
+  if ! "$here/vllm.sh" up >>"$logs/$name.log" 2>&1; then
+    echo "   could not start (see $logs/$name.log)"; failed+=("$name"); continue
+  fi
+  owner=$(id -un | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')
+  ready=0
+  for _ in $(seq 1 $((wait_minutes * 6))); do
+    if "$here/vllm.sh" models 2>/dev/null | grep -q "\"$name\""; then ready=1; break; fi
+    state=$(docker inspect -f '{{.State.Status}}' "locref-vllm-$owner" 2>/dev/null || echo gone)
+    [ "$state" = running ] || break
+    sleep 10
+  done
+  docker logs --tail 200 "locref-vllm-$owner" >>"$logs/$name.log" 2>&1 || true
+  if [ "$ready" != 1 ]; then
+    echo "   server did not come up within $wait_minutes min or stopped (see $logs/$name.log)"
+    failed+=("$name"); continue
+  fi
+  echo "   serving; screening — $(date '+%H:%M')"
+  if (cd "$repo" && "$py" scripts/63_run_llm_extractor.py --model "$name" screen \
+        --per-dataset "$per_dataset") 2>&1 | tee -a "$logs/$name.log"; then
+    if done_ok "$name"; then screened+=("$name"); else failed+=("$name"); fi
+  else
+    failed+=("$name")
+  fi
+done
+
+"$here/vllm.sh" down >/dev/null 2>&1 || true
+echo "== our vLLM server is stopped — $(date '+%H:%M')"
+echo "screened: ${screened[*]:-none}"
+echo "failed:   ${failed[*]:-none}"
+if [ "${#screened[@]}" -gt 0 ]; then
+  systems=(); for n in "${screened[@]}"; do systems+=("llm:$n"); done
+  (cd "$repo" && "$py" scripts/66_score_locref.py recognition --part screen \
+      --datasets geowebnews harvey2017 fgloctweet gandr --systems "${systems[@]}" --out screen_all) \
+    2>&1 | tee "$logs/scores.log" | tail -5
+fi
+[ "${#failed[@]}" -eq 0 ]
