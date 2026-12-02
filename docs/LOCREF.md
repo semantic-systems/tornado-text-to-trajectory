@@ -303,6 +303,16 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     so its sentence splitting cannot be matched. The evaluation script's setting was fixed in
     `[members.gazpne2] model` before one diagnostic rerun, and is kept for every later run
     whatever that run shows; both runs are reported.
+13. **D4 candidates (2 Dec 2026).** Official repositories at pinned commits, all BF16 and
+    Apache-2.0 (`config.toml` `[[llm.candidates]]`). Ministral 3 14B is taken from Mistral's
+    `-BF16` repository (the plain Instruct repository is FP8) and needs Mistral's vLLM loading
+    flags. Muse Glimmer 30B (reasoning strength low–xhigh) and K2 Horizon 7B (always opens a
+    think block; effort low–high) cannot turn reasoning off and are excluded, so every
+    candidate runs as a greedy single-pass extractor with the same budget: Qwen3.8-27B,
+    Gemma 4 26B-A4B, Ministral 3 14B, Gemma 4 E4B, and Gemma 4 31B — added before any screen
+    result because it is served anyway as the Sieve decision model's base (D7/D8) and passes
+    every hard filter (62.5 GB in BF16, about 25 GB left for the KV cache). Three of the five
+    are Gemma models: their GANDR results carry the family flag.
 
 ## Open items (your decision or a manual step)
 
@@ -310,7 +320,7 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
 |---|---|---|
 | 1 | Decision-model pass threshold (`readout.reference_tolerance`, now 0.01) | phase 1 |
 | 2 | HumSet-467: 7,745 tags in the file vs 8,213 − 205 in the paper — ask the authors | before phase 10 |
-| 3 | Served model ids, HF repository + revision per candidate, pinned vLLM tag; check per family that `enable_thinking=false` is the key its template reads | phase 5 |
+| 3 | ~~Served model ids, HF repository + revision per candidate, pinned vLLM tag~~ (filled 2 Dec: `config.toml` `[[llm.candidates]]`, vLLM v0.34.0 by digest, needs NVIDIA driver ≥ 580). Muse Glimmer 30B and K2 Horizon 7B excluded (2 Dec): no reasoning-off mode in their templates; Gemma 4 31B added (decision 13); five candidates | — |
 | 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
 | 5 | `pip install` pinned `tabpfn` (TabPFN-3.5 weights need licence acceptance) and `tabicl`; record versions in `[stacking]` | phase 6 |
 | 6 | GazPNE2 model zip into `docker/locref/gazpne2/` (BERTweet is rebuilt in the build); nLORE code from its authors (FGLOCTweet: placed and pinned 1 Dec) | phase 4 |
