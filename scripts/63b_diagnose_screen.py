@@ -48,6 +48,16 @@ def main() -> int:
             ok_tok.sort()
             print(f"valid answers: {len(ok_tok)}; output tokens median {statistics.median(ok_tok):.0f}, "
                   f"95th pct {ok_tok[int(0.95 * (len(ok_tok) - 1))]}, max {ok_tok[-1]}")
+        valid = [r for rs in recs.values() for r in rs if r["status"] == "ok"]
+        if valid:
+            n_m = [len(r.get("mentions") or []) for r in valid]
+            print(f"mentions per valid answer: mean {statistics.mean(n_m):.1f}, "
+                  f"empty {sum(n == 0 for n in n_m)} of {len(n_m)}; per dataset: " + ", ".join(
+                      f"{name} {sum(len(r.get('mentions') or []) for r in rs if r['status'] == 'ok')}"
+                      for name, rs in recs.items() if rs))
+            last = [c for c in jsonl(d / "cache_extract.jsonl") if c.get("finish_reason") == "stop"][-3:]
+            for c in last:                      # the newest answers (the cache is appended to)
+                print(f"  newest answer: {(c.get('text') or '')[:200]!r}")
         trunc = {f"{name}:{r['doc_id']}" for name, rs in recs.items() for r in rs if r["status"] == "truncated"}
         truncated_by[m] = trunc
         if trunc:

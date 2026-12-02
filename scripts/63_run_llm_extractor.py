@@ -99,18 +99,24 @@ def show_prompt(a, s, lay: Layout) -> int:
     from tornado_dataset import config
     out = config.OUTPUT_DIR / "locref" / "prompts"                                   # as stage 66
     out.mkdir(parents=True, exist_ok=True)
-    stem = out / f"{client_slug(model)}_{a.dataset}_{slug_id(art['doc_id'])}"
-    write_json(stem.with_suffix(".json"), {"note": f"server decoding: {client.decoding or 'default'}; "
+    stem = f"{client_slug(model)}_{a.dataset}_{slug_id(art['doc_id'])}"   # "qwen3.8": no with_suffix
+    body_path, text_path = out / f"{stem}.json", out / f"{stem}.txt"
+    write_json(body_path, {"note": f"server decoding: {client.decoding or 'default'}; "
                                            "the cache key includes it", "request": payload})
-    print(f"request body: {stem.with_suffix('.json')}")
+    print(f"request body: {body_path}")
     try:
+        served = client.served_models()
+        if model not in served:
+            print(f"no rendered prompt: the server serves {served}, not {model} (screen_all.sh "
+                  "switches models; run this while that model is up)")
+            return 0
         r = client.rendered(payload)
     except Exception as exc:                      # server down, or no /tokenize
         print(f"no rendered prompt ({type(exc).__name__}: {str(exc)[:200]}); start the server "
               "with this model (vllm.sh up) for the text after the chat template")
         return 0
-    stem.with_suffix(".txt").write_text(r["text"], encoding="utf-8")
-    print(f"prompt as the model reads it ({r['prompt_tokens']} tokens): {stem.with_suffix('.txt')}")
+    text_path.write_text(r["text"], encoding="utf-8")
+    print(f"prompt as the model reads it ({r['prompt_tokens']} tokens): {text_path}")
     return 0
 
 
