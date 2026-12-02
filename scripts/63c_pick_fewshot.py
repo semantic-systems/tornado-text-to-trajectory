@@ -5,7 +5,8 @@
 
 Deterministic: one article per train dataset, in the order GANDR, Harvey2017, FGLOCTweet.
 Within each, the train articles (sorted by id) are shuffled with the split seed; articles
-above 150 words (GANDR) or below 8 words (tweets) are skipped, and the first article is
+above the 25th percentile of the train part's word counts (GANDR; R3.3 as amended on
+2 Dec 2026) or below 8 words (tweets) are skipped, and the first article is
 taken that adds a phenomenon not yet covered, judged on the dataset's gold: a literal
 toponym, an associative toponym, an adjectival toponym, a description with a toponym in it,
 no place at all. If none adds one, the first remaining article is taken.
@@ -29,10 +30,22 @@ from tornado_dataset.locref import settings                           # noqa: E4
 from tornado_dataset.locref.experiments import Layout, load_part      # noqa: E402
 
 ORDER = ("gandr", "harvey2017", "fgloctweet")
-MAX_WORDS = {"gandr": 150}
+MAX_QUANTILE = {"gandr": 0.25}      # R3.3, amended 2 Dec 2026 (was a fixed 150 words)
 MIN_WORDS = {"harvey2017": 8, "fgloctweet": 8}
 PHENOMENA = ("literal toponym", "associative toponym", "adjectival toponym",
              "description with a toponym", "no place")
+
+
+def word_limit(words: list[int], q: float) -> int:
+    """The q-quantile of the word counts, lower nearest rank: sorted(words)[int(q * (n - 1))]."""
+    w = sorted(words)
+    return w[int(q * (len(w) - 1))]
+
+
+def quartiles(words: list[int]) -> str:
+    w = sorted(words)
+    return (f"{len(w)} articles; words min {w[0]}, 25/50/75 % "
+            f"{[w[int(q * (len(w) - 1))] for q in (.25, .5, .75)]}, max {w[-1]}") if w else "no articles"
 
 
 def phenomena(art: dict) -> set[str]:
@@ -64,11 +77,15 @@ def main() -> int:
         arts, _ = load_part(lay, name, "train", purpose="R3 few-shot selection")
         arts = sorted(arts, key=lambda r: r["doc_id"])
         random.Random(seed).shuffle(arts)
-        ok = [a for a in arts if len(a["text"].split()) <= MAX_WORDS.get(name, 10 ** 9)
-              and len(a["text"].split()) >= MIN_WORDS.get(name, 0)]
+        words = [len(a["text"].split()) for a in arts]
+        hi = word_limit(words, MAX_QUANTILE[name]) if name in MAX_QUANTILE and words else 10 ** 9
+        lo = MIN_WORDS.get(name, 0)
+        if name in MAX_QUANTILE:
+            print(f"{name}: length cap {hi} words (the {MAX_QUANTILE[name]:.0%} quantile; {quartiles(words)})")
+        ok = [a for a, n in zip(arts, words) if lo <= n <= hi]
         choice = next((a for a in ok if phenomena(a) - covered), ok[0] if ok else None)
         if choice is None:
-            print(f"{name}: no train article passes the length filter")
+            print(f"{name}: no train article passes the length filter ({lo}..{hi} words; {quartiles(words)})")
             return 2
         new = phenomena(choice) - covered
         covered |= phenomena(choice)

@@ -476,6 +476,12 @@ is seen; a change is a new dated rule with its reason, and both are reported.
    examples chosen so far, judged on the dataset's gold: a literal toponym, an associative
    toponym, an adjectival toponym, a location description with a nested toponym, no place
    at all. If none adds one, the first remaining article is taken.
+   *Amended 2 Dec 2026, before any few-shot result (decided by Kai):* the fixed cap of 150
+   words excluded every GANDR train report (1400 reports, 251–328 words; 25/50/75 %
+   283/291/299). The GANDR cap is now the 25th percentile of the train part's word counts
+   (lower nearest rank, `sorted(w)[int(0.25 · (n − 1))]`), which is 283 words. It follows from
+   the data, not from the candidates, and keeps the example in the shorter quarter; one
+   report adds about 500 tokens to every request. The tweet minimum of 8 words is unchanged.
 4. **Annotation**: the source gold follows each dataset's own scheme (GANDR marks only one
    description per report, FGLOCTweet single-location units), so each example is annotated
    anew by Kai to guidelines v1.0, all mentions, in the extractor's output format. The
@@ -501,8 +507,9 @@ is seen; a change is a new dated rule with its reason, and both are reported.
   articles and would otherwise come from the cache).
 - `screen_all.sh --part dev [ids]`: every model on the development parts with `--fresh`,
   then `66 select`.
-- `63c_pick_fewshot.py`: the R3.3 selection, written to `outputs/locref/fewshot_candidates.jsonl`
-  for annotation.
+- `63c_pick_fewshot.py`: the R3.3 selection (as amended), written to
+  `outputs/locref/fewshot_candidates.jsonl` for annotation; it prints the GANDR cap and the
+  length quartiles, and the quartiles again if the filter leaves nothing.
 
 ## Open items (your decision or a manual step)
 

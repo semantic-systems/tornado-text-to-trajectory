@@ -1540,6 +1540,18 @@ def locref_r1_macro_bootstrap_and_ties() -> None:
     assert lo99 <= lo95 and hi99 >= hi95
 
 
+def locref_r3_length_cap() -> None:
+    """R3.3 as amended: the GANDR cap is the lower-nearest-rank 25th percentile, deterministic."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pick63c", REPO / "scripts" / "63c_pick_fewshot.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert m.MAX_QUANTILE == {"gandr": 0.25}
+    assert m.word_limit([300, 251, 283, 299, 291], 0.25) == 283
+    assert m.word_limit(list(range(1, 1401)), 0.25) == 350
+    assert m.word_limit([7], 0.25) == 7
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1804,6 +1816,7 @@ for name, fn in [
     ("locref: cut-off answers are not reused under a larger limit", locref_cut_off_answers_are_not_reused_under_a_larger_limit),
     ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
     ("locref: R1 macro bootstrap and ties", locref_r1_macro_bootstrap_and_ties),
+    ("locref: R3 length cap", locref_r3_length_cap),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
