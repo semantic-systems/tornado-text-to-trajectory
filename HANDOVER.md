@@ -338,6 +338,16 @@ before any serialisation work.
 
 ### 4. Making the linker more faithful
 
+**Branch `linker-design` (from 2026-12-02): consolidate the linker design here and
+work towards the final design.** It holds the design and its history:
+`docs/linker_design.md` (seven steps from the literature), `docs/linker_regression_questions.md`
+(Kai's regression: step 1 a logistic regression per episode, step 2 a softmax over its
+tornadoes), `docs/methods_linking_v4.md` (methods draft v4, figure from
+`scripts/figures_linking_method_v4.py`) and `docs/meeting_2026-11-29_tasks.md`
+(results for Kai). **To do:** merge these into one final linker design, mark what is
+superseded, then implement it in `text/linking.py`. Temporal tagging is worked on
+apart, on branch `time-extraction-ensemble`.
+
 `src/tornado_dataset/text/linking.py` with `scripts/31_link_articles.py`. Current
 approach: a −14/+3 day window as a cheap shortlist, IDF-weighted toponym matching
 as the decision, corroborating signals (EF rating, casualty counts, dates stated in
