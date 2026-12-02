@@ -68,7 +68,9 @@ def main() -> int:
         truncated_by[m] = trunc
         if trunc:
             print(f"cut off: {len(trunc)} articles: {', '.join(sorted(trunc))}")
-        cache = jsonl(d / "cache_extract.jsonl")
+        # the latest answer per key (an answer cut off under a smaller max_tokens is asked again
+        # under the same key; the client keeps the last one too)
+        cache = list({c.get("key"): c for c in jsonl(d / "cache_extract.jsonl")}.values())
         keys = {r["cache_key"] for rs in recs.values() for r in rs if r.get("cache_key")}
         if keys:                               # only this screen's answers
             cut = [c for c in cache if c.get("key") in keys and c.get("finish_reason") == "length"]

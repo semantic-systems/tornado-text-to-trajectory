@@ -382,6 +382,10 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     only. Every candidate with all screen answers valid, none cut off and confidences present
     goes on to the full development parts, where the extractor is chosen; screen F1 is
     reported, never used to rank (80 articles give confidence intervals several points wide).
+    Result at 8192: Ministral's `geowebnews:0` answer is complete and valid; `geowebnews:299`
+    ran on to the new limit ("India" 166 times in 27,763 characters), a repetition loop of
+    the model. Ministral 3 14B (79 of 80) fails the filter; Qwen3.8-27B, Gemma 4 26B-A4B,
+    Gemma 4 31B and Gemma 4 E4B go on to the development parts.
 
 ## Open items (your decision or a manual step)
 
