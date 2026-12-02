@@ -18,6 +18,7 @@ import importlib
 import io
 import os
 import sys
+import unicodedata
 from typing import Any, Callable, Dict, List
 
 from .protocol import Span, chunks
@@ -102,6 +103,25 @@ def gazpne2_options(spec: str) -> Dict[str, float]:
     return out
 
 
+def gazpne2_index_map(text: str) -> List[int]:
+    """For each character of the text GazPNE2 computes its offsets on, its index in ``text``.
+
+    ``extract_sim`` (GazPNE2 core.py) first replaces U+2019 by an apostrophe, then keeps only
+    the ASCII part of each character's NFKD form (``strip_non_ascii``), before it tokenises
+    and aligns. Its offsets count characters of that ASCII text: every dropped character
+    (curly quotes, dashes, ellipses) moves later offsets left, every expanded one (ligatures)
+    moves them right. NFKD only decomposes, and the combining marks it could reorder are not
+    ASCII, so the string can be transformed one character at a time.
+    """
+    back: List[int] = []
+    for i, ch in enumerate(text):
+        if ord(ch) == 8217:
+            ch = "'"
+        ascii_part = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode("ascii")
+        back.extend([i] * len(ascii_part))
+    return back
+
+
 def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
     """GazPNE2 (Hu et al.), run from its repository checkout (``GAZPNE2_HOME``).
 
@@ -142,10 +162,13 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
                         tag.errors.append({"doc_id": d["doc_id"],
                                            "error": lines[k - 1].strip() if k else ""})
                 sys.stderr.write("".join(l + "\n" for l in lines if l.strip()))
-                for i, (offset, _piece) in enumerate(pieces):
+                for i, (offset, piece) in enumerate(pieces):
+                    back = gazpne2_index_map(piece)
                     for loc in found.get(i, []):
-                        a, b = loc["offset"]
-                        spans.append({"start": offset + a, "end": offset + b + 1,
+                        a, b = loc["offset"]               # inclusive, in GazPNE2's ASCII text
+                        if not (0 <= a <= b < len(back)):
+                            continue                       # left to the protocol's checks
+                        spans.append({"start": offset + back[a], "end": offset + back[b] + 1,
                                       "text": loc["LOC"], "label": "LOC"})
             out.append(spans)
         return out

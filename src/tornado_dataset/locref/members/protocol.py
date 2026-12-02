@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator
@@ -44,10 +45,12 @@ _POSSESSIVE = re.compile(r"['’]s\b", re.IGNORECASE)
 
 
 def _letters_digits(s: str) -> str:
-    """Letters and digits only, lower case, possessive 's removed: the comparison key for a
-    member that returns a normalised form of the span it located ("John School" for
-    "John's School", "23 rd St" for "23rd St", "Harvey 2017" for "#Harvey2017")."""
-    return "".join(c for c in _POSSESSIVE.sub("", s).lower() if c.isalnum())
+    """Letters and digits only, lower case, accents and possessive 's removed: the comparison
+    key for a member that returns a normalised form of the span it located ("John School" for
+    "John's School", "23 rd St" for "23rd St", "Harvey 2017" for "#Harvey2017", "Compiegne"
+    for "Compiègne": GazPNE2 keeps only the ASCII part of each character's NFKD form)."""
+    folded = unicodedata.normalize("NFKD", _POSSESSIVE.sub("", s).lower())
+    return "".join(c for c in folded if c.isalnum() and not unicodedata.combining(c))
 
 
 def checked(text: str, spans: Iterable[Span], stats: dict[str, int],

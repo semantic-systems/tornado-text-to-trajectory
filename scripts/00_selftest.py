@@ -1462,6 +1462,24 @@ def locref_per_model_template_options_and_whitespace_key() -> None:
     assert k != llm._key("m", "s", "p", 0.0, {"a": 1}, "", "json_whitespace=none")
 
 
+def locref_gazpne2_offsets_map_back_from_its_ascii_text() -> None:
+    """GazPNE2 counts offsets in the NFKD-ASCII form of the text (core.py extract_sim): after a
+    dropped “ or — they are shifted. The adapter maps them back; accents compare as equal."""
+    import unicodedata
+    from tornado_dataset.locref.members.adapters import gazpne2_index_map
+    from tornado_dataset.locref.members.protocol import checked
+    text = "“Flooding” hit the city’s ﬁre station — Compiègne"
+    gz = unicodedata.normalize("NFKD", text.replace("\u2019", "'")).encode("ascii", "ignore").decode()
+    back = gazpne2_index_map(text)
+    assert len(back) == len(gz)
+    a = gz.index("Compiegne")
+    span = {"start": back[a], "end": back[a + len("Compiegne") - 1] + 1, "text": "Compiegne"}
+    st = {}
+    out = checked(text, [span], st)
+    assert [o["text"] for o in out] == ["Compiègne"] and st == {"normalised_repaired": 1}, (out, st)
+    assert text[back[gz.index("station")]:].startswith("station")
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1722,6 +1740,7 @@ for name, fn in [
     ("locref: client refuses names without our prefix", locref_client_refuses_names_without_our_prefix),
     ("locref: token logprobs skip the end-of-turn token", locref_token_logprobs_skip_the_end_of_turn_token),
     ("locref: per-model template options; whitespace in the cache key", locref_per_model_template_options_and_whitespace_key),
+    ("locref: GazPNE2 offsets map back from its ASCII text", locref_gazpne2_offsets_map_back_from_its_ascii_text),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),

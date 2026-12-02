@@ -304,7 +304,15 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     reads a preprocessed LGL file that is not published (`data/test_data/formal/lgl_preproceed.json`),
     so its sentence splitting cannot be matched. The evaluation script's setting was fixed in
     `[members.gazpne2] model` before one diagnostic rerun, and is kept for every later run
-    whatever that run shows; both runs are reported.
+    whatever that run shows; both runs are reported. The rerun (0.2) gave 67.4 again, with
+    5,270 spans and 315 dropped by the span check (`dropped_mismatch`), almost all shifted by
+    one or two characters. Cause, in our adapter: GazPNE2 counts its offsets in the NFKD-ASCII
+    form of the text (`core.py` `extract_sim`: U+2019 to an apostrophe, then
+    `strip_non_ascii`), so every dropped character (curly quotes, dashes, ellipses) shifts the
+    later offsets of that piece. The adapter now maps them back character by character
+    (`adapters.gazpne2_index_map`), and the span check compares letters without accents
+    ("Compiegne" for "Compiègne"). A third LGL run measures the member as published, with
+    nothing chosen on the result; all three runs are reported.
 13. **D4 candidates (2 Dec 2026).** Official repositories at pinned commits, all BF16 and
     Apache-2.0 (`config.toml` `[[llm.candidates]]`). Ministral 3 14B is taken from Mistral's
     `-BF16` repository (the plain Instruct repository is FP8) and needs Mistral's vLLM loading
