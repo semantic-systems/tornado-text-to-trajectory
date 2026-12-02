@@ -65,6 +65,12 @@ def cmd_datasets(a, s) -> int:
         print(f"{name:12s} {st.articles} articles, {st.gold - st.dropped} gold spans kept "
               f"({st.repaired} repaired, {st.dropped} dropped), split "
               f"{split_label(split)}")
+        print(f"{'':12s} title {st.with_title}/{st.articles}, date {st.with_date}/{st.articles}"
+              + (f"; {st.date_unparsed} dates not a calendar day, kept raw in meta.date_raw "
+                 f"(e.g. {st.date_unparsed_examples[:3]})" if st.date_unparsed else ""))
+        if not st.with_title and not st.with_date:
+            print(f"{'':12s} no title or date under the known field names (datasets.TITLE_FIELDS, "
+                  "DATE_FIELDS): check the raw file with scripts/61b_inspect_metadata.py")
     write_report(rows, problems, s)
     if problems:
         print(f"{len(problems)} gold spans do not map to their text — exit criterion NOT met")

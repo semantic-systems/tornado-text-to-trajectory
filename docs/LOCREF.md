@@ -247,6 +247,17 @@ The corpus is larger than the guide's planning figures: LexisNexis 24,917 articl
 words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide §1/§7: 12 M,
 24 k). The longest articles have 13,855 and 17,041 words.
 
+Article metadata (`scripts/61b_inspect_metadata.py`, 2 Dec 2026): every title and date the
+raw files hold reaches the step-1 records; nothing is lost in parsing. Titles: LGL 588/588,
+TR-News 118/118, GeoWebNews 200/200, none in the other datasets. Dates: LGL 588/588 and
+TR-News 106/118, from `<dltime>`. In LGL that is the feed's download time ("2009-03-20
+12:24:52-05"; the example's URL carries the same day), cut to the day. GeoVirus has only a
+Wikinews URL, GeoWebNews a link (some with year and month in the path, not used: a date
+taken from a URL would be ours, not the dataset's), GANDR the generation parameters (the
+hazard is kept in `meta`), HumSet, Harvey2017 and FGLOCTweet nothing besides text and
+annotations. The target corpus (LexisNexis, Media Cloud) has a title and a publication date
+for every article, so the development data cannot show whether a model uses the date.
+
 ## Decisions taken in the code that you should check
 
 1. **Survey reproduction target**: the survey counted 5,057 LGL toponyms where the file has
@@ -386,6 +397,23 @@ words and Media Cloud 32,272 / 16.6 M (37.9 M words before deduplication; guide 
     ran on to the new limit ("India" 166 times in 27,763 characters), a repetition loop of
     the model. Ministral 3 14B (79 of 80) fails the filter; Qwen3.8-27B, Gemma 4 26B-A4B,
     Gemma 4 31B and Gemma 4 E4B go on to the development parts.
+19. **Article metadata and empty prompt lines (2 Dec 2026, decided by Kai).** The prompts no
+    longer show a title or date line when the field is empty (`extract.OMIT_WHEN_EMPTY`,
+    applied by `fill` to every prompt: extractor, adjudicator, roles, readouts); before, the
+    model saw `Title:` and `Date:` with nothing after them for most development articles.
+    Ingest is robust for any future dataset: every reader looks up its title and date under
+    a list of common field names (`datasets.TITLE_FIELDS`, `DATE_FIELDS`, first non-empty
+    wins, the source field kept as `meta.date_field`); titles are NFC with whitespace
+    collapsed; dates become one calendar day, YYYY-MM-DD, from ISO 8601 (with time and zone),
+    YYYYMMDD, YYYY/MM/DD, RFC 2822, month names or Unix time, as written in the source (no
+    time-zone conversion). Ambiguous or impossible dates ("03/04/2019", "2009-02-30", a year
+    alone) are not guessed: the date stays empty and the value is kept in `meta.date_raw`.
+    Stage 61 reports titles, dates and unparsed dates per dataset and points to
+    `61b_inspect_metadata.py` when a dataset has neither. Existing records keep their dates
+    (LGL's `dltime` gives the same day as before); splits are unchanged (they depend on ids
+    only). The four shortlisted candidates are screened again with the new prompt rendering;
+    the screen F1 table could be read before this decision, which concerns missing metadata,
+    not scores, and screen F1 ranks nothing (decision 18).
 
 ## Open items (your decision or a manual step)
 

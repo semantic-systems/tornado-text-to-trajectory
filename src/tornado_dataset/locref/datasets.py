@@ -24,10 +24,13 @@ scorer prints that mapping with every table.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -242,6 +245,10 @@ class IngestStats:
     nfc_changed: int = 0
     repair_shifts: dict[int, int] = field(default_factory=dict)
     dropped_examples: list[dict[str, Any]] = field(default_factory=list)
+    with_title: int = 0
+    with_date: int = 0
+    date_unparsed: int = 0                     # a date value that is not a calendar day (kept raw)
+    date_unparsed_examples: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {k: v for k, v in self.__dict__.items()}
@@ -263,6 +270,89 @@ def _repair(text: str, start: int, end: int, phrase: str) -> tuple[int, int] | N
     if len(best) != 1:
         return None
     return best[0], best[0] + len(phrase)
+
+
+# Field names under which a source may hold an article's title and date, in order of
+# preference. Every reader looks its fields up through `metadata`, so a new dataset whose
+# records use any of these names gets its title and date without a reader change.
+TITLE_FIELDS = ("title", "headline", "heading", "head", "subject")
+DATE_FIELDS = ("date", "pub_date", "publish_date", "publication_date", "published",
+               "published_at", "pubdate", "datePublished", "created_at", "timestamp",
+               "dltime")                      # dltime: LGL/TR-News download time (61b)
+_MONTH_NAME_FORMATS = ("%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%d %b %Y", "%B %d %Y",
+                       "%b. %d, %Y", "%A, %B %d, %Y")
+
+
+def metadata(get: Callable[[str], Any]) -> dict[str, Any]:
+    """Title and date of one source record, from the first field name that has a value.
+
+    ``get`` reads a field (``record.get`` for JSON, ``element.findtext`` for XML). The field the
+    date came from is kept as ``date_field``, so a download time is never mistaken for a
+    publication date later."""
+    out: dict[str, Any] = {}
+    for name in TITLE_FIELDS:
+        v = get(name)
+        if v is not None and str(v).strip():
+            out["title"] = v
+            break
+    for name in DATE_FIELDS:
+        v = get(name)
+        if v is not None and str(v).strip():
+            out["date"], out["date_field"] = v, name
+            break
+    return out
+
+
+def clean_title(value: Any) -> str:
+    """NFC, whitespace (also line breaks) collapsed to single spaces, stripped."""
+    if value is None:
+        return ""
+    return " ".join(unicodedata.normalize("NFC", str(value)).split())
+
+
+def iso_date(value: Any) -> str:
+    """The calendar day of a source date as YYYY-MM-DD, or "" if it is not unambiguous.
+
+    Accepts date and datetime objects, ISO 8601 with or without time and time zone
+    ("2009-03-20 12:24:52.002364-05"), YYYYMMDD, YYYY/MM/DD, RFC 2822 ("Tue, 20 Mar 2009
+    12:00:00 GMT"), month names ("March 20, 2009", "20 Mar 2009") and Unix time in seconds
+    or milliseconds. The day is the one written in the source: no time zone is converted.
+    Numeric day/month orders ("03/04/2019") are ambiguous and give "". Years outside
+    1900-2100 give ""."""
+    if value is None:
+        return ""
+    if isinstance(value, dt.datetime):
+        d = value.date()
+    elif isinstance(value, dt.date):
+        d = value
+    else:
+        s = " ".join(str(value).split())
+        d = None
+        if re.fullmatch(r"\d{10}(\d{3})?(\.\d+)?", s):                  # Unix time
+            sec = float(s) / (1000 if len(s.split(".")[0]) == 13 else 1)
+            d = dt.datetime.fromtimestamp(sec, tz=dt.timezone.utc).date()
+        else:
+            m = (re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])", s)
+                 or re.fullmatch(r"(\d{4})(\d{2})(\d{2})", s)
+                 or re.fullmatch(r"(\d{4})/(\d{1,2})/(\d{1,2})", s))
+            if m:
+                try:
+                    d = dt.date(*map(int, m.groups()))
+                except ValueError:
+                    return ""
+            else:
+                try:
+                    d = parsedate_to_datetime(s).date()
+                except (TypeError, ValueError, IndexError):
+                    for fmt in _MONTH_NAME_FORMATS:
+                        try:
+                            d = dt.datetime.strptime(s, fmt).date()
+                            break
+                        except ValueError:
+                            continue
+        if d is None:
+            return ""
+    return d.isoformat() if 1900 <= d.year <= 2100 else ""
 
 
 def article(dataset: str, doc_id: str, text: str, gold: Iterable[dict[str, Any]],
@@ -295,9 +385,20 @@ def article(dataset: str, doc_id: str, text: str, gold: Iterable[dict[str, Any]]
         spans.append(rec)
     spans.sort(key=lambda r: (r["start"], -r["end"]))
     stats.articles += 1
+    title = clean_title(meta.pop("title", None))
+    raw_date = meta.pop("date", None)
+    date = iso_date(raw_date)
+    stats.with_title += bool(title)
+    stats.with_date += bool(date)
+    if not date and raw_date not in (None, "") and str(raw_date).strip():
+        stats.date_unparsed += 1
+        meta["date_raw"] = str(raw_date)
+        if len(stats.date_unparsed_examples) < 10:
+            stats.date_unparsed_examples.append(str(raw_date)[:80])
+    meta = {k: v for k, v in meta.items() if v is not None}
     rec = {"doc_id": f"{dataset}:{doc_id}", "dataset": dataset, "text": norm,
-           "title": meta.pop("title", "") or "", "date": meta.pop("date", "") or "",
-           "source": meta.pop("source", "") or "", "url": meta.pop("url", "") or "",
+           "title": title, "date": date,
+           "source": str(meta.pop("source", "") or ""), "url": str(meta.pop("url", "") or ""),
            "meta": meta, "gold": spans}
     if not omap.identity:
         rec["text_original"] = text
@@ -336,8 +437,7 @@ def read_lgl_like(path: Path, dataset: str) -> tuple[list[dict], IngestStats]:
                                                  if t.find("gaztag") is not None else None)}})
         doc_id = a.get("docid") or f"{i:04d}"
         out.append(article(dataset, doc_id, text, gold, stats,
-                           title=(a.findtext("title") or "").strip(),
-                           date=(a.findtext("dltime") or "").strip()[:10],
+                           **metadata(a.findtext),
                            source=(a.findtext("domain") or "").strip(),
                            url=(a.findtext("url") or "").strip()))
     return out, stats
@@ -353,7 +453,7 @@ def read_geovirus(path: Path) -> tuple[list[dict], IngestStats]:
                  "text": l.findtext("name") or "", "level": "toponym",
                  "source_type": "location", "attrs": {"page": l.findtext("page")}}
                 for l in a.iter("location")]
-        out.append(article("geovirus", f"{i:04d}", text, gold, stats,
+        out.append(article("geovirus", f"{i:04d}", text, gold, stats, **metadata(a.findtext),
                            url=(a.findtext("source") or "").strip(), source="wikinews"))
     return out, stats
 
@@ -375,8 +475,7 @@ def read_geowebnews(path: Path) -> tuple[list[dict], IngestStats]:
                          "source_type": typ,
                          "attrs": {"modifierType": t.findtext("modifierType") or "",
                                    "nonLocational": t.findtext("nonLocational") or ""}})
-        out.append(article("geowebnews", a.get("file"), text, gold, stats,
-                           title=(a.findtext("title") or "").strip(),
+        out.append(article("geowebnews", a.get("file"), text, gold, stats, **metadata(a.findtext),
                            url=(a.findtext("link") or "").strip()))
     return out, stats
 
@@ -409,7 +508,7 @@ def read_humset(path: Path) -> tuple[list[dict], IngestStats]:
         doc = data[key]
         gold = [{"start": t["start"], "end": t["end"], "text": t["text"], "level": "reference",
                  "usage": "literal", "source_type": "literal_toponym"} for t in doc["tags"]]
-        out.append(article("humset467", str(key), doc["text"], gold, stats))
+        out.append(article("humset467", str(key), doc["text"], gold, stats, **metadata(doc.get)))
     return out, stats
 
 
@@ -458,7 +557,7 @@ def read_gandr(path: Path) -> tuple[list[dict], IngestStats]:
                                               "between" if rel == "between" else
                                               "proximity" if rel == "near" else "offset"),
                                           "source_type": rel, "attrs": attrs}]
-        out.append(article("gandr", f"{i:04d}", text, gold, stats,
+        out.append(article("gandr", f"{i:04d}", text, gold, stats, **metadata(r.get),
                            hazard=r.get("natural_disaster"), gandr_anchor=(
                                "bold" if bold_at >= 0 else "first" if start is not None else "absent")))
     stats.repair_shifts = {}

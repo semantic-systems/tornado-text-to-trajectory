@@ -53,8 +53,8 @@ def load_lexisnexis(project_config) -> list[dict[str, Any]]:
             if not body.strip():
                 continue
             out.append(make_article(
-                "lexisnexis", uid, body, [], stats, title=row.get("headline") or "",
-                date=str(row.get("pub_date") or "")[:10], source=row.get("source") or "",
+                "lexisnexis", uid, body, [], stats, title=row.get("headline"),
+                date=row.get("pub_date"), date_field="pub_date", source=row.get("source") or "",
                 corpus="lexisnexis",
                 primary=None if meta is None else meta["primary"],
                 other_hazard=None if meta is None else str(meta["other_hazard"]),
@@ -86,7 +86,8 @@ def load_mediacloud(project_config) -> list[dict[str, Any]]:
             out.append(make_article(
                 "mediacloud", doc_id, rec.get("text") or "", [], stats,
                 title=(meta["title"] if meta is not None else rec.get("title")) or "",
-                date=str(meta["publish_date"])[:10] if meta is not None else "",
+                date=meta["publish_date"] if meta is not None else None,
+                date_field="publish_date" if meta is not None else None,
                 source=meta["media_name"] if meta is not None else "", url=url,
                 corpus="mediacloud", primary=None if meta is None else meta["primary"],
                 other_hazard=None if meta is None else str(meta["other_hazard"])))

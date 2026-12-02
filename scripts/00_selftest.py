@@ -1502,6 +1502,27 @@ def locref_cut_off_answers_are_not_reused_under_a_larger_limit() -> None:
             llm.MAX_ATTEMPTS = saved
 
 
+def locref_article_metadata_and_empty_prompt_lines() -> None:
+    """Title and date: any known field name, one calendar-day format, ambiguous dates kept raw;
+    a prompt never shows an empty "Title:" or "Date:" line (decision 19)."""
+    import datetime as dt
+    from tornado_dataset.locref import datasets as ds
+    from tornado_dataset.locref.extract import fill
+    assert ds.iso_date("2009-03-20 12:24:52.002364-05") == "2009-03-20"      # LGL dltime
+    assert ds.iso_date("Tue, 20 Mar 2009 12:00:00 GMT") == ds.iso_date("March 20, 2009") == "2009-03-20"
+    assert ds.iso_date(dt.datetime(2013, 5, 20, 23, 0)) == "2013-05-20"
+    assert ds.iso_date("03/04/2019") == ds.iso_date("2009-02-30") == ds.iso_date("2019") == ""
+    assert ds.metadata({"headline": " H ", "pub_date": "2017-08-27"}.get) == {
+        "title": " H ", "date": "2017-08-27", "date_field": "pub_date"}
+    st = ds.IngestStats("x")
+    r = ds.article("x", "1", "Moore was hit.", [], st, title=" Storm\n hits ", date="03/04/2019")
+    assert (r["title"], r["date"], r["meta"]["date_raw"]) == ("Storm hits", "", "03/04/2019")
+    assert (st.with_title, st.with_date, st.date_unparsed) == (1, 0, 1)
+    tpl = "Article\nTitle: {title}\nDate: {date}\nText:\n{text}"
+    assert fill(tpl, title="", date="", text="Date: {date}") == "Article\nText:\nDate: {date}"
+    assert fill(tpl, title="T", date="", text="x") == "Article\nTitle: T\nText:\nx"
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
@@ -1764,6 +1785,7 @@ for name, fn in [
     ("locref: per-model template options; whitespace in the cache key", locref_per_model_template_options_and_whitespace_key),
     ("locref: GazPNE2 offsets map back from its ASCII text", locref_gazpne2_offsets_map_back_from_its_ascii_text),
     ("locref: cut-off answers are not reused under a larger limit", locref_cut_off_answers_are_not_reused_under_a_larger_limit),
+    ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
