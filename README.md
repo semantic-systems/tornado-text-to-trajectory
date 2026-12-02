@@ -111,6 +111,7 @@ python scripts/42_analyze_news_time.py # the corpus in time -> news_time_report.
 python scripts/43_corpus_atlas.py --events-only  # all three corpora as a set
 python scripts/44_wikipedia_silver_links.py  # silver links: Wikipedia text + cited news -> tornadoes, via NCEI ids
 python scripts/45_silver_validation_split.py  # frozen 10% validation slice / held-out rest, by episode group
+python scripts/47_temporal_benchmark.py      # regex vs HeidelTime (vs LLM with --llm) on stated dates
 python scripts/figures_wikipedia.py          # figures for docs/WIKIPEDIA.md
 
 # 5x  method studies
