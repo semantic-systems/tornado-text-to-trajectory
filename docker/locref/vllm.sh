@@ -14,7 +14,11 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 env_file=${LOCREF_ENV:-$here/vllm.env}
 [ -f "$env_file" ] || { echo "missing $env_file: copy $here/vllm.env.example and fill it in" >&2; exit 2; }
+shell_data_dir=${TORNADO_DATA_DIR:-}
 set -a; . "$env_file"; set +a
+# the shell's TORNADO_DATA_DIR wins over the settings file, as everywhere else in the project
+export TORNADO_DATA_DIR=${shell_data_dir:-${TORNADO_DATA_DIR:-}}
+[ -n "$TORNADO_DATA_DIR" ] || { echo "set TORNADO_DATA_DIR in $env_file" >&2; exit 2; }
 
 owner=$(id -un | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')
 export LOCREF_OWNER=$owner LOCREF_UID=$(id -u) LOCREF_GID=$(id -g)
