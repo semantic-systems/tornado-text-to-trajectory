@@ -54,9 +54,20 @@ class AlignStats:
     absent_examples: list[str] = field(default_factory=list)
 
 
+def _word_edge(text: str, i: int) -> bool:
+    """May a mention start or end at offset ``i``? Not inside a word or a number; the parts of a
+    joined hashtag or road name count as words ("Houston" in "HoustonFlood", "I10" in "I10E")."""
+    if i <= 0 or i >= len(text):
+        return True
+    a, b = text[i - 1], text[i]
+    return not (a.isalnum() and b.isalnum()) or a.isdigit() != b.isdigit() or (a.islower() and b.isupper())
+
+
 def _find(text: str, s: str, lo: int, hi: int, taken: set[tuple[int, int]]) -> int:
+    """The first free occurrence of ``s`` as whole words ("Africa" is not found in "African")."""
     pos = text.find(s, lo, hi)
-    while pos >= 0 and (pos, pos + len(s)) in taken:
+    while pos >= 0 and ((pos, pos + len(s)) in taken
+                        or not (_word_edge(text, pos) and _word_edge(text, pos + len(s)))):
         pos = text.find(s, pos + 1, hi)
     return pos
 

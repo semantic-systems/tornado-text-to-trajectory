@@ -456,6 +456,20 @@ for every article, so the development data cannot show whether a model uses the 
     parser's prompt ("2 miles north of Moore near I-35"), with the category of the first; a plain
     list of names is separate toponyms. The adjudicator receives the same definitions. The R1 runs
     used v2, so the extractor is selected again with v3 (R5).
+    *Clarified from the error list (R5.4, 3 Dec 2026, before the run):* a toponym has no leading
+    "the" and no final "'s"; names in a hyphenated compound are marked on their own; names of
+    peoples and languages are adjectival toponyms, a name in front of a noun is not adjectival; an
+    address ends before the city; a storm's name is no toponym; associative and adjectival
+    occurrences are listed too. Decided by Kai: a region at the end is not part of a description
+    ("2 km west of Joplin" and "Missouri"), which is the rule for "Joplin, Missouri". Habits of
+    single datasets were not copied (FGLOCTweet "M2 westbound", Harvey2017 whole addresses with
+    city and postal code).
+22. **Placement of the LLM's mentions fixed (3 Dec 2026, before the second selection).** A mention
+    was searched as a plain string, so "Africa" could be placed inside "African" and "US" inside
+    "RUSSIA". It is now placed at whole words only (`align._find`). This changes the scores of the
+    stored v2 answers as well, so the R1 table is computed again from them
+    (`select_dev_v2_placement.*`) and reported beside the original: otherwise the effect of the
+    fix and of the prompt could not be told apart.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
@@ -630,8 +644,11 @@ errors it stopped with no member in 5 of 5 runs, although all members together s
 every benchmark and the survey's counting rule do (guidelines v1.0, definition 2). They are
 linked in two places only:
 
-- *Inside a location description*, step 7 records the link: a CONTAINED_AT relation of
-  Joplin in Missouri (`roles_v1.txt`), in the description's `roles`.
+- *Inside a location description* ("between Joplin, Missouri, and Tulsa"), step 7 records the
+  link: a CONTAINED_AT relation of Joplin in Missouri (`roles_v1.txt`), in the description's
+  `roles`. A region at the end ("2 km west of Joplin, Missouri") is outside the description since
+  3 Dec 2026 (decision 21); it is linked like a standalone toponym, by the rule below, whose A
+  may be a toponym nested in a description.
 - *Standalone toponyms* ("The tornado hit Joplin, Missouri, on Sunday") are not parsed by
   step 7, and the step-8 output (`output_v1`) carries no link between them. This is
   deliberate: the link is not part of recognition, no gold data annotate it, and it is

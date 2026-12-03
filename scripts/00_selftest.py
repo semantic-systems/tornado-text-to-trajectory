@@ -1674,6 +1674,12 @@ def locref_alignment_is_exact_and_monotone() -> None:
     assert spans == [(0, 6, "toponym", None), (d, d + 20, "description", None),
                      (d + 14, d + 20, "toponym", 1), (text.rindex("Joplin"), text.rindex("Joplin") + 6, "toponym", None)], spans
     assert st.absent == 1
+    text = "African leaders left Africa. RUSSIA and the US; HoustonFlood, I10E, exit 105"
+    top = lambda s: {"text": s, "level": "toponym", "usage": "literal", "category": "other",   # noqa: E731
+                     "adjectival": False, "nested": []}
+    c = place_mentions(text, [top(s) for s in ("Africa", "US", "Houston", "I10", "exit 10")])
+    assert [(x.start, x.text) for x in c] == [(text.index("Africa."), "Africa"), (text.index("US;"), "US"),
+                                             (text.index("Houston"), "Houston"), (text.index("I10"), "I10")], c
 
 
 def locref_voting_follows_k_category_weights_and_tau() -> None:
