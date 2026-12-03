@@ -519,6 +519,13 @@ for every article, so the development data cannot show whether a model uses the 
       so 263 (3.3 %) are unexplained. The file is the one the authors' own notebook scores. It is
       used as it is, and the paper reports the difference.
 
+26. **Gemma 4 26B-A4B added as a comparison model (decided by Kai, 3 Dec 2026).** Decided after the
+    R5 scores were known, and before any few-shot, voting or held-out result of the pipeline was
+    looked at. Reason: it is almost four times as fast as Gemma 4 31B (3.2 against 12.2 s per 1,000
+    words), 2.8 points lower (macro), and passes the entry condition. Gemma 4 E4B stays, so no model
+    is dropped because of its result. The comparison models are now Qwen3.8-27B, Gemma 4 26B-A4B and
+    Gemma 4 E4B, all tuned by R4; Gemma 4 31B stays the primary system.
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result
@@ -613,7 +620,7 @@ selects; "Gemma 4 31B" below was written before R5 and is read as R5.5 says.
    (another model family) and Gemma 4 E4B (a small model), each as its own adjudicator (R2).
    All three are tuned by the rules below, with no choice by eye. Qwen3.8-27B is admitted as
    a comparison although it failed R1.3: a cut-off answer counts as an empty answer, and the
-   number of cut-offs is reported.
+   number of cut-offs is reported. *Gemma 4 26B-A4B was added on 3 Dec 2026 (decision 26).*
 2. **Settings**: the grid point with the best development score, which is the one stage 68
    uses (strict toponym F1 + strict description F1). Equal scores: the point that changes the
    fewest current defaults in `config.toml`, then the first in grid order.
@@ -669,6 +676,7 @@ errors it stopped with no member in 5 of 5 runs, although all members together s
 5. **R4 after R5**: the selected model is the primary system. The comparison models are the
    others of Gemma 4 31B, Qwen3.8-27B and Gemma 4 E4B; if Gemma 4 26B-A4B is selected, it takes
    the place of Gemma 4 31B. The adjudicator is each system's own extractor (R2).
+   *Gemma 4 26B-A4B was not selected and was added as a comparison model (decision 26).*
 6. **Kept**: the v2 answers (`dev_prompt_v2.tar.gz` in `interim/locref/llm/`) and the R1 table
    (`select_dev.*`). The new table is `select_dev_extractor_v3.*`.
 
