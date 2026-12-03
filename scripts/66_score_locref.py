@@ -508,7 +508,7 @@ def cmd_select(a, s) -> int:
               "| model | difference | interval | p | p (Holm) | significant |", "|---|---|---|---|---|---|"]
         for m, c in decision["comparisons"].items():
             L.append(f"| {m} | {fmt(c['diff'])} | [{fmt(c['lo'])}, {fmt(c['hi'])}] | "
-                     f"{max(c['p_bootstrap'], 1 / n_boot):.4f} | {c['holm']['p_holm']:.4f} | "
+                     f"{c['p_bootstrap']:.4f} | {c['holm']['p_holm']:.4f} | "
                      f"{'yes' if c['holm']['reject'] else 'no'} |")
     label = "Would be chosen without the entry condition" if a.sensitivity else "Chosen"
     L += ["", f"**{label}: {decision.get('chosen') or 'none yet'}** — {decision['reason']}."]

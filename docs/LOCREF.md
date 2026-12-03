@@ -469,7 +469,11 @@ for every article, so the development data cannot show whether a model uses the 
     "RUSSIA". It is now placed at whole words only (`align._find`). This changes the scores of the
     stored v2 answers as well, so the R1 table is computed again from them
     (`select_dev_v2_placement.*`) and reported beside the original: otherwise the effect of the
-    fix and of the prompt could not be told apart.
+    fix and of the prompt could not be told apart. **Result:** the fix changes little and not the
+    choice. Macro (strict) with v2 answers, before → after: Gemma 4 31B 77.0 → 77.1, Qwen3.8-27B
+    76.4 → 76.7, Gemma 4 26B-A4B 71.7 → 72.1, Gemma 4 E4B 60.8 → 61.4.
+    While reading this table, bootstrap p-values of exactly 0 were found (stored as 0, shown as
+    0.0001); they are now (count + 1) / (resamples + 1), so never 0. No decision changes.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 

@@ -69,6 +69,13 @@ def bootstrap(counts: Sequence[Counts], n: int, seed: int, which: str = "f1",
     return float(np.percentile(v, q)), float(np.percentile(v, 100 - q))
 
 
+def bootstrap_p(diffs: "np.ndarray") -> float:
+    """Two-sided bootstrap p of "no difference". One is added to the count and to the number of
+    resamples (Davison & Hinkley 1997, §4.2), so p is never 0."""
+    k = min(int((diffs <= 0).sum()), int((diffs >= 0).sum()))
+    return min(1.0, 2 * (k + 1) / (len(diffs) + 1))
+
+
 def paired_bootstrap(a: Sequence[Counts], b: Sequence[Counts], n: int, seed: int,
                      which: str = "f1", level: float = 0.95) -> dict[str, float]:
     """Difference stat(a) − stat(b), the same article resamples for both systems."""
@@ -88,10 +95,10 @@ def paired_bootstrap(a: Sequence[Counts], b: Sequence[Counts], n: int, seed: int
     point = float(_stat_vec(A.sum(axis=0, keepdims=True), which)[0]
                   - _stat_vec(B.sum(axis=0, keepdims=True), which)[0])
     diffs = diffs[~np.isnan(diffs)]
-    p = 2 * min((diffs <= 0).mean(), (diffs >= 0).mean())
+    p = bootstrap_p(diffs)
     q = 50 * (1 - level)
     return {"diff": point, "lo": float(np.percentile(diffs, q)),
-            "hi": float(np.percentile(diffs, 100 - q)), "p_bootstrap": float(min(1.0, p)),
+            "hi": float(np.percentile(diffs, 100 - q)), "p_bootstrap": p,
             "level": level}
 
 
@@ -138,7 +145,7 @@ def macro_compare(dist: dict[str, "np.ndarray"], best: str, alpha: float, level:
         if s == best:
             continue
         d = dist[best] - v
-        p = float(min(1.0, 2 * min((d <= 0).mean(), (d >= 0).mean())))
+        p = bootstrap_p(d)
         diff = point[best] - point[s] if point else float(d.mean())
         out[s] = {"diff": float(diff), "lo": float(np.percentile(d, q)),
                   "hi": float(np.percentile(d, 100 - q)), "p_bootstrap": p}
