@@ -27,12 +27,14 @@ decision-check
 
 Every point is scored on the same development articles; nothing here reads a
 test part. ``voting``, ``stack`` and ``escalation`` (in this order, after 64 calibrate and 67)
-write their choice to ``resources/tuned/<model>.json``, which the next stage and stage 69
-read (locref/tuning.py); commit that file with the release.
+write their choice to ``resources/tuned/``, which the next stage and stage 69 read
+(locref/tuning.py); commit these files with the release. Every model is tuned without and with the
+few-shot examples (``<id>+k0``, ``<id>+k3``); ``fewshot`` then decides for all models together.
 
-    python scripts/68_tune_locref.py voting --llm-model <id>
-    python scripts/68_tune_locref.py escalation --llm-model <id>
-    python scripts/68_tune_locref.py stack --llm-model <id>
+    python scripts/68_tune_locref.py voting --llm-model <id>+k0
+    python scripts/68_tune_locref.py stack --llm-model <id>+k0
+    python scripts/68_tune_locref.py escalation --llm-model <id>+k0
+    python scripts/68_tune_locref.py fewshot
     python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id>
     python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
     python scripts/68_tune_locref.py decision-check --decision-model sieve --reference vendor_examples.jsonl
@@ -55,8 +57,8 @@ from tornado_dataset.locref import stacking, stats as st, tuning                
 from tornado_dataset.locref.adjudicate import Adjudicator                            # noqa: E402
 from tornado_dataset.locref.experiments import (DESCRIPTION_SETS, TOPONYM_SETS,  # noqa: E402
                                                  Layout, development_sets, fmt, fmt_ci, gold_spans,
-                                                 load_part, run_ensemble, slug, system_refs,
-                                                 write_json)
+                                                 load_part, read_by_doc, run_ensemble, slug,
+                                                 split_version, system_refs, write_json)
 from tornado_dataset.locref.llm import from_settings                                 # noqa: E402
 from tornado_dataset.locref.pipeline import adjudicate, view                         # noqa: E402
 
@@ -164,8 +166,9 @@ def cmd_voting(a, s) -> int:
 def cmd_escalation(a, s) -> int:
     lay = Layout(s)
     members = list(s["vote"]["members"])
-    model = a.llm_model                                          # R2: the extractor adjudicates
-    client = from_settings(s, model, lay.llm_cache(model, "adjudicate"))
+    model = a.llm_model
+    served = s.require("llm.adjudicator_model")                  # R2: the extractor adjudicates
+    client = from_settings(s, served, lay.llm_cache(served, "adjudicate"))
     client.check_model()
     sets = (a.toponym_sets, a.description_sets)
     metric = "f2" if s.get("vote.operating_point_metric") == "f2" else "f1"
@@ -182,8 +185,8 @@ def cmd_escalation(a, s) -> int:
         res = evaluate(lay, s2, sets, a.part, a.llm_model, members,
                        Adjudicator(s2, client) if trig else None)
         rows.append({"settings": ov, **res})
-        print(json.dumps({"triggers": trig, "margin": margin,
-                          "toponym": res["toponym"], "description": res["description"]}))
+        print(f"triggers {', '.join(trig) or 'none'}, margin {margin}: toponym F1 {fmt(res['toponym']['f1'])}, "
+              f"description F1 {fmt(res['description']['f1'])}", flush=True)
     defaults = {k: s.get(k) for k in rows[0]["settings"]}
     best = tuning.best_point(rows, defaults, metric)
     test = tuning.keep_component([{x: r[x]["_counts"] for x in ("toponym", "description")} for r in rows],
@@ -194,7 +197,9 @@ def cmd_escalation(a, s) -> int:
                                  {"rule": "R4.3", "best_point": rows[best]["settings"], **test}))
     name = f"tune_escalation_{slug(model)}_{a.part}"
     write_json(lay.root / "scores" / f"{name}.json", {"rows": without_counts(rows), "best": best,
-                                                      "test": test, "provenance": s.provenance()})
+                                                      "test": test, "provenance": s.provenance(),
+                                                      "final": {x: rows[best if test["use"] else 0][x]["_counts"]
+                                                                for x in ("toponym", "description")}})
     L = [f"# Escalation (D7) — {model}, development F1 against % escalated", "",
          f"Best point: `{json.dumps(rows[best]['settings'])}`; mean F1 of both levels against no "
          f"adjudicator {100 * test['diff']:+.1f} points, p (Holm) = {test['p_holm']:.4f} → "
@@ -268,16 +273,17 @@ def cmd_stack(a, s) -> int:
         for name, (arts, decs) in data.items():
             new = {}
             for x in arts:
-                flags = iter(acc.get(f"{name}|{x['doc_id']}", []))
+                thr, probs = acc.get(f"{name}|{x['doc_id']}", (0.5, []))
+                probs = iter(probs)
                 dd = [stacking_copy(d) for d in decs[x["doc_id"]]]
                 for d in dd:
                     if d.kind == "toponym":
-                        d.accepted = bool(next(flags))
+                        d.accepted = next(probs) >= thr
                 _recheck_descriptions(dd, tau)
                 new[x["doc_id"]] = dd
             for m in cnt:
                 cnt[m] += _counts(arts, new, name, m)
-        res[kind] = {"counts": cnt}
+        res[kind] = {"counts": cnt, "held_out": acc}
     n_boot, bseed = int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
     for kind, r in res.items():
         if "counts" not in r:
@@ -336,12 +342,18 @@ def cmd_stack(a, s) -> int:
             state = stacking.fit_final(choice, rows, sum(n_gold.values()), seed, sources)
             path = lay.root / f"stacker_{slug(a.llm_model)}_{choice}.json"
             stacking.save(path, state)
+            others = []
+            for name in a.description_sets:
+                _, decs, _ = run_ensemble(lay, s0, name, a.part, a.llm_model, members)
+                others += [(f"{name}|{doc}", stacking.features(d, sources))
+                           for doc, dd in decs.items() for d in dd if d.kind == "toponym"]
+            stacking.save_dev(path, state, rows, res[choice]["held_out"], others)
             chosen = {"vote.method": "stack", "vote.stacker": path.name}
             L.append(f"Saved `{path.name}` (threshold {state['threshold']:.3f}).")
         L.append(f"Recorded in `{tuning.record(a.llm_model, 'stack', chosen, {'rule': 'D6', 'choice': choice}).name}`.")
     name = f"stack_{slug(a.llm_model)}_{a.part}"
     write_json(lay.root / "scores" / f"{name}.json",
-               {k: {m: v for m, v in r.items() if m != "counts"} for k, r in res.items()}
+               {k: {m: v for m, v in r.items() if m not in ("counts", "held_out")} for k, r in res.items()}
                | {"choice": choice, "complete": not missing, "provenance": s.provenance()})
     out = config.OUTPUT_DIR / "locref" / f"{name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -501,6 +513,102 @@ def cmd_decision_check(a, s) -> int:
     return 0 if res["ok"] else 1
 
 
+def cmd_ready(a, s) -> int:
+    """Can all stages run unattended? Everything that is missing, at once."""
+    from importlib.metadata import PackageNotFoundError, version
+    import numpy as np
+    lay, gaps = Layout(s), []
+    for m in a.models:
+        for v, how in zip(tuning.versions(m), ("--part dev", "--fewshot")):
+            gaps += [f"{m}: no answers for {d} (docker/locref/screen_all.sh {how} {m})"
+                     for d in a.datasets if not lay.llm(v, d, "dev").exists()]
+    for m in s.member_names():
+        for d in a.datasets:
+            if not lay.member(m, d, "dev").exists():
+                gaps.append(f"{m}: no output for {d} (62 --members {m} --datasets {d} --part dev)")
+    for kind in (k for k in s["stacking"]["models"] if k != "logreg"):
+        want = s["stacking"][f"{kind}_version"]
+        try:
+            have = version(kind)
+        except PackageNotFoundError:
+            have = "not installed"
+        if have != want:
+            gaps.append(f"{kind}: {have}, needed {want} (.venv/bin/python -m pip install {kind}=={want})")
+            continue
+        try:                                             # also downloads the weights on first use
+            X = np.random.default_rng(0).normal(size=(60, 4))
+            stacking.make(kind, 0).fit(X, (X[:, 0] > 0).astype(int)).predict_proba(X[:2])
+        except Exception as exc:
+            gaps.append(f"{kind}: does not run: {type(exc).__name__}: {str(exc)[:300]}")
+    print("\n".join(f"missing — {g}" for g in gaps) or "ready: every model can be tuned")
+    return 2 if gaps else 0
+
+
+def cmd_fewshot(a, s) -> int:
+    """Decision 28: one choice for all models, with or without the few-shot examples."""
+    lay, ev, models = Layout(s), s["evaluation"], list(s["llm"]["pipeline_models"])
+    gaps = [f"{v}: {', '.join(tuning.missing(v))}" for m in models for v in tuning.versions(m) if tuning.missing(v)]
+    if gaps:
+        print("no joint few-shot decision yet; not finished:\n  " + "\n  ".join(gaps))
+        return 2
+    ks = (0, tuning.FEWSHOT_K)
+    counts = {m: {} for m in models}
+    unusable = dict.fromkeys(ks, 0)
+    for m in models:
+        for k, v in zip(ks, tuning.versions(m)):
+            p = lay.root / "scores" / f"tune_escalation_{slug(v)}_dev.json"
+            counts[m][k] = {x: [tuple(c) for c in cs] for x, cs in json.loads(p.read_text())["final"].items()}
+            for d in a.datasets:
+                recs = read_by_doc(lay.llm(v, d, "dev"))
+                for art in load_part(lay, d, "dev", purpose="joint few-shot decision")[0]:
+                    r = recs.get(art["doc_id"])
+                    unusable[k] += r is None or r["status"] != "ok" or r.get("confidence_status") == "unavailable"
+    level = 1 - float(ev["alpha"])
+    res = tuning.joint_fewshot(counts, unusable, level, int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"]))
+    write_json(tuning.fewshot_path(), {"rule": "decision 28", **res})
+    L = ["# Few-shot examples: one decision for all models (decision 28)", "",
+         "Tuned systems on the development parts; the score is the mean of strict toponym F1 and strict "
+         "description F1. The decision is the higher average; intervals and p-values are only reported.", "",
+         f"| model | without | with examples | difference [{100 * level:g} %] | p |", "|---|---|---|---|---|"]
+    for m, x in res["test"].items():
+        pt, b = res["scores"].get(m, res["mean"]), "**" if m == "mean" else ""
+        L.append(f"| {b}{'average' if b else m}{b} | {fmt(pt[0])} | {fmt(pt[ks[1]])} | {100 * x['diff']:+.1f} "
+                 f"[{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}] | {x['p']:.4f} |")
+    L += ["", f"Unusable answers, all models: {unusable[0]} without, {unusable[ks[1]]} with examples.", "",
+          f"**Decision: {'all models use the examples' if res['k'] else 'no model uses the examples'}.**"]
+    out = config.OUTPUT_DIR / "locref" / "fewshot_decision.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    print(f"wrote {out} and {tuning.fewshot_path()}")
+    return 0
+
+
+def cmd_summary(a, s) -> int:
+    """What every stage chose, one row per model and version."""
+    L = ["# Tuned settings per model (R4)", "",
+         "| model | few-shot examples | NER members | voting | vote or stacker | adjudicator |",
+         "|---|---|---|---|---|---|"]
+    for m in (v for x in a.models for v in tuning.versions(x)):
+        done = tuning.stages(m)
+        served, k = split_version(m)
+
+        def cell(stage, f):
+            return f(done[stage]["settings"], done[stage]["why"]) if stage in done else "not run"
+        L.append(f"| {served} | {k} | " + " | ".join([
+            cell("members", lambda c, w: ", ".join(c["vote.members"]) or "none (LLM alone)"),
+            cell("voting", lambda c, w: ", ".join(f"{k.split('.')[-1]} {v}" for k, v in w["point"].items())),
+            cell("stack", lambda c, w: "rule vote" if w["choice"] == "rule" else w["choice"]),
+            cell("escalation", lambda c, w: f"{'yes' if w['use'] else 'no'} ({100 * w['diff']:+.1f}, "
+                                            f"p = {w['p_holm']:.4f})")]) + " |")
+    out = config.OUTPUT_DIR / "locref" / "tuning_summary.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    print(f"wrote {out}")
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default=None)
@@ -524,6 +632,16 @@ def main() -> int:
                            help="keys of [decision_models.*] to add, each with its base model")
             q.add_argument("--role-sets", nargs="+", default=["gandr"],
                            help="datasets with gold descriptions (GANDR, the role-annotated sample)")
+    q = sub.add_parser("ready")
+    q.add_argument("--models", nargs="+", required=True)
+    q.add_argument("--datasets", nargs="+", default=["geowebnews", "harvey2017", "fgloctweet", "gandr"])
+    q.set_defaults(part="dev")
+    q = sub.add_parser("fewshot")
+    q.add_argument("--datasets", nargs="+", default=["geowebnews", "harvey2017", "fgloctweet", "gandr"])
+    q.set_defaults(part="dev")
+    q = sub.add_parser("summary")
+    q.add_argument("--models", nargs="+", required=True)
+    q.set_defaults(part="dev")
     q = sub.add_parser("decision-check")
     q.add_argument("--decision-model", required=True)
     q.add_argument("--reference", required=True, help="vendor reference JSONL (locref/readout.py)")
@@ -543,9 +661,11 @@ def main() -> int:
             print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)} "
                   f"(order: {' → '.join(tuning.STAGES)})")
             return 2
+        a.llm_model = tuning.version(a.llm_model)
         s = tuning.apply(s, a.llm_model, before)
     return {"voting": cmd_voting, "escalation": cmd_escalation, "stack": cmd_stack,
-            "readout": cmd_readout, "decision-check": cmd_decision_check}[a.cmd](a, s)
+            "readout": cmd_readout, "decision-check": cmd_decision_check,
+            "ready": cmd_ready, "fewshot": cmd_fewshot, "summary": cmd_summary}[a.cmd](a, s)
 
 
 if __name__ == "__main__":

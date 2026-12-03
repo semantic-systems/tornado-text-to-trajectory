@@ -163,14 +163,15 @@ def folds_of(doc_ids: Sequence[str], k: int, seed: int) -> dict[str, int]:
 
 
 def cross_fit(kind: str, rows: Sequence[tuple[str, list[float], int]], n_gold_by_doc: dict[str, int],
-              k: int, seed: int) -> dict[str, list[float]] | None:
-    """Out-of-fold acceptance per row: {doc_id: [accept 0/1 per row in order]} or None if
-    the model is unavailable. rows: (doc_id, features, label)."""
+              k: int, seed: int) -> dict[str, tuple[float, list[float]]] | None:
+    """Out-of-fold probabilities: {doc_id: (threshold, [probability per row in order])}, or None
+    if the model is unavailable. A cluster is accepted from the threshold on. rows: (doc_id,
+    features, label)."""
     fold = folds_of([r[0] for r in rows], k, seed)
     X = np.array([r[1] for r in rows], dtype=float)
     y = np.array([r[2] for r in rows], dtype=int)
     f = np.array([fold[r[0]] for r in rows])
-    accept = np.zeros(len(rows))
+    prob, thr = np.zeros(len(rows)), np.zeros(len(rows))
     for i in range(k):
         tr, te = f != i, f == i
         if not te.any():
@@ -181,11 +182,11 @@ def cross_fit(kind: str, rows: Sequence[tuple[str, list[float], int]], n_gold_by
             return None
         p_tr = m.predict_proba(X[tr])[:, 1]
         docs_tr = {r[0] for r, keep in zip(rows, tr) if keep}
-        thr = best_threshold(p_tr, y[tr], sum(n_gold_by_doc.get(d, 0) for d in docs_tr))
-        accept[te] = (m.predict_proba(X[te])[:, 1] >= thr).astype(float)
-    out: dict[str, list[float]] = {}
-    for r, a in zip(rows, accept):
-        out.setdefault(r[0], []).append(float(a))
+        thr[te] = best_threshold(p_tr, y[tr], sum(n_gold_by_doc.get(d, 0) for d in docs_tr))
+        prob[te] = m.predict_proba(X[te])[:, 1]
+    out: dict[str, tuple[float, list[float]]] = {}
+    for r, t, p in zip(rows, thr, prob):
+        out.setdefault(r[0], (float(t), []))[1].append(float(p))
     return out
 
 
@@ -210,13 +211,64 @@ def save(path: Path, state: dict[str, Any]) -> None:
     path.write_text(json.dumps(state), encoding="utf-8")
 
 
+def dev_path(path: Path) -> Path:
+    return path.with_suffix(".dev.json")
+
+
+def save_dev(path: Path, state: dict[str, Any], rows: Sequence[tuple[str, list[float], int]],
+             held_out: dict[str, tuple[float, list[float]]], others: Sequence[tuple[str, list[float]]]) -> None:
+    """The stacker's probability for every development cluster, next to the stacker ``path``: from
+    :func:`cross_fit` for the articles it was fitted on (``rows``), from the stacker itself for the
+    clusters of the other datasets (``others``: document, features)."""
+    docs = {k: {"threshold": thr, "clusters": []} for k, (thr, _) in held_out.items()}
+    probs = {k: iter(p) for k, (_, p) in held_out.items()}
+    for doc, x, _ in rows:
+        docs[doc]["clusters"].append([x, next(probs[doc])])
+    if others:
+        p = load_model(state).predict_proba(np.array([x for _, x in others]))[:, 1]
+        for (doc, x), q in zip(others, p):
+            docs.setdefault(doc, {"threshold": state["threshold"], "clusters": []})["clusters"].append([x, float(q)])
+    save(dev_path(path), {"sources": state["sources"], "docs": docs})
+
+
+_dev: dict[tuple[str, int], Any] = {}
+
+
+def load_dev(path: Path) -> Callable[[str], Callable[[Any], tuple[bool, float]]]:
+    """A function document → stacker for a development article (as :func:`load` returns), from the
+    saved probabilities. No model is needed, so escalation can be tuned while vLLM has the GPUs."""
+    path = dev_path(path)
+    key = (str(path), path.stat().st_mtime_ns)
+    if key not in _dev:
+        st = json.loads(path.read_text(encoding="utf-8"))
+        _dev[key] = (st["sources"], {k: (float(v["threshold"]), {tuple(x): p for x, p in v["clusters"]})
+                                     for k, v in st["docs"].items()})
+    sources, docs = _dev[key]
+
+    def for_document(doc: str):
+        thr, known = docs.get(doc, (0.5, {}))
+
+        def decide(d) -> tuple[bool, float]:
+            x = tuple(features(d, sources))
+            if x not in known:
+                raise KeyError(f"{doc}: {d.text!r} is not among the clusters of {path.name}: these settings "
+                               "form other clusters than the stacker was fitted on (run 68 stack again)")
+            return known[x] >= thr, known[x]
+        decide.threshold = thr                        # type: ignore[attr-defined]
+        return decide
+    return for_document
+
+
+def load_model(state: dict[str, Any]):
+    if state["kind"] == "logreg":
+        return LogReg.from_state(state["model"])
+    return _fit(state["kind"], np.array(state["X"]), np.array(state["y"]), int(state["seed"]))
+
+
 def load(path: Path) -> Callable[[Any], tuple[bool, float]]:
     """A function Decision → (accepted, probability) from a saved stacker."""
     st = json.loads(path.read_text(encoding="utf-8"))
-    if st["kind"] == "logreg":
-        m = LogReg.from_state(st["model"])
-    else:
-        m = _fit(st["kind"], np.array(st["X"]), np.array(st["y"]), int(st["seed"]))
+    m = load_model(st)
     thr, sources = float(st["threshold"]), st["sources"]
 
     def decide(d) -> tuple[bool, float]:

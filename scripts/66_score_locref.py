@@ -17,8 +17,8 @@ agreement    two annotations of the same articles (article JSONL with gold
              spans): pairwise span F1 strict and relaxed, Cohen's kappa for
              level and usage on matched spans — the human ceiling (guide §4).
 select       R1: the extractor, on the development parts.
-fewshot      R3.6: one model with and without the few-shot examples, on the development parts;
-             records the choice as the model's first tuning stage (locref/tuning.py).
+fewshot      one model's answers with and without the few-shot examples, on the development
+             parts. A report: the decision is made on the tuned systems (68 fewshot, decision 28).
 reproduce    phase-3 exit: one member re-run on a whole dataset
              (62 --reproduction) against the survey's published F1
              (resources/published_scores.toml); passes within one F1 point.
@@ -70,8 +70,8 @@ def refs_for(lay, system: str, name: str, part: str, arts):
     if kind == "member":
         return member_as_refs(arts, member_spans(lay, [arg], name, part), arg)
     if kind == "llm":
-        if part == "dev" and tuning.stages(arg).get("fewshot"):     # the answers the pipeline uses
-            lay = Layout(tuning.apply(lay.s, arg, "calibrate"))
+        if part == "dev":                                           # the answers the pipeline uses
+            arg = tuning.version(arg)
         llm = read_by_doc(lay.llm(arg, name, part))
         if not llm:
             raise FileNotFoundError(f"no LLM output {lay.llm(arg, name, part)}")
@@ -426,7 +426,7 @@ def _entry() -> dict:
 
 
 def cmd_fewshot(a, s) -> int:
-    """R3.6 (docs/LOCREF.md): are the few-shot examples used for this model?"""
+    """The extractor alone with and without the few-shot examples (a report, decision 28)."""
     ev = s["evaluation"]
     alpha, n_boot, seed = float(ev["alpha"]), int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
     ks = (0, tuning.FEWSHOT_K)
@@ -442,7 +442,7 @@ def cmd_fewshot(a, s) -> int:
             return 2
     entry, rows, counts, measure = {k: _entry() for k in ks}, {k: {} for k in ks}, {k: {} for k in ks}, {}
     for name in a.datasets:
-        arts, _ = load_part(lays[0], name, "dev", purpose="R3 few-shot decision")
+        arts, _ = load_part(lays[0], name, "dev", purpose="R3 few-shot comparison")
         measure[name] = "recall" if ds.SCORING[name].partial_gold else "f1"
         for k in ks:
             rows[k][name], counts[k][name] = _extractor_scores(lays[k], s, a.model, name, arts, "dev", entry[k])
@@ -456,11 +456,7 @@ def cmd_fewshot(a, s) -> int:
     k3, k0 = str(ks[1]), str(ks[0])
     dist = st.macro_bootstrap({str(k): counts[k] for k in ks}, measure, n_boot, seed)
     c = st.macro_compare(dist, k3, alpha, 1 - alpha, {str(k): point[k] for k in ks})[k0]     # k3 − k0
-    use = tuning.keep_fewshot(unusable, c["diff"], c["p_bootstrap"], alpha)
-    why = ("significantly better, and no more unusable answers" if use else
-           "more unusable answers than without" if unusable[ks[1]] > unusable[0] else
-           "not significantly better")
-    L = [f"# Few-shot examples (R3.6) — {a.model}, dev parts", "",
+    L = [f"# Few-shot examples, extractor alone — {a.model}, dev parts", "",
          f"Strict F1 per dataset (GANDR: strict accuracy), {100 * (1 - alpha):g} % intervals. Unusable = "
          "invalid, cut off, or without confidences.", "",
          "| examples | " + " | ".join(a.datasets) + " | macro | unusable |", "|---|" + "---|" * (len(a.datasets) + 2)]
@@ -469,17 +465,15 @@ def cmd_fewshot(a, s) -> int:
                                           for d in a.datasets)
                  + f" | {fmt(point[k])} | {unusable[k]} of {entry[k]['articles']} |")
     L += ["", f"Difference (with − without): {fmt(c['diff'])} [{fmt(c['lo'])}, {fmt(c['hi'])}], "
-              f"p = {c['p_bootstrap']:.4f} (needed: p < {alpha}).", "",
-          f"**Decision: {'use the examples' if use else 'no examples'}** — {why}."]
+              f"p = {c['p_bootstrap']:.4f}. Whether the examples are used is decided on the tuned systems "
+              "(68 fewshot, decision 28)."]
     OUT.mkdir(parents=True, exist_ok=True)
     out = OUT / (a.out or f"fewshot_{slug(a.model)}")
     Path(f"{out}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
-    why_rec = {"rule": "R3.6", "macro": point, "difference": c["diff"], "p": c["p_bootstrap"], "unusable": unusable}
-    write_json(Path(f"{out}.json"), {"use": use, "reason": why, "scores": rows, "entry": entry, "comparison": c,
-                                     **why_rec, "provenance": s.provenance()})
+    write_json(Path(f"{out}.json"), {"scores": rows, "entry": entry, "comparison": c, "macro": point,
+                                     "unusable": unusable, "provenance": s.provenance()})
     print("\n".join(L))
     print(f"wrote {out}.md")
-    print("wrote", tuning.record(a.model, "fewshot", {"extractor.n_fewshot": ks[1] if use else 0}, why_rec))
     return 0
 
 
@@ -638,7 +632,7 @@ def main() -> int:
     se.add_argument("--sensitivity", action="store_true",
                     help="ignore the entry condition (R1.3); reported beside the decision, written "
                          "to select_<part>_sensitivity, never the decision")
-    fs = sub.add_parser("fewshot", help="R3.6: are the few-shot examples used for this model?")
+    fs = sub.add_parser("fewshot", help="one model's answers with and without the few-shot examples")
     fs.add_argument("--model", required=True, help="served id")
     fs.add_argument("--datasets", nargs="+", default=["geowebnews", "harvey2017", "fgloctweet", "gandr"])
     fs.add_argument("--out", default=None)

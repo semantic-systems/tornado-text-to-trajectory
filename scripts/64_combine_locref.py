@@ -174,8 +174,9 @@ def main() -> int:
     a = p.parse_args()
     gaps = tuning.missing(a.llm_model, "calibrate") if a.cmd == "calibrate" else []
     if gaps:
-        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)} (66 fewshot)")
+        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)}")
         return 2
+    a.llm_model = tuning.version(a.llm_model) if a.llm_model else None
     s = tuning.apply(settings.load(a.config), a.llm_model, "calibrate" if a.cmd == "calibrate" else None)
     return {"calibrate": cmd_calibrate, "run": cmd_run}[a.cmd](a, s)
 

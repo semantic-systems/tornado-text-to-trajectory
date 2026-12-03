@@ -63,8 +63,9 @@ def main() -> int:
     a = p.parse_args()
     gaps = tuning.missing(a.llm_model, "members")
     if gaps:
-        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)} (64 calibrate)")
+        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)}")
         return 2
+    a.llm_model = tuning.version(a.llm_model)
     s = tuning.apply(settings.load(a.config), a.llm_model, "members")
     lay = Layout(s)
     a.datasets = a.datasets or development_sets(s, TOPONYM_SETS)

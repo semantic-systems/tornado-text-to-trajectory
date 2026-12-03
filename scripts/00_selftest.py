@@ -1635,26 +1635,33 @@ def locref_r4_tuning_rules() -> None:
     both = lambda c: {"toponym": c, "description": c}
     assert tu.keep_component([both(bad), both(bad), both(good)], 2, 0.01, 2000, 1)["use"]
     assert not tu.keep_component([both(bad), both(bad), both(good)], 1, 0.01, 2000, 1)["use"]
-    assert tu.keep_fewshot({0: 1, 3: 1}, .02, .001, .01)
-    assert not tu.keep_fewshot({0: 0, 3: 1}, .02, .001, .01)               # one more cut-off answer
-    assert not tu.keep_fewshot({0: 0, 3: 0}, -.02, .001, .01) and not tu.keep_fewshot({0: 0, 3: 0}, .02, .02, .01)
+    joint = lambda m1, m2, u: tu.joint_fewshot(                            # noqa: E731
+        {"a": {0: both(bad), 3: both(m1)}, "b": {0: both(bad), 3: both(m2)}}, u, .99, 200, 1)
+    worse = [(0, 2, 2)] * 60
+    assert joint(good, bad, {0: 1, 3: 1})["k"] == 3 and joint(bad, bad, {0: 1, 3: 1})["k"] == 0
+    assert joint(good, bad, {0: 0, 3: 1})["k"] == 0                        # one more cut-off answer
+    assert joint(good, worse, {0: 0, 3: 0})["k"] == 0                      # one model gains less than the other loses
     old = ls.RESOURCES
     with tempfile.TemporaryDirectory() as tmp:
         s = ls.load()
         ls.RESOURCES = Path(tmp)
         try:
-            for x, v in zip(tu.STAGES, ({"extractor.n_fewshot": 3}, {}, {"vote.members": ["stanza"]}, {"vote.k": 3.5}, {}, {})):
-                tu.record("locref-x.1", x, v, {})
-            assert not tu.missing("locref-x.1")
-            assert tu.apply(s, "locref-x.1")["vote"]["k"] == 3.5
-            assert tu.apply(s, "locref-x.1", "voting")["vote"]["k"] == s["vote"]["k"]
+            a, b = tu.versions("locref-x.1")                       # without and with examples
+            for x, v in zip(tu.STAGES, ({}, {"vote.members": ["stanza"]}, {"vote.k": 3.5}, {}, {})):
+                tu.record(b, x, v, {})
+            assert not tu.missing(b) and len(tu.missing(a)) == 5 and len(tu.missing("locref-x.1")) == 1
+            assert tu.apply(s, b)["vote"]["k"] == 3.5
+            assert tu.apply(s, b, "voting")["vote"]["k"] == s["vote"]["k"]
+            assert tu.apply(s, b)["llm"]["extractor_model"] == "locref-x.1"
+            assert [tu.apply(s, v)["extractor"]["n_fewshot"] for v in (a, b)] == [0, 3]
             from tornado_dataset.locref.experiments import Layout      # few-shot answers: own files
-            name = lambda x: Layout(x).llm("locref-x.1", "gandr", "dev").name                     # noqa: E731
-            assert name(s) == "gandr_dev.jsonl"
-            assert name(tu.apply(s, "locref-x.1", "calibrate")) == "gandr_dev_k3.jsonl"
-            assert name(tu.apply(s, "locref-x.1", "fewshot")) == "gandr_dev.jsonl"
-            tu.record("locref-x.1", "members", {"vote.members": []}, {})
-            assert tu.missing("locref-x.1") == ["voting", "stack", "escalation"]
+            for v, name in ((a, "gandr_dev.jsonl"), (b, "gandr_dev_k3.jsonl")):
+                q = Layout(s).llm(v, "gandr", "dev")
+                assert (q.parent.name, q.name) == ("locref-x.1", name)
+            tu.fewshot_path().write_text('{"k": 3}')                   # the joint decision: the name alone
+            assert tu.version("locref-x.1") == b and tu.version(a) == a and not tu.missing("locref-x.1")
+            tu.record(b, "members", {"vote.members": []}, {})
+            assert tu.missing(b) == ["voting", "stack", "escalation"] and not tu.fewshot_path().exists()
         finally:
             ls.RESOURCES = old
 
@@ -1850,7 +1857,7 @@ def locref_logreg_stacker_learns_and_cross_fits() -> None:
     assert 0.1 < best_threshold(np.array([.1, .9]), np.array([0, 1]), 1) <= 0.9
     rows = [(f"d{i // 4}", X[i].tolist(), int(y[i])) for i in range(400)]
     acc = cross_fit("logreg", rows, {f"d{i}": 0 for i in range(100)}, 5, 1)
-    flat = [v for d in sorted(acc, key=lambda k: int(k[1:])) for v in acc[d]]
+    flat = [p >= acc[d][0] for d in sorted(acc, key=lambda k: int(k[1:])) for p in acc[d][1]]
     assert len(flat) == 400 and np.mean(np.array(flat) == y) > 0.85
 
 

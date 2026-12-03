@@ -77,12 +77,15 @@ python scripts/66_score_locref.py recognition --part screen --datasets geowebnew
 python scripts/63_run_llm_extractor.py --model <id> --datasets $D --part dev         # or: docker/locref/screen_all.sh --part dev
 python scripts/66_score_locref.py select --models <id> <id2> ...                # R1: the extractor
 python scripts/63c_pick_fewshot.py                                              # R3: examples to annotate
-docker/locref/screen_all.sh --fewshot <id> <id2> ...                            # R3.6: with and without examples
-python scripts/64_combine_locref.py calibrate --llm-model <id>                  # before tuning τ
-python scripts/67_select_members.py --llm-model <id>                            # D3
-python scripts/68_tune_locref.py voting --llm-model <id>                        # D5, D6
-python scripts/68_tune_locref.py stack --llm-model <id>                         # D6: rule vote vs stackers
-python scripts/68_tune_locref.py escalation --llm-model <id>                    # D7 (R4.3); <id> must be served
+docker/locref/screen_all.sh --fewshot <id> <id2> ...                            # R3: answers with the examples
+docker/locref/screen_all.sh --tune <id> <id2> ...                               # R4, all of the following; or one by one,
+                                                                                # with V = <id>+k0 and V = <id>+k3:
+python scripts/64_combine_locref.py calibrate --llm-model $V                    # before tuning τ
+python scripts/67_select_members.py --llm-model $V                              # D3
+python scripts/68_tune_locref.py voting --llm-model $V                          # D5, D6
+python scripts/68_tune_locref.py stack --llm-model $V                           # D6: rule vote vs stackers
+python scripts/68_tune_locref.py escalation --llm-model $V                      # D7 (R4.3); <id> must be served
+python scripts/68_tune_locref.py fewshot                                        # decision 28: one choice for all models
 python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id> --decision-models pplx_decider sieve
 python scripts/65_parse_roles.py --source gold --datasets gandr --part dev --model <id>
 python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
@@ -526,6 +529,39 @@ for every article, so the development data cannot show whether a model uses the 
     is dropped because of its result. The comparison models are now Qwen3.8-27B, Gemma 4 26B-A4B and
     Gemma 4 E4B, all tuned by R4; Gemma 4 31B stays the primary system.
 
+27. **Few-shot result, extractor alone (3 Dec 2026).** Development parts, macro as in R1
+    (`outputs/locref/fewshot_<model>.md`). The last column is what R3.6 would decide per model; it
+    was replaced by decision 28 before any model was tuned.
+
+    | model | without → with examples | difference [99 %] | p | unusable answers | R3.6 |
+    |---|---|---|---|---|---|
+    | Gemma 4 31B | 79.7 → 80.8 | 1.1 [−0.2, 2.5] | 0.034 | 0 → 0 | no examples |
+    | Qwen3.8-27B | 77.3 → 79.1 | 1.8 [−0.6, 4.1] | 0.050 | 1 → 0 | no examples |
+    | Gemma 4 26B-A4B | 76.9 → 79.3 | 2.4 [0.6, 4.2] | 0.0006 | 0 → 0 | examples |
+    | Gemma 4 E4B | 61.6 → 64.5 | 2.9 [−0.6, 6.3] | 0.035 | 2 → 1 | no examples |
+
+    All four models score higher with the examples, but only one difference is significant at
+    α = 0.01, the level fixed before the run. The paper reports "these three examples", not few-shot
+    prompting in general: they show only two kinds of descriptions.
+
+28. **Few-shot examples: one decision for all models, on the tuned systems (decided by Kai, 3 Dec
+    2026).** Replaces R3.6.
+    - *Why*: R3.6 would give the examples to Gemma 4 26B-A4B only, so the comparison between the
+      models would also compare with and without examples.
+    - *Rule*: each of the four models is tuned twice (R4), without and with the examples. The score
+      of a tuned system is the mean of its strict toponym F1 and strict description F1 on the
+      development parts (the score of R4.2). All models use the examples if the average score of the
+      four is higher with them and they cause no more unusable answers in total; otherwise none does.
+    - *No significance threshold*: the examples are a setting, like the voting settings, and the best
+      score wins (R4.2). Interval and p-value are reported. Parts that need extra runs (NER members,
+      adjudicator) must still be significantly better than leaving them out.
+    - *To report*: the rule was changed after the result of decision 27 was seen (all four models
+      better with the examples, 3 unusable answers without and 1 with), and before any system was
+      tuned. No held-out data was used. The paper gives the development scores of both versions for
+      all four models.
+    - *Stackers are scored on articles they were not fitted on.* Otherwise a version with a stacker
+      would have an unfair advantage in this comparison. The same now holds for escalation tuning.
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result
@@ -600,15 +636,16 @@ is seen; a change is a new dated rule with its reason, and both are reported.
 6. **Decision**: the selected model on the development parts with k = 0 and k = 3. k = 3 is
    adopted only if the stratified paired bootstrap of the macro-F1 difference (as R1.6)
    gives p < 0.01 in its favour and the entry condition of R1.3 still holds; otherwise
-   `n_fewshot = 0`.
+   `n_fewshot = 0`. *Replaced 3 Dec 2026, after this result and before any tuned one: one decision
+   for all models, on the tuned systems (decision 28).*
 7. **No other k** is tried, so there is a single test.
 
 **Built (3 Dec 2026, before any few-shot run):** `screen_all.sh --fewshot <ids>` checks the
 annotation (`63d`), runs each model on the development parts with the three examples
-(`63 --fewshot`; answers in their own `*_k3` files), and then `66 fewshot --model <id>` applies
-R3.6 and records the choice as the model's first tuning stage. "Unusable" answers are invalid, cut
-off or without confidences. It refuses if either run is incomplete or used another version of the
-prompt. Stage 64 refuses a model without this decision.
+(`63 --fewshot`; answers in their own `*_k3` files), and then `66 fewshot --model <id>` compares
+the answers with and without them. "Unusable" answers are invalid, cut off or without confidences. It
+refuses if either run is incomplete or used another version of the prompt. It is a report; the
+decision is `68 fewshot` (decision 28).
 
 ### R4 — Comparison models and tuning (decided by Kai, 3 Dec 2026)
 
@@ -635,22 +672,25 @@ selects; "Gemma 4 31B" below was written before R5 and is read as R5.5 says.
 4. **Fixed, not tuned**: every NER member's weight 1, `confidence_aggregate = "mean"`,
    `desc_dispute_band = 0.2`, `stack_margin = 0.1`, operating point by F1.
 5. **Unchanged rules**: calibration (per model), stacking (D6), and few-shot (R3). Member
-   selection (D3) is replaced (below). R3.6 is applied to each model; its entry condition
-   reads "no more invalid or cut-off answers with k = 3 than with k = 0", which for Gemma 4
-   31B is R3.6 as written.
+   selection (D3) is replaced (below). R3.6 is replaced by decision 28.
 6. **Reporting**: the primary comparison stays the Gemma 4 31B pipeline against the best
    member. Comparisons between models are secondary, with their own Holm correction.
 7. **Departures from the guide**: the best escalation point instead of the knee of the curve;
    equal weights instead of down-weighting correlated members (the stacker tests learned
    weights); one on/off option instead of free per-category weights.
 
-**Built (3 Dec 2026):** `locref/tuning.py` holds the rules. Run for each model, in this order:
-`66 fewshot --model <id>` (R3.6), then `64 calibrate`, `67`, `68 voting`, `68 stack`,
-`68 escalation`, each with `--llm-model <id>`.
-Every stage writes its choice to `resources/tuned/<id>.json` (commit it), which the next
+**Built (3 Dec 2026):** `locref/tuning.py` holds the rules. Every model is tuned as `<id>+k0` (without
+the few-shot examples) and `<id>+k3` (with them), in this order: `64 calibrate`, `67`, `68 voting`,
+`68 stack`, `68 escalation`, each with `--llm-model <id>+k0` or `+k3`. `68 fewshot` then makes the joint
+decision (decision 28, `outputs/locref/fewshot_decision.md`); from there on, `<id>` alone means the chosen
+version. Every stage writes its choice to `resources/tuned/` (commit these files), which the next
 stages and stage 69 read; a stage run out of order is refused, and a rerun removes the later
-stages' choices. `69 --model <id>` runs a comparison model. `68 stack` records nothing until
+stages' choices and the joint decision. `69 --model <id>` runs a comparison model. `68 stack` records nothing until
 TabPFN and TabICL are installed (open item 5). Tested on synthetic data only.
+`docker/locref/screen_all.sh --tune <ids>` does all of this: it first lists everything that is missing
+(`68 ready`), runs the stages that need no server for all models and both versions at once, then
+escalation for one model after the other, writes `outputs/locref/tuning_summary.md`, and makes the
+joint decision. Finished stages are skipped; `--redo` starts again at calibrate.
 
 **Member selection (D3), replaced 3 Dec 2026 before stage 67 ran for any model (decided by
 Kai):** every combination of NER members is scored together with the LLM, each at its own best
@@ -745,7 +785,7 @@ text), with this rule:
 | 2 | ~~HumSet-467: 7,745 tags in the file vs 8,213 − 205 in the paper~~ (reported, authors not asked: decision 25) | — |
 | 3 | ~~Served model ids, HF repository + revision per candidate, pinned vLLM tag~~ (filled 2 Dec: `config.toml` `[[llm.candidates]]`, vLLM v0.34.0 by digest, needs NVIDIA driver ≥ 580). Muse Glimmer 30B and K2 Horizon 7B excluded (2 Dec): no reasoning-off mode in their templates; Gemma 4 31B added (decision 13); five candidates | — |
 | 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
-| 5 | `pip install` pinned `tabpfn` (TabPFN-3.5 weights need licence acceptance) and `tabicl`; record versions in `[stacking]` | phase 6 |
+| 5 | `.venv/bin/python -m pip install tabpfn==10.3.0 tabicl==2.2.0` on the server (versions in `[stacking]`); TabPFN-3.5 weights need licence acceptance at ux.priorlabs.ai and `TABPFN_TOKEN` for the first download | phase 6 |
 | 6 | ~~GazPNE2 model zip into `docker/locref/gazpne2/`; nLORE code~~ (GazPNE2 runs; nLORE left out: decision 25) | — |
 | 7 | ~~Few-shot examples (train parts only)~~ (annotated 3 Dec) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
 | 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |

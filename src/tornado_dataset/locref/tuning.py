@@ -1,14 +1,16 @@
 """Tuned settings per extractor model, and the selection rules of R4 (docs/LOCREF.md).
 
-Every model of the comparison is tuned by the same stages, in this order::
+Every model of the comparison is tuned twice, without and with the few-shot examples: as
+``<model>+k0`` and ``<model>+k3``. Both go through the same stages, in this order::
 
-    fewshot (66) → calibrate (64) → members (67) → voting (68) → stack (68) → escalation (68)
+    calibrate (64) → members (67) → voting (68) → stack (68) → escalation (68)
 
-Each stage writes what it chose to ``resources/tuned/<model>.json``, and the next stage reads
-it from there, so no value is copied by hand. A stage sees only the choices of the stages
-before it, and running one again removes the choices of every later stage, which were made
-on top of the old one. The file is part of the release: it is committed, and its checksum is
-in every output's provenance (``Settings.provenance``).
+Each stage writes what it chose to ``resources/tuned/<model>_k0.json`` (or ``_k3``), and the next
+stage reads it from there, so no value is copied by hand. A stage sees only the choices of the
+stages before it, and running one again removes the choices of every later stage, which were made
+on top of the old one. ``68 fewshot`` then decides for all models together which version is used
+(decision 28, ``resources/tuned/fewshot.json``); from there on, ``<model>`` alone means that version.
+The files are part of the release: they are committed.
 """
 
 from __future__ import annotations
@@ -18,10 +20,12 @@ import math
 from pathlib import Path
 from typing import Any, Sequence
 
-from . import settings as _settings, stats as st
-from .experiments import slug, write_json
+import numpy as np
 
-STAGES = ("fewshot", "calibrate", "members", "voting", "stack", "escalation")
+from . import settings as _settings, stats as st
+from .experiments import slug, split_version, write_json
+
+STAGES = ("calibrate", "members", "voting", "stack", "escalation")
 FEWSHOT_K = 3                          # R3.3 and R3.7: three examples or none, nothing in between
 # Categories the NER members cannot detect (guide D6): the one on/off option of R4.2.
 LLM_ALONE_CATEGORIES = ("address", "postal_code", "highway_exit")
@@ -31,13 +35,31 @@ def path(model: str) -> Path:
     return _settings.RESOURCES / "tuned" / f"{slug(model)}.json"
 
 
+def fewshot_path() -> Path:
+    return _settings.RESOURCES / "tuned" / "fewshot.json"
+
+
+def versions(model: str) -> list[str]:
+    return [f"{model}+k{k}" for k in (0, FEWSHOT_K)]
+
+
+def version(model: str) -> str:
+    """The version ``model`` stands for: itself if it names one, else the one the joint decision
+    chose; unchanged before that decision."""
+    if split_version(model)[1] is None and fewshot_path().exists():
+        return f"{model}+k{json.loads(fewshot_path().read_text(encoding='utf-8'))['k']}"
+    return model
+
+
 def stages(model: str) -> dict[str, dict[str, Any]]:
-    p = path(model)
+    p = path(version(model))
     return json.loads(p.read_text(encoding="utf-8"))["stages"] if p.exists() else {}
 
 
 def missing(model: str, before: str | None = None) -> list[str]:
     """The stages (all, or those before ``before``) that have not been run for this model."""
+    if split_version(version(model))[1] is None:
+        return [f"the joint few-shot decision (68 fewshot; or name a version: {' or '.join(versions(model))})"]
     need = STAGES[:STAGES.index(before)] if before else STAGES
     done = stages(model)
     return [x for x in need if x not in done]
@@ -50,18 +72,24 @@ def apply(s: "_settings.Settings", model: str | None, before: str | None = None
         return s
     use = STAGES[:STAGES.index(before)] if before else STAGES
     done = stages(model)
+    model = version(model)
+    served, k = split_version(model)
     over: dict[str, Any] = {"vote.calibration": f"calibration_{slug(model)}.json",
-                            "llm.extractor_model": model, "llm.adjudicator_model": model}   # R2
+                            "llm.extractor_model": served, "llm.adjudicator_model": served}   # R2
+    if k is not None:
+        over["extractor.n_fewshot"] = k
     for x in use:
         over.update(done.get(x, {}).get("settings", {}))
     return s.with_overrides(over)
 
 
 def record(model: str, stage: str, chosen: dict[str, Any], why: dict[str, Any]) -> Path:
-    """Store a stage's choice; later stages were tuned on top of the old one and are removed."""
+    """Store a stage's choice; later stages were tuned on top of the old one and are removed, and
+    so is the joint few-shot decision."""
     done = stages(model)
     keep = {x: done[x] for x in STAGES[:STAGES.index(stage)] if x in done}
     keep[stage] = {"settings": chosen, "why": why}
+    fewshot_path().unlink(missing_ok=True)
     p = path(model)
     write_json(p, {"model": model, "stages": keep})
     return p
@@ -84,10 +112,28 @@ def best_point(points: Sequence[dict[str, Any]], defaults: dict[str, Any],
     return min(range(len(points)), key=key)
 
 
-def keep_fewshot(unusable: dict[int, int], diff: float, p: float, alpha: float) -> bool:
-    """R3.6: use the examples only if F1 is significantly higher with them and they lead to no
-    more unusable answers (invalid, cut off, or without confidences). ``unusable`` is per k."""
-    return unusable[FEWSHOT_K] <= unusable[0] and diff > 0 and p < alpha
+def joint_fewshot(counts: dict[str, dict[int, dict[str, list[st.Counts]]]], unusable: dict[int, int],
+                  level: float, n_boot: int, seed: int) -> dict[str, Any]:
+    """Decision 28: are the few-shot examples used, for all models alike?
+
+    ``counts[model][k]`` holds the tuned system's per-article counts per level. The examples are
+    used if the average score of the models is higher with them and all models together give no
+    more unusable answers (``unusable`` per k). The interval and p-value are only reported; every
+    model sees the same resampled articles."""
+    ks, levels = (0, FEWSHOT_K), ("toponym", "description")
+    f1 = lambda c: st.prf(*(sum(x[i] for x in c) for i in range(3)))[2]
+    point = {m: {k: score({x: {"f1": f1(v[k][x])} for x in levels}) / 2 for k in ks} for m, v in counts.items()}
+    mean = {k: sum(p[k] for p in point.values()) / len(point) for k in ks}
+    dist = st.macro_bootstrap({f"{m}+k{k}": v[k] for m, v in counts.items() for k in ks},
+                              {x: "f1" for x in levels}, n_boot, seed)
+    diffs = {m: dist[f"{m}+k{FEWSHOT_K}"] - dist[f"{m}+k0"] for m in counts}
+    diffs["mean"] = sum(diffs.values()) / len(counts)
+    q = 50 * (1 - level)
+    test = {m: {"diff": (point[m] if m in point else mean)[FEWSHOT_K] - (point[m] if m in point else mean)[0],
+                "lo": float(np.percentile(d, q)), "hi": float(np.percentile(d, 100 - q)),
+                "p": st.bootstrap_p(d)} for m, d in diffs.items()}
+    use = mean[FEWSHOT_K] > mean[0] and unusable[FEWSHOT_K] <= unusable[0]
+    return {"k": FEWSHOT_K if use else 0, "scores": point, "mean": mean, "unusable": unusable, "test": test}
 
 
 def category_weights(k: float, w_llm: float, alone: bool) -> dict[str, float]:

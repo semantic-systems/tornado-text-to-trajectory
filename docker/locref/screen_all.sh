@@ -10,6 +10,13 @@
 #   docker/locref/screen_all.sh --fewshot <served names>
 #                                          R3: each model on the development parts with the few-shot
 #                                          examples (checked first), then 66 fewshot per model
+#   docker/locref/screen_all.sh --tune <served names>
+#                                          R4: tune every model twice, without and with the few-shot
+#                                          examples. First checks that nothing is missing (68 ready);
+#                                          then calibrate, members, voting and stack for all models at
+#                                          once (no server), escalation for one model after the other,
+#                                          and the joint few-shot decision (68 fewshot). Finished
+#                                          stages are skipped; --redo starts again at calibrate
 #   docker/locref/screen_all.sh --prompts [served names]
 #                                          screen nothing: write each model's request and the prompt
 #                                          after its chat template for the first screen article of
@@ -29,15 +36,19 @@ repo=$(cd "$here/../.." && pwd)
 py="$repo/.venv/bin/python"
 per_dataset=${PER_DATASET:-20}
 wait_minutes=${WAIT_MINUTES:-45}
-redo=0 prompts=0 fewshot=0 part=screen only=() expect_part=0
+redo=0 prompts=0 fewshot=0 tune=0 part=screen only=() expect_part=0
 for arg in "$@"; do
   if [ "$expect_part" = 1 ]; then part=$arg; expect_part=0; continue; fi
-  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; --fewshot) fewshot=1 part=dev ;; --part) expect_part=1 ;;
+  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; --fewshot) fewshot=1 part=dev ;;
+    --tune) tune=1 part=dev ;; --part) expect_part=1 ;;
     locref-*) only+=("$arg") ;; *) echo "unknown argument: $arg" >&2; exit 2 ;; esac
 done
 case "$part" in screen|dev) ;; *) echo "--part must be screen or dev (test parts run only from a frozen release)" >&2; exit 2 ;; esac
 if [ "$fewshot" = 1 ] && { [ "${#only[@]}" -eq 0 ] || [ "$prompts" = 1 ] || [ "$part" != dev ]; }; then
   echo "--fewshot needs served names, and neither --prompts nor --part screen" >&2; exit 2
+fi
+if [ "$tune" = 1 ] && { [ "${#only[@]}" -eq 0 ] || [ "$prompts" = 1 ] || [ "$fewshot" = 1 ] || [ "$part" != dev ]; }; then
+  echo "--tune needs served names, and neither --prompts, --fewshot nor --part screen" >&2; exit 2
 fi
 datasets=(geowebnews harvey2017 fgloctweet gandr)
 logs=~/locref_screen_logs; mkdir -p "$logs"
@@ -53,7 +64,14 @@ for c in tomllib.load(open(sys.argv[1], "rb"))["llm"]["candidates"]:
 EOF
 )
 
+to_tune() {   # the tuning stages a model version (<served name>+k0 or +k3) has not been through
+  (cd "$repo" && PYTHONPATH=src "$py" -c 'import sys
+from tornado_dataset.locref import tuning
+print(*tuning.missing(sys.argv[1]))' "$1")
+}
+
 done_ok() {   # a complete run: every dataset with all answers valid and confidences present
+  if [ "$tune" = 1 ]; then local left; left="$(to_tune "$1+k0")$(to_tune "$1+k3")" && [ -z "$left" ]; return; fi
   "$py" - "$1" "$part$([ "$fewshot" = 1 ] && echo _k3)" <<'EOF'
 import json, os, sys
 p = os.path.join(os.environ["TORNADO_DATA_DIR"], "interim/locref/llm", sys.argv[1], "summary_%s.json" % sys.argv[2])
@@ -77,11 +95,64 @@ export LOCREF_ENV=$tmp_env
 eval "$("$here/vllm.sh" env)"       # TORNADO_DATA_DIR, TORNADO_LLM_BASE, TORNADO_LLM_API_KEY
 screened=() failed=() ran=()
 
+prepare() {   # the stages that need no server, in order; each must have recorded its choice
+  local spec stage left lock
+  for spec in "calibrate 64_combine_locref.py calibrate" "members 67_select_members.py" \
+              "voting 68_tune_locref.py voting" "stack 68_tune_locref.py stack"; do
+    stage=${spec%% *}
+    left=" $(to_tune "$1") " || return 1
+    if [[ "$left" != *" $stage "* ]] && ! { [ "$redo" = 1 ] && [ "$stage" = calibrate ]; }; then continue; fi
+    echo "== $stage — $(date '+%H:%M')"
+    lock=(); [ "$stage" = stack ] && lock=(flock "$logs/stack.lock")     # TabPFN, TabICL: one at a time on the GPU
+    # shellcheck disable=SC2086
+    (cd "$repo" && ${lock[@]+"${lock[@]}"} "$py" scripts/${spec#* } --llm-model "$1") || return 1
+    left=" $(to_tune "$1") " || return 1
+    if [[ "$left" == *" $stage "* ]]; then echo "$stage recorded no choice"; return 1; fi
+  done
+}
+
+escalate() {  # the stage that needs the served model, for both versions
+  local k left
+  for k in 0 3; do
+    left=$(to_tune "$1+k$k") || return 1
+    if [ -z "$left" ]; then continue; fi
+    echo "== $1+k$k"
+    "$py" scripts/68_tune_locref.py escalation --llm-model "$1+k$k" || return 1
+  done
+}
+
+if [ "$tune" = 1 ]; then
+  for n in "${only[@]}"; do
+    printf '%s\n' "${cands[@]}" | cut -d'|' -f1 | grep -qx -- "$n" || { echo "not a candidate in config.toml: $n" >&2; exit 2; }
+  done
+  # TabPFN and TabICL use the first of our GPUs; our own server must not be on it
+  "$here/vllm.sh" down >/dev/null 2>&1 || true
+  gpus=$(set +u; . "$base_env"; echo "${LOCREF_GPUS:-0}")
+  export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=${gpus%%,*} TABPFN_NO_BROWSER=1
+  (cd "$repo" && "$py" scripts/68_tune_locref.py ready --models "${only[@]}") || exit 2
+  echo "== calibrate, members, voting, stack for ${#only[@]} models, without (+k0) and with (+k3) examples — $(date '+%H:%M') (logs: $logs/tune_<model>+k?.log)"
+  pids=() ready_models=()
+  for n in "${only[@]}"; do
+    for k in 0 3; do prepare "$n+k$k" >"$logs/tune_$n+k$k.log" 2>&1 & pids+=($!); done
+  done
+  for i in "${!only[@]}"; do
+    ok=1
+    for k in 0 3; do
+      n="${only[$i]}+k$k"
+      if wait "${pids[$((2 * i + k / 3))]}"; then echo "   $n: done"
+      else ok=0; echo "   $n: FAILED"; tail -5 "$logs/tune_$n.log" | sed 's/^/     | /'; fi
+    done
+    if [ "$ok" = 1 ]; then ready_models+=("${only[$i]}"); else failed+=("${only[$i]}"); fi
+  done
+  if [ "${#ready_models[@]}" -eq 0 ]; then echo "no model is ready for the escalation stage"; exit 1; fi
+  only=("${ready_models[@]}") redo=0
+fi
+
 for c in "${cands[@]}"; do
   IFS='|' read -r name hf rev extra <<<"$c"
   if [ "${#only[@]}" -gt 0 ] && ! printf '%s\n' "${only[@]}" | grep -qx "$name"; then continue; fi
   if [ "$prompts" = 0 ] && [ "$redo" = 0 ] && done_ok "$name"; then
-    echo "== $name: $part part already complete, skipped"; screened+=("$name"); continue
+    echo "== $name: $([ "$tune" = 1 ] && echo tuning || echo "$part part") already complete, skipped"; screened+=("$name"); continue
   fi
   echo "== $name ($hf @ ${rev:0:7}) — $(date '+%H:%M')"
   # this model's lines replace the model lines of vllm.env
@@ -125,7 +196,7 @@ for c in "${cands[@]}"; do
     if [ "$ok" = 1 ]; then screened+=("$name"); else failed+=("$name"); fi
     continue
   fi
-  echo "   serving; running the $part part — $(date '+%H:%M')"
+  echo "   serving; running $([ "$tune" = 1 ] && echo "the escalation stage" || echo "the $part part") — $(date '+%H:%M')"
   if [ "$fewshot" = 1 ]; then
     run63=(--model "$name" --fewshot --datasets "${datasets[@]}" --part dev)
   elif [ "$part" = dev ]; then
@@ -133,7 +204,8 @@ for c in "${cands[@]}"; do
   else
     run63=(--model "$name" screen --per-dataset "$per_dataset")
   fi
-  if (cd "$repo" && "$py" scripts/63_run_llm_extractor.py "${run63[@]}") 2>&1 | tee -a "$logs/$name.log"; then
+  if (cd "$repo" && if [ "$tune" = 1 ]; then escalate "$name"; else
+        "$py" scripts/63_run_llm_extractor.py "${run63[@]}"; fi) 2>&1 | tee -a "$logs/$name.log"; then
     ran+=("$name")
     if done_ok "$name"; then screened+=("$name"); else failed+=("$name"); fi
   else
@@ -143,9 +215,13 @@ done
 
 "$here/vllm.sh" down >/dev/null 2>&1 || true
 echo "== our vLLM server is stopped — $(date '+%H:%M')"
-echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || echo 'screened:') ${screened[*]:-none}"
+echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || { [ "$tune" = 1 ] && echo 'tuned:   ' || echo 'screened:'; }) ${screened[*]:-none}"
 echo "failed:   ${failed[*]:-none}"
-if [ "$fewshot" = 1 ]; then
+if [ "$tune" = 1 ]; then
+  (cd "$repo" && "$py" scripts/68_tune_locref.py summary --models "${only[@]}")
+  # refuses, and lists what is left, until every model of the comparison is tuned
+  (cd "$repo" && "$py" scripts/68_tune_locref.py fewshot) || true
+elif [ "$fewshot" = 1 ]; then
   for n in $(printf '%s\n' "${ran[@]}" "${screened[@]}" | sort -u); do
     (cd "$repo" && "$py" scripts/66_score_locref.py fewshot --model "$n") 2>&1 | tee "$logs/fewshot_$n.log" || true
   done

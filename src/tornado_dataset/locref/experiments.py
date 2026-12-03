@@ -38,6 +38,13 @@ def slug(model: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", model.strip("/").split("/")[-1])
 
 
+def split_version(model: str) -> tuple[str, int | None]:
+    """``<served name>+k3`` (the version with three few-shot examples, locref/tuning.py) →
+    the served name and 3; a plain served name → itself and None."""
+    name, _, k = model.partition("+k")
+    return name, int(k) if k else None
+
+
 @dataclass
 class Layout:
     s: Settings
@@ -58,24 +65,27 @@ class Layout:
     def llm(self, model: str, dataset: str, part: str) -> Path:
         """Extractor answers. Those made with few-shot examples (R3) have their own files, so
         each setting reads the answers it describes."""
-        return self.root / "llm" / slug(model) / f"{dataset}_{part}{self._shots}.jsonl"
+        return self._llm(model) / f"{dataset}_{part}{self._shots(model)}.jsonl"
 
     def llm_summary(self, model: str, part: str) -> Path:
-        return self.root / "llm" / slug(model) / f"summary_{part}{self._shots}.json"
+        return self._llm(model) / f"summary_{part}{self._shots(model)}.json"
 
-    @property
-    def _shots(self) -> str:
-        k = int(self.s.get("extractor.n_fewshot") or 0)
+    def _llm(self, model: str) -> Path:
+        return self.root / "llm" / slug(split_version(model)[0])
+
+    def _shots(self, model: str) -> str:
+        k = split_version(model)[1]
+        k = int(self.s.get("extractor.n_fewshot") or 0) if k is None else k
         return f"_k{k}" if k else ""
 
     def llm_cache(self, model: str, role: str) -> Path:
-        return self.root / "llm" / slug(model) / f"cache_{role}.jsonl"
+        return self._llm(model) / f"cache_{role}.jsonl"
 
     def combined(self, tag: str, dataset: str, part: str) -> Path:
         return self.root / "combined" / tag / f"{dataset}_{part}.jsonl"
 
     def roles(self, model: str, source: str, dataset: str, part: str) -> Path:
-        return self.root / "roles" / slug(model) / source / f"{dataset}_{part}.jsonl"
+        return self.root / "roles" / slug(split_version(model)[0]) / source / f"{dataset}_{part}.jsonl"
 
     def stacker(self) -> Path | None:
         name = self.s.get("vote.stacker") or ""
@@ -215,17 +225,20 @@ def run_ensemble(lay: Layout, settings: Settings, dataset: str, part: str, llm_m
     spans = member_spans(lay, members, dataset, part) if members else {}
     s = settings.with_overrides({"vote.members": members, "vote.use_llm": use_llm})
     cal = calibration.load(lay.calibration())
-    stk = load_stacker(lay, s)
+    # On the development part, where the stacker was fitted, every article gets the probabilities
+    # of a stacker fitted without it: otherwise the stacker would be scored on its own training data.
+    stk = load_stacker(lay, s, dev=part in ("dev", "screen"))
     stats = AlignStats()
     out = {}
     for a in arts:
         out[a["doc_id"]] = combine(a, llm.get(a["doc_id"]), spans.get(a["doc_id"], {}), s, cal,
-                                   stats, stk)
+                                   stats, stk(f"{dataset}|{a['doc_id']}") if stk and part in ("dev", "screen") else stk)
     return arts, out, stats
 
 
-def load_stacker(lay: Layout, s: Settings):
-    """The fitted stacker when ``vote.method = "stack"`` (D6), else None (rule vote)."""
+def load_stacker(lay: Layout, s: Settings, dev: bool = False):
+    """The fitted stacker when ``vote.method = "stack"`` (D6), else None (rule vote). ``dev``: a
+    function document → stacker for the development part (stacking.load_dev)."""
     if (s.get("vote.method") or "rule") != "stack":
         return None
     path = lay.stacker()
@@ -233,7 +246,7 @@ def load_stacker(lay: Layout, s: Settings):
         raise FileNotFoundError(f"vote.method = 'stack' but no stacker file {path} "
                                 "(scripts/68_tune_locref.py stack)")
     from . import stacking
-    return stacking.load(path)
+    return stacking.load_dev(path) if dev else stacking.load(path)
 
 
 def system_refs(decisions: dict[str, list[Decision]]) -> dict[str, list[Decision]]:

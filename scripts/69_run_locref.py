@@ -99,14 +99,15 @@ def main() -> int:
     p.add_argument("--out", required=True, help="output name under processed/locref/")
     p.add_argument("--model", default=None,
                    help="extractor and adjudicator with its own tuned settings (R4; default: "
-                        "llm.extractor_model, the primary system)")
+                        "llm.extractor_model, the primary system), in the version chosen for all "
+                        "models (68 fewshot) unless the name ends in +k0 or +k3")
     p.add_argument("--test-set", action="store_true",
                    help="the --input file is the annotated disaster-news test set")
     p.add_argument("--allow-unfrozen", action="store_true")
     p.add_argument("--no-gpu", action="store_true")
     a = p.parse_args()
     s = settings.load(a.config)
-    model = a.model or s.require("llm.extractor_model")
+    model = tuning.version(a.model or s.require("llm.extractor_model"))
     s = tuning.apply(s, model)
     lay = Layout(s)
     state = frozen_state(s)

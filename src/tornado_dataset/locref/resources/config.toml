@@ -106,6 +106,8 @@ max_tokens_roles = 2048
 # "locref-" (LOCREF_NAME in docker/locref/vllm.env; llm.SERVED_PREFIX).
 extractor_model = "locref-gemma-4-31b"     # selected with prompt v3 (LOCREF.md R5, decision 24)
 adjudicator_model = "locref-gemma-4-31b"   # FIXED (D7, R2: the extractor model)
+# FIXED: the models tuned and run as full pipelines (R4.1, decision 26), the extractor first
+pipeline_models = ["locref-gemma-4-31b", "locref-qwen3.8-27b", "locref-gemma-4-26b-a4b", "locref-gemma-4-e4b"]
 # FIXED (D4): reasoning (thinking) mode off for every model, so all run as greedy
 # single-pass extractors. Sent with every request; a model that still returns a
 # reasoning trace stops the run (llm.ThinkingOn). Check per family in the D4 screen
@@ -243,8 +245,8 @@ models = ["logreg", "tabpfn", "tabicl"]   # FIXED (guide §3, D6)
 folds = 5                             # article-grouped cross-fitting on development parts
 seed = 20261127
 # Exact package versions of the optional stackers, recorded in the release.
-tabpfn_version = "PLACEHOLDER"        # TabPFN-3.5 — research/internal use only (guide §8)
-tabicl_version = "PLACEHOLDER"        # TabICLv2 — BSD 3-Clause
+tabpfn_version = "10.3.0"             # default weights: TabPFN-3.5 — research/internal use only (guide §8)
+tabicl_version = "2.2.0"              # TabICLv2 — BSD 3-Clause
 
 # ── D7/D8 readout comparisons and decision models (scripts/68 readout) ─────
 [readout]
