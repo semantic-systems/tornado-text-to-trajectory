@@ -1480,6 +1480,48 @@ def locref_gazpne2_offsets_map_back_from_its_ascii_text() -> None:
     assert text[back[gz.index("station")]:].startswith("station")
 
 
+def locref_gazpne2_halves_only_pieces_that_are_too_long() -> None:
+    """A piece BERTweet cannot take is halved until it fits, with exact offsets; other pieces are
+    not cut, and any other failure is still an error."""
+    import contextlib, io, os, sys, tempfile
+    from pathlib import Path
+    from tornado_dataset.locref.members.adapters import gazpne2_member
+    fake = """
+class GazPNE2:
+    def extract_location(self, texts, **kw):
+        out = {}
+        for i, t in enumerate(texts):
+            if len(t.split()) > 6 or "BROKEN" in t:
+                print("other" if "BROKEN" in t else "index out of range: 130"); print("exception occurs"); out[i] = []
+            else:
+                out[i] = [{"LOC": w, "offset": (t.index(w), t.index(w) + len(w) - 1)} for w in ("Joplin", "Moore") if w in t]
+        return out
+"""
+    saved = os.environ.get("GAZPNE2_HOME"), list(sys.path), sys.modules.pop("main", None), os.getcwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "main.py").write_text(fake)
+        os.environ["GAZPNE2_HOME"] = tmp
+        try:
+            tag, _, _ = gazpne2_member()
+            text = "Joplin is fine. a b c d Moore e f g h  i j k l Joplin m n. Nothing here."
+            with contextlib.redirect_stderr(io.StringIO()):
+                spans = tag([{"doc_id": "d", "text": text}])[0]
+                assert [text[s["start"]:s["end"]] for s in spans] == ["Joplin", "Moore", "Joplin"], spans
+                assert spans[0]["start"] == 0 and spans[2]["start"] == text.rindex("Joplin")
+                assert tag.halved and not tag.errors
+                tag([{"doc_id": "d", "text": "This is BROKEN."}])
+                assert [e["error"] for e in tag.errors] == ["other"]
+        finally:
+            sys.path[:] = saved[1]
+            sys.modules.pop("main", None)
+            if saved[2] is not None:
+                sys.modules["main"] = saved[2]
+            os.chdir(saved[3])
+            os.environ.pop("GAZPNE2_HOME")
+            if saved[0] is not None:
+                os.environ["GAZPNE2_HOME"] = saved[0]
+
+
 def locref_cut_off_answers_are_not_reused_under_a_larger_limit() -> None:
     """max_tokens is not in the cache key: an answer cut off at 4096 is asked again at 8192,
     a complete one is reused."""
@@ -1885,6 +1927,7 @@ for name, fn in [
     ("locref: token logprobs skip the end-of-turn token", locref_token_logprobs_skip_the_end_of_turn_token),
     ("locref: per-model template options; whitespace in the cache key", locref_per_model_template_options_and_whitespace_key),
     ("locref: GazPNE2 offsets map back from its ASCII text", locref_gazpne2_offsets_map_back_from_its_ascii_text),
+    ("locref: GazPNE2 halves only pieces that are too long", locref_gazpne2_halves_only_pieces_that_are_too_long),
     ("locref: cut-off answers are not reused under a larger limit", locref_cut_off_answers_are_not_reused_under_a_larger_limit),
     ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
     ("locref: R1 macro bootstrap and ties", locref_r1_macro_bootstrap_and_ties),

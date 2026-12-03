@@ -86,12 +86,7 @@ gpu = false
 # the first (0.23) gave 67.4 vs 68.9; kept for every later run whatever that run shows.
 model = "single_person_c_t=0.2"
 
-[members.nlore]
-# No public code was found for nLORE (checked 30 Nov 2026). Obtain it from its
-# authors and give the command that runs it on one articles file.
-runner = "command"
-command = "PLACEHOLDER"
-labels = ["LOC"]
+# nLORE is not a member (decision 25): no public code, and it was trained on FGLOCTweet.
 
 # ── D4 LLM configuration (steps 2a, 6, 7) ──────────────────────────────────
 [llm]
@@ -210,7 +205,7 @@ boundary_rule = "llm"                 # DEV: "llm" (LLM span wins), "majority" (
 
 # ── D6 voting (step 4) ─────────────────────────────────────────────────────
 [vote]
-members = ["stanza", "flair_ontonotes", "flair_conll", "gazpne2", "nlore"]   # DEV (D3): the selected members
+members = ["stanza", "flair_ontonotes", "flair_conll", "gazpne2"]   # DEV (D3): the selected members
 use_llm = true                        # false only for the NER-only baselines
 k = 2.0                               # DEV: weighted votes needed to accept a toponym
 tau = 0.9                             # DEV: LLM confidence that accepts a description on its own
@@ -227,7 +222,6 @@ stanza = 1.0
 flair_ontonotes = 1.0
 flair_conll = 1.0
 gazpne2 = 1.0
-nlore = 1.0
 [vote.category_weights]               # DEV: extra LLM weight per category NER members cannot detect
 address = 1.0
 postal_code = 1.0

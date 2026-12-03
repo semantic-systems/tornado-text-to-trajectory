@@ -122,6 +122,12 @@ def gazpne2_index_map(text: str) -> List[int]:
     return back
 
 
+def halve(piece: str) -> int:
+    """Where to cut a piece in two: the space nearest its middle (0: there is none)."""
+    spaces = [i for i, ch in enumerate(piece) if ch == " "]
+    return min(spaces, key=lambda i: abs(i - len(piece) // 2)) if spaces else 0
+
+
 def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
     """GazPNE2 (Hu et al.), run from its repository checkout (``GAZPNE2_HOME``).
 
@@ -138,6 +144,38 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
     model_obj = GazPNE2()
     os.chdir(cwd)
 
+    def call(texts: list[str]) -> tuple[dict, list[str]]:
+        """Places per text, and the error message of every text GazPNE2 failed on. It catches every
+        exception per text, prints it with "exception occurs" and returns no places for that text
+        (place_tagger.py); its output is captured so that such a failure is not taken for "no
+        location found"."""
+        buf = io.StringIO()
+        os.chdir(home)
+        try:
+            with contextlib.redirect_stdout(buf):
+                found = model_obj.extract_location(texts, **options)
+        finally:
+            os.chdir(cwd)
+        lines = buf.getvalue().splitlines()
+        sys.stderr.write("".join(l + "\n" for l in lines if l.strip()))
+        return found, [lines[k - 1].strip() if k else "" for k, line in enumerate(lines)
+                       if line.strip() == "exception occurs"]
+
+    def again(doc_id: str, offset: int, piece: str) -> list[tuple[int, str, list]]:
+        """One piece on its own. BERTweet takes at most 128 tokens, and a piece of 400 characters
+        can have more: such a piece is halved at a space until it fits."""
+        found, errors = call([piece])
+        if not errors:
+            return [(offset, piece, found.get(0, []))]
+        cut = halve(piece) if "index out of range" in errors[0] else 0
+        if not cut:
+            tag.errors.append({"doc_id": doc_id, "error": errors[0]})      # type: ignore[attr-defined]
+            return []
+        tag.halved.append({"doc_id": doc_id, "start": offset, "end": offset + len(piece)})  # type: ignore[attr-defined]
+        rest = piece[cut:].lstrip()
+        return (again(doc_id, offset, piece[:cut].rstrip())
+                + again(doc_id, offset + len(piece) - len(rest), rest))
+
     def tag(docs: list[dict[str, Any]]) -> list[list[Span]]:
         out = []
         for d in docs:
@@ -146,34 +184,28 @@ def gazpne2_member(model: str = "") -> tuple[Tagger, dict[str, str], str]:
             # moved past the leading whitespace.
             pieces = [(a + len(p) - len(p.lstrip()), p.strip()) for a, p in chunks(d["text"])]
             pieces = [(a, p) for a, p in pieces if p]
-            spans: list[Span] = []
+            results: list[tuple[int, str, list]] = []
             if pieces:
-                os.chdir(home)
-                # GazPNE2 catches every exception per text, prints it with "exception occurs"
-                # and returns no places for that text (place_tagger.py); capture its output so
-                # such failures are counted instead of passing as "no location found".
-                buf = io.StringIO()
-                with contextlib.redirect_stdout(buf):
-                    found = model_obj.extract_location([p for _, p in pieces], **options)
-                os.chdir(cwd)
-                lines = buf.getvalue().splitlines()
-                for k, line in enumerate(lines):
-                    if line.strip() == "exception occurs":
-                        tag.errors.append({"doc_id": d["doc_id"],
-                                           "error": lines[k - 1].strip() if k else ""})
-                sys.stderr.write("".join(l + "\n" for l in lines if l.strip()))
+                found, errors = call([p for _, p in pieces])
                 for i, (offset, piece) in enumerate(pieces):
-                    back = gazpne2_index_map(piece)
-                    for loc in found.get(i, []):
-                        a, b = loc["offset"]               # inclusive, in GazPNE2's ASCII text
-                        if not (0 <= a <= b < len(back)):
-                            continue                       # left to the protocol's checks
-                        spans.append({"start": offset + back[a], "end": offset + back[b] + 1,
-                                      "text": loc["LOC"], "label": "LOC"})
+                    if errors and not found.get(i):        # empty, or the piece that failed
+                        results += again(d["doc_id"], offset, piece)
+                    else:
+                        results.append((offset, piece, found.get(i, [])))
+            spans: list[Span] = []
+            for offset, piece, locs in results:
+                back = gazpne2_index_map(piece)
+                for loc in locs:
+                    a, b = loc["offset"]               # inclusive, in GazPNE2's ASCII text
+                    if not (0 <= a <= b < len(back)):
+                        continue                       # left to the protocol's checks
+                    spans.append({"start": offset + back[a], "end": offset + back[b] + 1,
+                                  "text": loc["LOC"], "label": "LOC"})
             out.append(spans)
         return out
 
     tag.errors = []                                # type: ignore[attr-defined]
+    tag.halved = []                                # type: ignore[attr-defined]
     return tag, {"gazpne2": os.environ.get("GAZPNE2_COMMIT", "unknown"),
                  "torch": _version("torch")}, _device()
 

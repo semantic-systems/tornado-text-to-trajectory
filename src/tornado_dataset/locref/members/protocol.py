@@ -165,6 +165,7 @@ def run(member: str, model: str, labels: list[str], input_path: str | Path,
             "wall_seconds": round(elapsed, 3),
             "seconds_per_1000_words": round(1000 * elapsed / max(n_words, 1), 4),
             "span_checks": stats, "dropped_examples": dropped, "repaired_examples": repaired, "member_errors": len(errors), "member_error_examples": errors[:5],
+            "halved_texts": list(getattr(tag_documents, "halved", [])),
             "input": str(input_path)}
     Path(str(output_path) + ".meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta

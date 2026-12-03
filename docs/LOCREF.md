@@ -174,15 +174,17 @@ and weights; members then run with `--network none`, one container per dataset p
      offsets (ignoring case, spaces, punctuation, possessive 's) keeps the original text and is
      counted `normalised_repaired`; any other mismatch is dropped (`dropped_mismatch`); both
      with examples in the run's `.meta.json`.
+   - **Pieces that are too long** (3 Dec 2026): BERTweet takes at most 128 tokens, and a piece of
+     400 characters can have more (GeoWebNews 138, "index out of range"). Only a piece that fails
+     this way is halved at a space until it fits, and it is listed in `halved_texts` of the
+     `.meta.json`. Parts that ran without an error (LGL, Harvey2017) are not affected.
    The image also fixes the cache folders (TORCH_HOME, STANZA_RESOURCES_DIR) and pre-downloads
    GazPNE2's Stanza 1.3 models, because members run offline with HOME=/tmp.
 3. **Check**: `docker images --digests | grep locref-member`; write the two digests into the
    release notes. Then a dry run prints the exact `docker run` commands without running them:
    `python scripts/62_run_ner_members.py --members stanza gazpne2 --datasets geowebnews --part dev --dry-run`,
    and a real run on one small part shows the GPU is visible (`--no-gpu` falls back to CPU).
-4. **nLORE**: no public code (30 Nov 2026); once its authors send it, set
-   `[members.nlore].command` to the command that runs it on one articles file
-   (`{input}`, `{output}`, `{labels}` placeholders). Until then, leave it out with `--members`.
+4. **nLORE** is not a member (decision 25).
 
 If `docker build` fails on permission, your account needs to be in the server's `docker`
 group (ask the administrator); `--gpus all` needs the NVIDIA container toolkit, which
@@ -238,7 +240,7 @@ guidelines. The same tagged release is used for both tracks.
 | TR-News | EUPEG 97d5b6c | 118 | 1,317 of 1,319 | byte-identical to Gritta's; 115 spans shifted by 1–10 characters (repaired), 2 ambiguous (dropped) |
 | GeoWebNews | Gritta 6947d46 | 200 | 2,718 toponyms | **not EUPEG**: EUPEG's copy predates Gritta's fix of six spans (9 Nov 2019), five of which are truncated there; 5 spans with negative offsets dropped |
 | Harvey2017 | geoai-lab de6fada | 1,000 | 1,738 | 128 descriptions (C5, C10, C11), 1,610 toponyms |
-| HumSet-467 | authors' repo 6dee1db | 467 | 7,745 | `gt_filtered_v2.json`, the only gold file and the one their metrics notebook scores: the improved annotation of Cafferata et al. §3.1 (their text: 8,213 toponyms, then 205 removed; the file holds 7,745 — ask the authors). No licence: used, not redistributed |
+| HumSet-467 | authors' repo 6dee1db | 467 | 7,745 | `gt_filtered_v2.json`, the only gold file and the one their metrics notebook scores: the improved annotation of Cafferata et al. §3.1 (their text: 8,213 toponyms, then 205 removed; the file holds 7,745: decision 25). No licence: used, not redistributed |
 | GANDR | Zenodo 15612556 | 2,000 | 1,985 | 15 reports where the expression does not occur (no gold span) |
 | FGLOCTweet | by hand, sha256 184c8fd… (1 Dec) | 9,346 of 9,435 | 5,758 | token-per-line BIOES file, no tweet ids or original text: text = tokens joined by spaces; one LOCATION class mixing names and descriptions ("16 KM ESE of Shimoda"), so gold level `reference`, scored under its own unit (view `units`, decision 10); paper: 9,405 tweets, 5,768 references; 89 exact duplicate tweets dropped; 15 malformed BIOES sequences read leniently; 14 tokens carry damaged characters from the distribution (decoded as Latin-1) |
 
@@ -508,6 +510,15 @@ for every article, so the development data cannot show whether a model uses the 
     *Report extended after the result (Kai, 3 Dec 2026):* the R1 table also shows the relaxed macro
     scores and the paired differences without GANDR. They are only reported.
 
+25. **nLORE left out, HumSet-467 used as published (decided by Kai, 3 Dec 2026).** The authors are
+    not contacted.
+    - *nLORE* has no public code, and it was trained on FGLOCTweet, one of the four development
+      datasets, where it could not have voted (decision 11). The members are Stanza, the two Flair
+      models and GazPNE2. Its published scores stay in the comparison table.
+    - *HumSet-467*: the gold file has 7,745 toponyms, the paper's numbers give 8,008 (8,213 − 205),
+      so 263 (3.3 %) are unexplained. The file is the one the authors' own notebook scores. It is
+      used as it is, and the paper reports the difference.
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result
@@ -723,12 +734,12 @@ text), with this rule:
 | # | item | needed by |
 |---|---|---|
 | 1 | Decision-model pass threshold (`readout.reference_tolerance`, now 0.01) | phase 1 |
-| 2 | HumSet-467: 7,745 tags in the file vs 8,213 − 205 in the paper — ask the authors | before phase 10 |
+| 2 | ~~HumSet-467: 7,745 tags in the file vs 8,213 − 205 in the paper~~ (reported, authors not asked: decision 25) | — |
 | 3 | ~~Served model ids, HF repository + revision per candidate, pinned vLLM tag~~ (filled 2 Dec: `config.toml` `[[llm.candidates]]`, vLLM v0.34.0 by digest, needs NVIDIA driver ≥ 580). Muse Glimmer 30B and K2 Horizon 7B excluded (2 Dec): no reasoning-off mode in their templates; Gemma 4 31B added (decision 13); five candidates | — |
 | 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
 | 5 | `pip install` pinned `tabpfn` (TabPFN-3.5 weights need licence acceptance) and `tabicl`; record versions in `[stacking]` | phase 6 |
-| 6 | GazPNE2 model zip into `docker/locref/gazpne2/` (BERTweet is rebuilt in the build); nLORE code from its authors (FGLOCTweet: placed and pinned 1 Dec) | phase 4 |
-| 7 | Few-shot examples (train parts only) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
+| 6 | ~~GazPNE2 model zip into `docker/locref/gazpne2/`; nLORE code~~ (GazPNE2 runs; nLORE left out: decision 25) | — |
+| 7 | ~~Few-shot examples (train parts only)~~ (annotated 3 Dec) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
 | 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |
 | 9 | Corpus size and long articles: `max_tokens_extract` raised to 8192 (decision 18); still check the longest corpus articles (cut-offs are recorded, never parsed partially) | phase 5 |
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
