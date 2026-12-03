@@ -1579,17 +1579,50 @@ def locref_r3_fewshot_checker() -> None:
     assert any("not_applicable" in e for e in m.check(ex([bad]), 1, schema)[0])
 
 
+def locref_r4_tuning_rules() -> None:
+    """R4: best score with ties to the defaults, the adjudicator kept only when significantly
+    better, and choices stored per model with later stages dropped on a rerun."""
+    import tempfile
+    from tornado_dataset.locref import settings as ls, tuning as tu
+    res = lambda t, d, **x: {"settings": x, "toponym": {"f1": t}, "description": {"f1": d}}
+    pts = [res(.8, .5, a=2, b=2), res(.8, .5, a=1, b=2), res(.8, .5, a=1, b=3), res(.7, .5, a=1, b=1)]
+    assert tu.best_point(pts, {"a": 1, "b": 1}) == 1
+    assert set(tu.category_weights(3.0, 1.5, True).values()) == {2.0}      # reaches k alone
+    assert set(tu.category_weights(3.0, 1.5, False).values()) == {1.0}
+    bad, good = [(1, 0, 1)] * 60, [(2, 0, 0)] * 60
+    both = lambda c: {"toponym": c, "description": c}
+    assert tu.keep_component([both(bad), both(bad), both(good)], 2, 0.01, 2000, 1)["use"]
+    assert not tu.keep_component([both(bad), both(bad), both(good)], 1, 0.01, 2000, 1)["use"]
+    old = ls.RESOURCES
+    with tempfile.TemporaryDirectory() as tmp:
+        s = ls.load()
+        ls.RESOURCES = Path(tmp)
+        try:
+            for x, v in zip(tu.STAGES, ({}, {"vote.members": ["stanza"]}, {"vote.k": 3.5}, {}, {})):
+                tu.record("locref-x.1", x, v, {})
+            assert not tu.missing("locref-x.1")
+            assert tu.apply(s, "locref-x.1")["vote"]["k"] == 3.5
+            assert tu.apply(s, "locref-x.1", "voting")["vote"]["k"] == s["vote"]["k"]
+            tu.record("locref-x.1", "members", {"vote.members": []}, {})
+            assert tu.missing("locref-x.1") == ["voting", "stack", "escalation"]
+        finally:
+            ls.RESOURCES = old
+
+
 def locref_screen_subset_is_fixed_and_scorable() -> None:
     """Every D4 candidate is screened on the same development articles, and stage 66 can
     load exactly those (part "screen")."""
-    import os, tempfile
+    import tempfile
     from tornado_dataset.locref import datasets as ds, settings as ls
     from tornado_dataset.locref.experiments import Layout, load_part, screen_subset
-    old = os.environ.get("TORNADO_DATA_DIR")
+    # The data directory is read once, when config is imported: changing the environment
+    # variable here has no effect, and this check would write over the real articles.
+    old = config.DATA_DIR
     with tempfile.TemporaryDirectory() as tmp:
-        os.environ["TORNADO_DATA_DIR"] = tmp
+        config.DATA_DIR = Path(tmp)
         try:
             lay = Layout(ls.load(None))
+            assert Path(tmp) in lay.articles("harvey2017").parents, "would write outside the temporary folder"
             ds.write_jsonl(lay.articles("harvey2017"), (
                 {"doc_id": f"harvey2017:{i:04d}", "dataset": "harvey2017", "text": f"tweet {i}",
                  "gold": [], "meta": {}} for i in range(200)))
@@ -1606,10 +1639,7 @@ def locref_screen_subset_is_fixed_and_scorable() -> None:
             except ValueError:
                 pass
         finally:
-            if old is None:
-                os.environ.pop("TORNADO_DATA_DIR", None)
-            else:
-                os.environ["TORNADO_DATA_DIR"] = old
+            config.DATA_DIR = old
 
 
 def locref_splits_are_seeded_disjoint_and_grouped() -> None:
@@ -1844,6 +1874,7 @@ for name, fn in [
     ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
     ("locref: R1 macro bootstrap and ties", locref_r1_macro_bootstrap_and_ties),
     ("locref: R3 length cap", locref_r3_length_cap),
+    ("locref: R4 tuning rules", locref_r4_tuning_rules),
     ("locref: R3 few-shot checker", locref_r3_fewshot_checker),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),

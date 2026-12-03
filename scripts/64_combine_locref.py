@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from tornado_dataset.locref import calibration, datasets as ds, settings          # noqa: E402
+from tornado_dataset.locref import calibration, datasets as ds, settings, tuning  # noqa: E402
 from tornado_dataset.locref.adjudicate import Adjudicator                         # noqa: E402
 from tornado_dataset.locref.align import place_mentions                           # noqa: E402
 from tornado_dataset.locref.llm import from_settings                              # noqa: E402
@@ -110,6 +110,7 @@ def cmd_calibrate(a, s) -> int:
     calibration.save(lay.calibration(), maps, {"model": a.llm_model, "part": a.part,
                                                "provenance": s.provenance(), "report": report})
     print(f"wrote {lay.calibration()}")
+    print("wrote", tuning.record(a.llm_model, "calibrate", {}, {"file": lay.calibration().name, **report}))
     return 0
 
 
@@ -171,7 +172,7 @@ def main() -> int:
     r.add_argument("--adjudicator-model", default=None)
     r.add_argument("--set", nargs="*", default=[], help="dotted overrides, e.g. vote.k=2.5")
     a = p.parse_args()
-    s = settings.load(a.config)
+    s = tuning.apply(settings.load(a.config), a.llm_model, "calibrate" if a.cmd == "calibrate" else None)
     return {"calibrate": cmd_calibrate, "run": cmd_run}[a.cmd](a, s)
 
 

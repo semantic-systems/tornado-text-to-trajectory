@@ -8,15 +8,14 @@ voting      grid over the D5/D6 settings with rule voting only (no adjudicator):
             category weight. Writes every grid point with its pooled
             development P/R/F1 (toponyms and descriptions apart), and the
             precision-recall curve over k at the best other settings. The
-            operating point is the best F1 (or F2 if
-            ``vote.operating_point_metric = "f2"``, guide §9).
+            choice follows R4.2 (docs/LOCREF.md): the best development score.
 escalation  at fixed voting settings, development F1 against % escalated for
-            nested trigger sets and dispute margins, with the adjudicator
-            model; the knee is the chosen D7 setting (no fixed budget).
+            nested trigger sets and dispute margins, with the model as its own
+            adjudicator; the best point, kept only if it beats no adjudicator (R4.3).
 stack       D6: the rule vote against logistic-regression, TabPFN-3.5 and
             TabICLv2 stacking on fixed cluster features, by article-grouped
             cross-fitting; decision rule and features in locref/stacking.py.
-            ``--save`` fits the chosen stacker on all development clusters.
+            A chosen stacker is fitted on all development clusters and saved.
 readout     D7/D8: generated answers against the option-probability readout
             of the same model, and the two decision models against the readout
             of their base models (locref/readout.py). Tasks: ``adjudicator``
@@ -27,11 +26,12 @@ decision-check
             outputs on this hardware (split across both GPUs).
 
 Every point is scored on the same development articles; nothing here reads a
-test part. Record the chosen values in ``config.toml`` by hand — the frozen
-release is that file, not this script's output.
+test part. ``voting``, ``stack`` and ``escalation`` (in this order, after 64 calibrate and 67)
+write their choice to ``resources/tuned/<model>.json``, which the next stage and stage 69
+read (locref/tuning.py); commit that file with the release.
 
     python scripts/68_tune_locref.py voting --llm-model <id>
-    python scripts/68_tune_locref.py escalation --llm-model <id> --adjudicator-model <id>
+    python scripts/68_tune_locref.py escalation --llm-model <id>
     python scripts/68_tune_locref.py stack --llm-model <id>
     python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id>
     python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -50,12 +51,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset import config                                                   # noqa: E402
 from tornado_dataset.locref import datasets as ds, readout as ro, scoring, settings  # noqa: E402
-from tornado_dataset.locref import stacking, stats as st                              # noqa: E402
+from tornado_dataset.locref import stacking, stats as st, tuning                      # noqa: E402
 from tornado_dataset.locref.adjudicate import Adjudicator                            # noqa: E402
 from tornado_dataset.locref.experiments import (DESCRIPTION_SETS, TOPONYM_SETS,  # noqa: E402
                                                  Layout, development_sets, fmt, fmt_ci, gold_spans,
-                                                 load_part,
-                                                 run_ensemble, system_refs, write_json)
+                                                 load_part, run_ensemble, slug, system_refs,
+                                                 write_json)
 from tornado_dataset.locref.llm import from_settings                                 # noqa: E402
 from tornado_dataset.locref.pipeline import adjudicate, view                         # noqa: E402
 
@@ -66,7 +67,15 @@ GRID = {
     "vote.k": [1.0, 1.5, 2.0, 2.5, 3.0, 3.5],
     "vote.tau": [0.5, 0.7, 0.8, 0.9, 0.95],
     "vote.weights.llm": [1.0, 1.5, 2.0],
+    "llm_alone": [False, True],      # R4.2: the LLM alone may accept addresses, postal codes, exits
 }
+
+
+def grid_settings(point: dict) -> dict:
+    """The settings of a grid point (``llm_alone`` becomes the LLM's category weights)."""
+    ov = {k: v for k, v in point.items() if k != "llm_alone"}
+    return {**ov, **tuning.category_weights(point["vote.k"], point["vote.weights.llm"],
+                                            point["llm_alone"])}
 
 
 def evaluate(lay, s, sets, part, llm_model, members, adjudicator=None):
@@ -90,8 +99,14 @@ def evaluate(lay, s, sets, part, llm_model, members, adjudicator=None):
         tp, fp, fn = (sum(c[i] for c in counts) for i in range(3))
         pr, rc, f1 = st.prf(tp, fp, fn)
         out[level] = {"precision": pr, "recall": rc, "f1": f1, "f2": st.fbeta(tp, fp, fn, 2.0),
-                      "escalated": n_disp / max(n_dec, 1)}
+                      "escalated": n_disp / max(n_dec, 1), "_counts": counts}
     return out
+
+
+def without_counts(rows: list[dict]) -> list[dict]:
+    """Results for the JSON report, without the per-article counts."""
+    return [{k: ({m: x for m, x in v.items() if m != "_counts"} if k in ("toponym", "description")
+                 else v) for k, v in r.items()} for r in rows]
 
 
 def cmd_voting(a, s) -> int:
@@ -102,34 +117,44 @@ def cmd_voting(a, s) -> int:
     grid = {k: v[:2] for k, v in GRID.items()} if a.quick else GRID
     keys = list(grid)
     rows = []
-    for values in itertools.product(*(grid[k] for k in keys)):
-        ov = dict(zip(keys, values))
-        ov["adjudicator.enabled"] = False
-        res = evaluate(lay, s.with_overrides(ov), sets, a.part, a.llm_model, members)
-        rows.append({"settings": ov, **res})
-    rows.sort(key=lambda r: (r["toponym"][metric] or 0) + (r["description"][metric] or 0), reverse=True)
-    best = rows[0]
+    n = math.prod(len(v) for v in grid.values())
+    for i, values in enumerate(itertools.product(*(grid[k] for k in keys))):
+        point = dict(zip(keys, values))
+        res = evaluate(lay, s.with_overrides({**grid_settings(point), "adjudicator.enabled": False}),
+                       sets, a.part, a.llm_model, members)
+        rows.append({"settings": point, **without_counts([res])[0]})
+        if i % 100 == 99:
+            print(f"{i + 1} of {n} grid points", flush=True)
+    defaults = {k: False if k == "llm_alone" else s.get(k) for k in keys}
+    best = rows[tuning.best_point(rows, defaults, metric)]
+    rows.sort(key=lambda r: tuning.score(r, metric), reverse=True)
+    if not a.quick:
+        print("wrote", tuning.record(a.llm_model, "voting", grid_settings(best["settings"]),
+                                     {"rule": "R4.2", "point": best["settings"], "points": n,
+                                      "score": tuning.score(best, metric)}))
     curve = [r for r in rows if all(r["settings"][k] == best["settings"][k] for k in keys if k != "vote.k")]
     curve.sort(key=lambda r: r["settings"]["vote.k"])
-    write_json(lay.root / "scores" / f"tune_voting_{a.part}.json", {"rows": rows, "pr_curve_k": curve,
-                                                                   "provenance": s.provenance()})
-    L = ["# Voting grid (D5, D6) — development parts", "",
+    name = f"tune_voting_{slug(a.llm_model)}_{a.part}"
+    write_json(lay.root / "scores" / f"{name}.json", {"rows": rows, "pr_curve_k": curve, "chosen": best,
+                                                      "provenance": s.provenance()})
+    L = [f"# Voting grid (D5, D6) — {a.llm_model}, development parts", "",
+         f"Chosen (R4.2): `{json.dumps(best['settings'])}`", "",
          f"{len(rows)} grid points, rule voting only, strict match, operating point by {metric.upper()} "
          "(toponym + description). Top 15:", "",
-         "| overlap | boundary | k | τ | w(LLM) | toponym P/R/F1 | description P/R/F1 |",
-         "|---|---|---|---|---|---|---|"]
+         "| overlap | boundary | k | τ | w(LLM) | LLM alone | toponym P/R/F1 | description P/R/F1 |",
+         "|---|---|---|---|---|---|---|---|"]
     for r in rows[:15]:
         x = r["settings"]
         t, d = r["toponym"], r["description"]
         L.append(f"| {x['align.cluster_overlap']} | {x['align.boundary_rule']} | {x['vote.k']} | "
-                 f"{x['vote.tau']} | {x['vote.weights.llm']} | {fmt(t['precision'])}/{fmt(t['recall'])}/"
+                 f"{x['vote.tau']} | {x['vote.weights.llm']} | {'on' if x['llm_alone'] else 'off'} | {fmt(t['precision'])}/{fmt(t['recall'])}/"
                  f"{fmt(t['f1'])} | {fmt(d['precision'])}/{fmt(d['recall'])}/{fmt(d['f1'])} |")
     L += ["", "Precision-recall over k at the best other settings (toponyms):", "",
           "| k | P | R | F1 |", "|---|---|---|---|"]
     for r in curve:
         t = r["toponym"]
         L.append(f"| {r['settings']['vote.k']} | {fmt(t['precision'])} | {fmt(t['recall'])} | {fmt(t['f1'])} |")
-    out = config.OUTPUT_DIR / "locref" / f"tune_voting_{a.part}.md"
+    out = config.OUTPUT_DIR / "locref" / f"{name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"wrote {out}; best {json.dumps(best['settings'])}")
@@ -139,10 +164,12 @@ def cmd_voting(a, s) -> int:
 def cmd_escalation(a, s) -> int:
     lay = Layout(s)
     members = list(s["vote"]["members"])
-    model = a.adjudicator_model or s.require("llm.adjudicator_model")
+    model = a.llm_model                                          # R2: the extractor adjudicates
     client = from_settings(s, model, lay.llm_cache(model, "adjudicate"))
     client.check_model()
     sets = (a.toponym_sets, a.description_sets)
+    metric = "f2" if s.get("vote.operating_point_metric") == "f2" else "f1"
+    ev = s["evaluation"]
     trigger_sets = [[], ["near_threshold"], ["near_threshold", "boundary_conflict"],
                     ["near_threshold", "boundary_conflict", "llm_only_low_confidence"],
                     ["near_threshold", "boundary_conflict", "llm_only_low_confidence", "ner_only"]]
@@ -157,15 +184,28 @@ def cmd_escalation(a, s) -> int:
         rows.append({"settings": ov, **res})
         print(json.dumps({"triggers": trig, "margin": margin,
                           "toponym": res["toponym"], "description": res["description"]}))
-    write_json(lay.root / "scores" / f"tune_escalation_{a.part}.json", {"rows": rows,
-                                                                       "provenance": s.provenance()})
-    L = ["# Escalation (D7) — development F1 against % escalated", "",
+    defaults = {k: s.get(k) for k in rows[0]["settings"]}
+    best = tuning.best_point(rows, defaults, metric)
+    test = tuning.keep_component([{x: r[x]["_counts"] for x in ("toponym", "description")} for r in rows],
+                                 best, float(ev["alpha"]), int(ev["bootstrap_resamples"]),
+                                 int(ev["bootstrap_seed"]))
+    chosen = rows[best]["settings"] if test["use"] else {"adjudicator.enabled": False}
+    print("wrote", tuning.record(model, "escalation", chosen,
+                                 {"rule": "R4.3", "best_point": rows[best]["settings"], **test}))
+    name = f"tune_escalation_{slug(model)}_{a.part}"
+    write_json(lay.root / "scores" / f"{name}.json", {"rows": without_counts(rows), "best": best,
+                                                      "test": test, "provenance": s.provenance()})
+    L = [f"# Escalation (D7) — {model}, development F1 against % escalated", "",
+         f"Best point: `{json.dumps(rows[best]['settings'])}`; mean F1 of both levels against no "
+         f"adjudicator {100 * test['diff']:+.1f} points, p (Holm) = {test['p_holm']:.4f} → "
+         f"**{'adjudicator used' if test['use'] else 'no adjudicator'}** (R4.3).", "",
          "| triggers | margin | % escalated (toponyms) | toponym F1 | description F1 |", "|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: r["toponym"]["escalated"]):
         x = r["settings"]
         L.append(f"| {', '.join(x['adjudicator.triggers']) or 'none (rules only)'} | {x['vote.dispute_margin']} | "
                  f"{fmt(r['toponym']['escalated'])} | {fmt(r['toponym']['f1'])} | {fmt(r['description']['f1'])} |")
-    out = config.OUTPUT_DIR / "locref" / f"tune_escalation_{a.part}.md"
+    out = config.OUTPUT_DIR / "locref" / f"{name}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"wrote {out}")
     return 0
@@ -266,7 +306,7 @@ def cmd_stack(a, s) -> int:
         res[f"{kind}_vs_{choice}"] = d
         if d["lo"] > 0:
             choice = kind
-    L = ["# D6 — rule vote against stacking (development parts, cross-fitted)", "",
+    L = [f"# D6 — {a.llm_model}: rule vote against stacking (development parts, cross-fitted)", "",
          f"{len(rows)} toponym clusters from {len(n_gold)} articles ({', '.join(a.toponym_sets)}); "
          f"{k_folds} article-grouped folds, seed {seed}; features fixed in advance "
          "(locref/stacking.py). A stacker beats the rule vote when the 95% paired-bootstrap "
@@ -289,17 +329,21 @@ def cmd_stack(a, s) -> int:
                "pinned packages, stacking.*_version). " if missing else "")
           + f"Decision by the pre-registered rule{' on the models that ran' if missing else ''}: **{choice}**"
           + (" (TabPFN-3.5: research use only — state its licence if it is used)" if choice == "tabpfn" else ""),
-          "", "Record it as `vote.method` (rule or stack) in config.toml; for a stacker, rerun "
-          f"with `--save {choice}` and set `vote.stacker`."]
-    if a.save:
-        state = stacking.fit_final(a.save, rows, sum(n_gold.values()), seed, sources)
-        path = lay.root / f"stacker_{a.save}.json"
-        stacking.save(path, state)
-        L.append(f"\nSaved `{path.name}` (threshold {state['threshold']:.3f}).")
-    write_json(lay.root / "scores" / f"stack_{a.part}.json",
+          ""]
+    if not missing:
+        chosen = {"vote.method": "rule", "vote.stacker": ""}
+        if choice != "rule":
+            state = stacking.fit_final(choice, rows, sum(n_gold.values()), seed, sources)
+            path = lay.root / f"stacker_{slug(a.llm_model)}_{choice}.json"
+            stacking.save(path, state)
+            chosen = {"vote.method": "stack", "vote.stacker": path.name}
+            L.append(f"Saved `{path.name}` (threshold {state['threshold']:.3f}).")
+        L.append(f"Recorded in `{tuning.record(a.llm_model, 'stack', chosen, {'rule': 'D6', 'choice': choice}).name}`.")
+    name = f"stack_{slug(a.llm_model)}_{a.part}"
+    write_json(lay.root / "scores" / f"{name}.json",
                {k: {m: v for m, v in r.items() if m != "counts"} for k, r in res.items()}
                | {"choice": choice, "complete": not missing, "provenance": s.provenance()})
-    out = config.OUTPUT_DIR / "locref" / f"stack_{a.part}.md"
+    out = config.OUTPUT_DIR / "locref" / f"{name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))
@@ -471,11 +515,7 @@ def main() -> int:
         if name == "voting":
             q.add_argument("--quick", action="store_true", help="two values per setting (smoke test)")
         if name == "escalation":
-            q.add_argument("--adjudicator-model", default=None)
             q.add_argument("--margins", nargs="+", type=float, default=[0.5, 1.0, 1.5])
-        if name == "stack":
-            q.add_argument("--save", choices=stacking.MODELS, default=None,
-                           help="fit this stacker on all development clusters and save it")
         if name == "readout":
             q.add_argument("--task", choices=("adjudicator", "roles"), required=True)
             q.add_argument("--model", default=None,
@@ -496,6 +536,14 @@ def main() -> int:
     if a.part == "test":
         print("refusing: tuning never reads a test part")
         return 2
+    if hasattr(a, "llm_model"):
+        before = a.cmd if a.cmd in tuning.STAGES else None       # readout: after all stages
+        gaps = tuning.missing(a.llm_model, before)
+        if gaps:
+            print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)} "
+                  f"(order: {' → '.join(tuning.STAGES)})")
+            return 2
+        s = tuning.apply(s, a.llm_model, before)
     return {"voting": cmd_voting, "escalation": cmd_escalation, "stack": cmd_stack,
             "readout": cmd_readout, "decision-check": cmd_decision_check}[a.cmd](a, s)
 

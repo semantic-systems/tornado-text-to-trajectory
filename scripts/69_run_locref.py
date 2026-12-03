@@ -29,7 +29,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import jsonschema                                                                  # noqa: E402
 
-from tornado_dataset.locref import calibration, datasets as ds, settings, splits   # noqa: E402
+from tornado_dataset.locref import (calibration, datasets as ds, settings, splits,  # noqa: E402
+                                    tuning)
 from tornado_dataset.locref.adjudicate import Adjudicator                          # noqa: E402
 from tornado_dataset.locref.experiments import (Layout, load_part, load_stacker,  # noqa: E402
                                                  read_access_log,
@@ -96,14 +97,22 @@ def main() -> int:
     p.add_argument("--part", default="test")
     p.add_argument("--input", type=Path, default=None, help="articles JSONL (step 1 format)")
     p.add_argument("--out", required=True, help="output name under processed/locref/")
+    p.add_argument("--model", default=None,
+                   help="extractor and adjudicator with its own tuned settings (R4; default: "
+                        "llm.extractor_model, the primary system)")
     p.add_argument("--test-set", action="store_true",
                    help="the --input file is the annotated disaster-news test set")
     p.add_argument("--allow-unfrozen", action="store_true")
     p.add_argument("--no-gpu", action="store_true")
     a = p.parse_args()
     s = settings.load(a.config)
+    model = a.model or s.require("llm.extractor_model")
+    s = tuning.apply(s, model)
     lay = Layout(s)
     state = frozen_state(s)
+    gaps = tuning.missing(model)
+    if gaps:
+        state["problems"].append(f"{model} has not been through {', '.join(gaps)} (R4)")
     is_test = a.test_set or (bool(a.dataset) and a.part in ("test", "all"))
     if is_test and not state["tag"]:
         state["problems"].append("a test run needs a release tag at HEAD (guide phase 9)")

@@ -28,11 +28,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset import config                                                   # noqa: E402
-from tornado_dataset.locref import datasets as ds, scoring, settings, stats as st    # noqa: E402
+from tornado_dataset.locref import datasets as ds, scoring, settings, stats as st, tuning  # noqa: E402
 from tornado_dataset.locref.experiments import (TOPONYM_SETS, Layout, development_sets,  # noqa: E402
                                                  fmt, gold_spans, load_part,
                                                  member_as_refs, member_spans, run_ensemble,
-                                                 system_refs, write_json)
+                                                 slug, system_refs, write_json)
 from tornado_dataset.locref.pipeline import view                                     # noqa: E402
 
 
@@ -62,7 +62,11 @@ def main() -> int:
                    help="default: the toponym datasets with a development part (Q8)")
     p.add_argument("--part", default="dev")
     a = p.parse_args()
-    s = settings.load(a.config)
+    gaps = tuning.missing(a.llm_model, "members")
+    if gaps:
+        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)} (64 calibrate)")
+        return 2
+    s = tuning.apply(settings.load(a.config), a.llm_model, "members")
     lay = Layout(s)
     a.datasets = a.datasets or development_sets(s, TOPONYM_SETS)
     ev = s["evaluation"]
@@ -144,8 +148,14 @@ def main() -> int:
     res = {"single": single, "pairwise": pair, "oracle_recall_all_members": oracle_recall,
            "speed": speed, "forward_selection": path, "selected": chosen,
            "provenance": s.provenance(), "datasets": a.datasets, "part": a.part}
-    write_json(lay.root / "scores" / f"member_selection_{a.part}.json", res)
-    L = ["# NER member selection (D3) — development parts", "",
+    absent = [m for m in cands if m not in avail]
+    if absent:
+        print(f"not considered (no output on every dataset): {', '.join(absent)}")
+    name = f"member_selection_{slug(a.llm_model)}_{a.part}"
+    write_json(lay.root / "scores" / f"{name}.json", res)
+    print("wrote", tuning.record(a.llm_model, "members", {"vote.members": chosen},
+                                 {"rule": "D3", "considered": avail, "not_considered": absent}))
+    L = [f"# NER member selection (D3) — {a.llm_model}, development parts", "",
          f"Datasets {', '.join(a.datasets)} ({a.part}), strict match, each under its own mapping.", "",
          "| member | P | R | F1 | s / 1,000 words | device |", "|---|---|---|---|---|---|"]
     for m, (pp, rr, ff) in single.items():
@@ -163,8 +173,8 @@ def main() -> int:
                      f"[{100 * d['lo']:+.1f}, {100 * d['hi']:+.1f}]" + (f" — {stp['stopped']}" if stp.get("stopped") else ""))
         else:
             L.append(f"- LLM alone (as voter, k majority) → F1 {fmt(stp['f1'])}")
-    L += ["", f"Selected: {', '.join(chosen) or '(none)'}. Record this as `vote.members` before tuning D6."]
-    out = config.OUTPUT_DIR / "locref" / f"member_selection_{a.part}.md"
+    L += ["", f"Selected: {', '.join(chosen) or '(none)'}."]
+    out = config.OUTPUT_DIR / "locref" / f"{name}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     print(f"wrote {out}")

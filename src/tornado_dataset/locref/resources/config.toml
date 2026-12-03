@@ -109,8 +109,8 @@ max_tokens_roles = 2048
 # Served model ids for the two roles. PLACEHOLDER until D4 selects them; the
 # id must be exactly what the vLLM server reports at /v1/models, and start with
 # "locref-" (LOCREF_NAME in docker/locref/vllm.env; llm.SERVED_PREFIX).
-extractor_model = "PLACEHOLDER"
-adjudicator_model = "PLACEHOLDER"
+extractor_model = "locref-gemma-4-31b"     # FIXED (D4, R1, 2 Dec 2026; LOCREF.md decision 20)
+adjudicator_model = "locref-gemma-4-31b"   # FIXED (D7, R2: the extractor model)
 # FIXED (D4): reasoning (thinking) mode off for every model, so all run as greedy
 # single-pass extractors. Sent with every request; a model that still returns a
 # reasoning trace stops the run (llm.ThinkingOn). Check per family in the D4 screen
@@ -201,6 +201,8 @@ fewshot = "prompts/fewshot_v1.jsonl"  # examples from train parts only, annotate
 n_fewshot = 0                         # DEV (D4); 0 until the few-shot file is filled
 confidence_aggregate = "mean"         # DEV (D4): "mean" or "min" of the span's token log-probabilities
 
+# Values chosen per model by stages 64, 67 and 68 (R4) are in resources/tuned/<model>.json and
+# replace the defaults marked DEV below.
 # ── D5 span matching (step 3) ──────────────────────────────────────────────
 [align]
 cluster_overlap = 0.5                 # DEV: character IoU above which two spans join one cluster
@@ -217,7 +219,7 @@ desc_dispute_band = 0.2               # DEV: a description with τ − band ≤ 
 calibration = "calibration_extractor.json"   # DEV (D4): isotonic map fitted on dev; file under interim/; "" = uncalibrated
 operating_point_metric = "f1"         # D6 (guide §9): "f1"; alternative "f2" if missed references cost more
 method = "rule"                       # D6: "rule" unless a stacker beats it (scripts/68 stack); then "stack"
-stacker = ""                          # D6: fitted stacker file under interim/ (68 stack --save)
+stacker = ""                          # D6: fitted stacker file under interim/ (68 stack)
 stack_margin = 0.1                    # DEV: |p − threshold| below this is disputed when method = "stack"
 [vote.weights]                        # DEV: per-member weight
 llm = 1.0

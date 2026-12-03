@@ -221,7 +221,7 @@ def load_stacker(lay: Layout, s: Settings):
     path = lay.stacker()
     if path is None or not path.exists():
         raise FileNotFoundError(f"vote.method = 'stack' but no stacker file {path} "
-                                "(scripts/68_tune_locref.py stack --save)")
+                                "(scripts/68_tune_locref.py stack)")
     from . import stacking
     return stacking.load(path)
 
