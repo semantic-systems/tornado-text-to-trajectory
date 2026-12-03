@@ -138,7 +138,9 @@ if [ "$prompts" = 0 ] && [ "$part" = dev ]; then
   # table shows why). Models skipped as already done count as run.
   sel=("${ran[@]}"); for n in "${screened[@]}"; do printf '%s\n' "${sel[@]}" | grep -qx "$n" || sel+=("$n"); done
   if [ "${#sel[@]}" -gt 0 ]; then
-    (cd "$repo" && "$py" scripts/66_score_locref.py select --models "${sel[@]}" --part dev) \
+    (cd "$repo" && "$py" scripts/66_score_locref.py select --models "${sel[@]}" --part dev \
+        --out "select_dev_$(sed -n 's|^prompt = "prompts/\(extractor_v[0-9]*\)\.txt".*|\1|p' \
+                            src/tornado_dataset/locref/resources/config.toml)") \
       2>&1 | tee "$logs/select_dev.log" | tail -4
   fi
 elif [ "$prompts" = 0 ] && [ "${#screened[@]}" -gt 0 ]; then

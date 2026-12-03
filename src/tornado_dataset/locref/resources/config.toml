@@ -109,7 +109,7 @@ max_tokens_roles = 2048
 # Served model ids for the two roles. PLACEHOLDER until D4 selects them; the
 # id must be exactly what the vLLM server reports at /v1/models, and start with
 # "locref-" (LOCREF_NAME in docker/locref/vllm.env; llm.SERVED_PREFIX).
-extractor_model = "locref-gemma-4-31b"     # FIXED (D4, R1, 2 Dec 2026; LOCREF.md decision 20)
+extractor_model = "locref-gemma-4-31b"     # R1 result with prompt v2 (decision 20); set again after the selection with v3 (LOCREF.md R5)
 adjudicator_model = "locref-gemma-4-31b"   # FIXED (D7, R2: the extractor model)
 # FIXED (D4): reasoning (thinking) mode off for every model, so all run as greedy
 # single-pass extractors. Sent with every request; a model that still returns a
@@ -195,7 +195,7 @@ thinking_off = "enable_thinking=false"
 family_flag = "gemma"
 
 [extractor]
-prompt = "prompts/extractor_v2.txt"   # v2 (2 Dec 2026): output rules list the keys in schema order (LOCREF.md decision 16)
+prompt = "prompts/extractor_v3.txt"   # v3 (3 Dec 2026): v2 with definitions 1 and 2 made consistent (LOCREF.md decision 21)
 schema = "schemas/extractor_v1.json"
 fewshot = "prompts/fewshot_v1.jsonl"  # examples from train parts only, annotated to guidelines v1.0
 n_fewshot = 0                         # DEV (D4); 0 until the few-shot file is filled

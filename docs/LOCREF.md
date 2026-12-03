@@ -443,6 +443,19 @@ for every article, so the development data cannot show whether a model uses the 
     with the decision. Accepted limitation: an entry condition of zero cut-offs is strict
     (one article in 1,395 decided the selection); it was set to protect the corpus run, where
     a cut-off answer is a lost article.
+21. **Extractor prompt v3: names inside names (3 Dec 2026, after the R1 result).** Definition 1 in
+    v1 and v2 contradicted itself: a facility is a toponym, but a toponym inside a longer name is
+    also its own toponym, which would mark "Joplin" inside "Joplin Regional Airport" as well. v3
+    says: the full name of a place is one toponym and a name inside it is not marked again; the
+    name of an organisation is a toponym only when its building or site is meant ("a fire at the
+    Joplin Fire Department"), otherwise only the place name in it is ("the Joplin Fire Department
+    said" → "Joplin", associative). Evidence: the development gold marks the whole name of a
+    facility in 61 cases and never only the place inside (`63e_inspect_facility_names.py`).
+    Definition 2 was made consistent too: "at the airport" was called a toponym although it is no
+    name (now: not marked); several relations in one phrase are one description, as in the role
+    parser's prompt ("2 miles north of Moore near I-35"), with the category of the first; a plain
+    list of names is separate toponyms. The adjudicator receives the same definitions. The R1 runs
+    used v2, so the extractor is selected again with v3 (R5).
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
@@ -524,8 +537,8 @@ is seen; a change is a new dated rule with its reason, and both are reported.
 ### R4 — Comparison models and tuning (decided by Kai, 3 Dec 2026)
 
 Written after the R1 development scores of all candidates were known, and before any voting,
-adjudicator or few-shot result and any held-out run of the pipeline. R1 is unchanged: Gemma 4
-31B is the extractor.
+adjudicator or few-shot result and any held-out run of the pipeline. The extractor is the one R5
+selects; "Gemma 4 31B" below was written before R5 and is read as R5.5 says.
 
 1. **Systems**: besides Gemma 4 31B, the full pipeline is tuned and run with Qwen3.8-27B
    (another model family) and Gemma 4 E4B (a small model), each as its own adjudicator (R2).
@@ -545,9 +558,10 @@ adjudicator or few-shot result and any held-out run of the pipeline. R1 is uncha
    the 12 points with an adjudicator, α = 0.01); otherwise there is no escalation.
 4. **Fixed, not tuned**: every NER member's weight 1, `confidence_aggregate = "mean"`,
    `desc_dispute_band = 0.2`, `stack_margin = 0.1`, operating point by F1.
-5. **Unchanged rules**: calibration (per model), member selection (D3), stacking (D6), and
-   few-shot (R3). R3.6 is applied to each model; its entry condition reads "no more invalid or
-   cut-off answers with k = 3 than with k = 0", which for Gemma 4 31B is R3.6 as written.
+5. **Unchanged rules**: calibration (per model), stacking (D6), and few-shot (R3). Member
+   selection (D3) is replaced (below). R3.6 is applied to each model; its entry condition
+   reads "no more invalid or cut-off answers with k = 3 than with k = 0", which for Gemma 4
+   31B is R3.6 as written.
 6. **Reporting**: the primary comparison stays the Gemma 4 31B pipeline against the best
    member. Comparisons between models are secondary, with their own Holm correction.
 7. **Departures from the guide**: the best escalation point instead of the knee of the curve;
@@ -561,10 +575,32 @@ stages and stage 69 read; a stage run out of order is refused, and a rerun remov
 stages' choices. `69 --model <id>` runs a comparison model. `68 stack` records nothing until
 TabPFN and TabICL are installed (open item 5). Tested on synthetic data only.
 
-**Open before stage 67 (found while building):** the forward selection (D3) starts from the LLM
-alone with a simple majority. With the LLM and one member, a majority means both must agree,
-so the first member can only remove mentions; the selection may stop there with no member,
-even where three members together would help.
+**Member selection (D3), replaced 3 Dec 2026 before stage 67 ran for any model (decided by
+Kai):** every combination of NER members is scored together with the LLM, each at its own best
+vote threshold k, and the best is taken (equal F1: fewer members). Members are used only if it
+beats the LLM alone (paired bootstrap, Holm over the combinations, α = 0.01). This departs from
+the guide's forward selection, which adds one member at a time: on synthetic data with realistic
+errors it stopped with no member in 5 of 5 runs, although all members together scored 2.5 to
+17.5 points above the LLM alone.
+
+### R5 — Second extractor selection, with prompt v3 (decided by Kai, 3 Dec 2026, before the run)
+
+1. **Why**: the prompt of R1 (v2) contradicted itself (decision 21). The extractor is selected
+   with the prompt that will be used.
+2. **Rules**: R1 unchanged, including the entry condition (R1.3), for the same four models, all
+   run again with every setting identical. Only the prompt differs.
+3. **The new result counts, whatever it is.** The paper reports both selections and the reason
+   for the second. This is the last selection: the prompt is not changed afterwards, except for
+   the few-shot examples (R3).
+4. **Wording check before the run**: `63f_list_errors.py` lists the errors the four models share
+   on the development parts (v2 answers). The wording may be made clearer once from that list,
+   only where the guidelines are unclear, never to copy one dataset's convention, and with no
+   example from the development data in the prompt. Changes are recorded in decision 21.
+5. **R4 after R5**: the selected model is the primary system. The comparison models are the
+   others of Gemma 4 31B, Qwen3.8-27B and Gemma 4 E4B; if Gemma 4 26B-A4B is selected, it takes
+   the place of Gemma 4 31B. The adjudicator is each system's own extractor (R2).
+6. **Kept**: the v2 answers (`dev_prompt_v2.tar.gz` in `interim/locref/llm/`) and the R1 table
+   (`select_dev.*`). The new table is `select_dev_extractor_v3.*`.
 
 ### Implementation (2 Dec 2026)
 
@@ -635,7 +671,7 @@ text), with this rule:
 | 9 | Corpus size and long articles: `max_tokens_extract` raised to 8192 (decision 18); still check the longest corpus articles (cut-offs are recorded, never parsed partially) | phase 5 |
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
 | 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
-| 12 | Guidelines v1.0: facility names that contain a place ("Joplin High School"): definition 1 makes the facility a toponym and also the place inside it, but the output format cannot nest a toponym in a toponym. The text is part of extractor prompt v2, and neither the guide nor Gritta et al. (2020) says where a facility's span ends. `63e_inspect_facility_names.py` counts what the development gold and the models do; decide one reading from that (no few-shot example is affected) | before stage 67 |
+| 12 | ~~Guidelines v1.0: names inside names~~ (settled 3 Dec, decision 21) | — |
 
 ## Not verified
 
