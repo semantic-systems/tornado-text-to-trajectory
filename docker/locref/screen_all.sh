@@ -7,6 +7,9 @@
 #                                          phase 5: each model on the development parts, every
 #                                          article asked anew (--fresh, throughput for R1), then
 #                                          66 select (R1) over the models that ran
+#   docker/locref/screen_all.sh --fewshot <served names>
+#                                          R3: each model on the development parts with the few-shot
+#                                          examples (checked first), then 66 fewshot per model
 #   docker/locref/screen_all.sh --prompts [served names]
 #                                          screen nothing: write each model's request and the prompt
 #                                          after its chat template for the first screen article of
@@ -26,13 +29,16 @@ repo=$(cd "$here/../.." && pwd)
 py="$repo/.venv/bin/python"
 per_dataset=${PER_DATASET:-20}
 wait_minutes=${WAIT_MINUTES:-45}
-redo=0 prompts=0 part=screen only=() expect_part=0
+redo=0 prompts=0 fewshot=0 part=screen only=() expect_part=0
 for arg in "$@"; do
   if [ "$expect_part" = 1 ]; then part=$arg; expect_part=0; continue; fi
-  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; --part) expect_part=1 ;;
+  case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; --fewshot) fewshot=1 part=dev ;; --part) expect_part=1 ;;
     locref-*) only+=("$arg") ;; *) echo "unknown argument: $arg" >&2; exit 2 ;; esac
 done
 case "$part" in screen|dev) ;; *) echo "--part must be screen or dev (test parts run only from a frozen release)" >&2; exit 2 ;; esac
+if [ "$fewshot" = 1 ] && { [ "${#only[@]}" -eq 0 ] || [ "$prompts" = 1 ] || [ "$part" != dev ]; }; then
+  echo "--fewshot needs served names, and neither --prompts nor --part screen" >&2; exit 2
+fi
 datasets=(geowebnews harvey2017 fgloctweet gandr)
 logs=~/locref_screen_logs; mkdir -p "$logs"
 base_env=${LOCREF_ENV:-$here/vllm.env}
@@ -48,7 +54,7 @@ EOF
 )
 
 done_ok() {   # a complete run: every dataset with all answers valid and confidences present
-  "$py" - "$1" "$part" <<'EOF'
+  "$py" - "$1" "$part$([ "$fewshot" = 1 ] && echo _k3)" <<'EOF'
 import json, os, sys
 p = os.path.join(os.environ["TORNADO_DATA_DIR"], "interim/locref/llm", sys.argv[1], "summary_%s.json" % sys.argv[2])
 try:
@@ -59,6 +65,10 @@ sys.exit(0 if d and all(v["ok"] == v["articles"] and v["confidence_unavailable"]
                         for v in d.values()) else 1)
 EOF
 }
+
+if [ "$fewshot" = 1 ] && ! (cd "$repo" && "$py" scripts/63d_check_fewshot.py) > "$logs/fewshot_check.log" 2>&1; then
+  echo "the few-shot examples are not ready:" >&2; grep -E 'ERROR|Error' "$logs/fewshot_check.log" >&2 || true; exit 2
+fi
 
 tmp_env=$(mktemp "$logs/vllm_env.XXXXXX")
 trap 'rm -f "$tmp_env"' EXIT
@@ -116,7 +126,9 @@ for c in "${cands[@]}"; do
     continue
   fi
   echo "   serving; running the $part part — $(date '+%H:%M')"
-  if [ "$part" = dev ]; then
+  if [ "$fewshot" = 1 ]; then
+    run63=(--model "$name" --fewshot --datasets "${datasets[@]}" --part dev)
+  elif [ "$part" = dev ]; then
     run63=(--model "$name" --fresh --datasets "${datasets[@]}" --part dev)
   else
     run63=(--model "$name" screen --per-dataset "$per_dataset")
@@ -133,7 +145,11 @@ done
 echo "== our vLLM server is stopped — $(date '+%H:%M')"
 echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || echo 'screened:') ${screened[*]:-none}"
 echo "failed:   ${failed[*]:-none}"
-if [ "$prompts" = 0 ] && [ "$part" = dev ]; then
+if [ "$fewshot" = 1 ]; then
+  for n in $(printf '%s\n' "${ran[@]}" "${screened[@]}" | sort -u); do
+    (cd "$repo" && "$py" scripts/66_score_locref.py fewshot --model "$n") 2>&1 | tee "$logs/fewshot_$n.log" || true
+  done
+elif [ "$prompts" = 0 ] && [ "$part" = dev ]; then
   # R1 over every model whose run finished (also those that failed the entry condition: the
   # table shows why). Models skipped as already done count as run.
   sel=("${ran[@]}"); for n in "${screened[@]}"; do printf '%s\n' "${sel[@]}" | grep -qx "$n" || sel+=("$n"); done

@@ -56,7 +56,17 @@ class Layout:
         return self.root / "members" / member / f"{dataset}_{part}.jsonl"
 
     def llm(self, model: str, dataset: str, part: str) -> Path:
-        return self.root / "llm" / slug(model) / f"{dataset}_{part}.jsonl"
+        """Extractor answers. Those made with few-shot examples (R3) have their own files, so
+        each setting reads the answers it describes."""
+        return self.root / "llm" / slug(model) / f"{dataset}_{part}{self._shots}.jsonl"
+
+    def llm_summary(self, model: str, part: str) -> Path:
+        return self.root / "llm" / slug(model) / f"summary_{part}{self._shots}.json"
+
+    @property
+    def _shots(self) -> str:
+        k = int(self.s.get("extractor.n_fewshot") or 0)
+        return f"_k{k}" if k else ""
 
     def llm_cache(self, model: str, role: str) -> Path:
         return self.root / "llm" / slug(model) / f"cache_{role}.jsonl"

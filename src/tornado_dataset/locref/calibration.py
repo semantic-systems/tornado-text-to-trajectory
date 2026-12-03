@@ -16,11 +16,16 @@ from typing import Sequence
 
 
 def fit_isotonic(x: Sequence[float], y: Sequence[int]) -> dict[str, list[float]]:
-    """Non-decreasing step function from scores to observed precision (PAV)."""
-    pairs = sorted(zip(x, y))
+    """Non-decreasing step function from scores to observed precision (PAV). Equal scores are
+    pooled first: many confidences are exactly 1.0, and they must all get the same precision."""
+    ties: dict[float, list[float]] = {}
+    for xi, yi in zip(x, y):
+        t = ties.setdefault(xi, [0.0, 0.0])
+        t[0] += yi
+        t[1] += 1
     blocks: list[list[float]] = []          # [sum_y, count, max_x]
-    for xi, yi in pairs:
-        blocks.append([float(yi), 1.0, xi])
+    for xi in sorted(ties):
+        blocks.append([*ties[xi], xi])
         while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
             s, n, mx = blocks.pop()
             blocks[-1][0] += s

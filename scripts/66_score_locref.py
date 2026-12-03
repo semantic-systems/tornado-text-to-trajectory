@@ -16,6 +16,9 @@ roles        step-7 records against GANDR's generation parameters (relation
 agreement    two annotations of the same articles (article JSONL with gold
              spans): pairwise span F1 strict and relaxed, Cohen's kappa for
              level and usage on matched spans — the human ceiling (guide §4).
+select       R1: the extractor, on the development parts.
+fewshot      R3.6: one model with and without the few-shot examples, on the development parts;
+             records the choice as the model's first tuning stage (locref/tuning.py).
 reproduce    phase-3 exit: one member re-run on a whole dataset
              (62 --reproduction) against the survey's published F1
              (resources/published_scores.toml); passes within one F1 point.
@@ -50,11 +53,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset import config                                                  # noqa: E402
-from tornado_dataset.locref import datasets as ds, scoring, settings, stats as st   # noqa: E402
+from tornado_dataset.locref import (datasets as ds, scoring, settings, stats as st,  # noqa: E402
+                                    tuning)
 from tornado_dataset.locref.experiments import (Layout, fmt, fmt_ci, gold_spans,    # noqa: E402
                                                  llm_as_refs, load_part, member_as_refs,
                                                  member_spans, read_by_doc, read_decisions,
-                                                 score_system, system_refs, write_json)
+                                                 score_system, slug, system_refs, write_json)
 from tornado_dataset.locref.pipeline import view                                    # noqa: E402
 from tornado_dataset.locref.runner import read_spans                                # noqa: E402
 
@@ -66,6 +70,8 @@ def refs_for(lay, system: str, name: str, part: str, arts):
     if kind == "member":
         return member_as_refs(arts, member_spans(lay, [arg], name, part), arg)
     if kind == "llm":
+        if part == "dev" and tuning.stages(arg).get("fewshot"):     # the answers the pipeline uses
+            lay = Layout(tuning.apply(lay.s, arg, "calibrate"))
         llm = read_by_doc(lay.llm(arg, name, part))
         if not llm:
             raise FileNotFoundError(f"no LLM output {lay.llm(arg, name, part)}")
@@ -389,43 +395,110 @@ def _labelled_candidates(lay, model: str, part: str):
     return mod.labelled_candidates(lay, model, part)
 
 
+def _extractor_scores(lay, s, model: str, name: str, arts: list, part: str, entry: dict) -> tuple[dict, list]:
+    """One model on one dataset part (R1.4): the table row and the strict counts per article.
+    Adds the answers' statuses to ``entry``."""
+    ev = s["evaluation"]
+    n_boot, seed, level = int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"]), 1 - float(ev["alpha"])
+    sc = ds.SCORING.get(name, ds.SCORING["test"])
+    which, key = ("recall", "accuracy") if sc.partial_gold else ("f1", "f1")
+    recs = read_by_doc(lay.llm(model, name, part))
+    entry["articles"] += len(arts)
+    for art in arts:
+        r = recs.get(art["doc_id"])
+        if r is None:
+            entry["missing"] += 1
+            continue
+        entry[r["status"]] = entry.get(r["status"], 0) + 1
+        entry["confidence_unavailable"] += r.get("confidence_status") == "unavailable"
+    refs = llm_as_refs(arts, recs)
+    strict = score_system(arts, refs, name, s, "strict")
+    relaxed = score_system(arts, refs, name, s, "relaxed")
+    row = {"measure": "accuracy" if sc.partial_gold else "F1",
+           "strict": strict[key], "strict_ci": st.bootstrap(strict["_counts"], n_boot, seed, which, level),
+           "relaxed": relaxed[key], "relaxed_ci": st.bootstrap(relaxed["_counts"], n_boot, seed, which, level)}
+    return row, strict["_counts"]
+
+
+def _entry() -> dict:
+    return {"articles": 0, "missing": 0, "ok": 0, "invalid": 0, "truncated": 0, "failed": 0,
+            "confidence_unavailable": 0}
+
+
+def cmd_fewshot(a, s) -> int:
+    """R3.6 (docs/LOCREF.md): are the few-shot examples used for this model?"""
+    ev = s["evaluation"]
+    alpha, n_boot, seed = float(ev["alpha"]), int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
+    ks = (0, tuning.FEWSHOT_K)
+    lays = {k: Layout(s.with_overrides({"extractor.n_fewshot": k})) for k in ks}
+    prompt = s["extractor"]["prompt"]
+    now = settings.file_sha256(s.resource(prompt))
+    for k in ks:                                  # both runs must have used the current prompt
+        summ = lays[k].llm_summary(a.model, "dev")
+        used = json.loads(summ.read_text())["provenance"]["resources_sha256"].get(prompt) if summ.exists() else None
+        if used != now:
+            print(f"refusing: the answers of {a.model} with k = {k} are missing or were made with another "
+                  f"version of {prompt}: run 63" + (" --fewshot" if k else "") + " on the development parts first")
+            return 2
+    entry, rows, counts, measure = {k: _entry() for k in ks}, {k: {} for k in ks}, {k: {} for k in ks}, {}
+    for name in a.datasets:
+        arts, _ = load_part(lays[0], name, "dev", purpose="R3 few-shot decision")
+        measure[name] = "recall" if ds.SCORING[name].partial_gold else "f1"
+        for k in ks:
+            rows[k][name], counts[k][name] = _extractor_scores(lays[k], s, a.model, name, arts, "dev", entry[k])
+    for k in ks:
+        if entry[k]["missing"] or entry[k]["failed"]:
+            print(f"refusing: k = {k}: {entry[k]['missing']} answers missing, {entry[k]['failed']} requests "
+                  "failed: run 63 again (answers already there come from the cache)")
+            return 2
+    point = {k: sum(r["strict"] for r in rows[k].values()) / len(rows[k]) for k in ks}
+    unusable = {k: entry[k]["articles"] - entry[k]["ok"] + entry[k]["confidence_unavailable"] for k in ks}
+    k3, k0 = str(ks[1]), str(ks[0])
+    dist = st.macro_bootstrap({str(k): counts[k] for k in ks}, measure, n_boot, seed)
+    c = st.macro_compare(dist, k3, alpha, 1 - alpha, {str(k): point[k] for k in ks})[k0]     # k3 − k0
+    use = tuning.keep_fewshot(unusable, c["diff"], c["p_bootstrap"], alpha)
+    why = ("significantly better, and no more unusable answers" if use else
+           "more unusable answers than without" if unusable[ks[1]] > unusable[0] else
+           "not significantly better")
+    L = [f"# Few-shot examples (R3.6) — {a.model}, dev parts", "",
+         f"Strict F1 per dataset (GANDR: strict accuracy), {100 * (1 - alpha):g} % intervals. Unusable = "
+         "invalid, cut off, or without confidences.", "",
+         "| examples | " + " | ".join(a.datasets) + " | macro | unusable |", "|---|" + "---|" * (len(a.datasets) + 2)]
+    for k in ks:
+        L.append(f"| {k} | " + " | ".join(fmt(rows[k][d]["strict"]) + fmt_ci(rows[k][d]["strict_ci"])
+                                          for d in a.datasets)
+                 + f" | {fmt(point[k])} | {unusable[k]} of {entry[k]['articles']} |")
+    L += ["", f"Difference (with − without): {fmt(c['diff'])} [{fmt(c['lo'])}, {fmt(c['hi'])}], "
+              f"p = {c['p_bootstrap']:.4f} (needed: p < {alpha}).", "",
+          f"**Decision: {'use the examples' if use else 'no examples'}** — {why}."]
+    OUT.mkdir(parents=True, exist_ok=True)
+    out = OUT / (a.out or f"fewshot_{slug(a.model)}")
+    Path(f"{out}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    why_rec = {"rule": "R3.6", "macro": point, "difference": c["diff"], "p": c["p_bootstrap"], "unusable": unusable}
+    write_json(Path(f"{out}.json"), {"use": use, "reason": why, "scores": rows, "entry": entry, "comparison": c,
+                                     **why_rec, "provenance": s.provenance()})
+    print("\n".join(L))
+    print(f"wrote {out}.md")
+    print("wrote", tuning.record(a.model, "fewshot", {"extractor.n_fewshot": ks[1] if use else 0}, why_rec))
+    return 0
+
+
 def cmd_select(a, s) -> int:
     """R1 of the pre-registered rules (docs/LOCREF.md): the extractor on the development parts."""
     from tornado_dataset.locref import calibration
-    from tornado_dataset.locref.experiments import slug
     lay = Layout(s)
     ev = s["evaluation"]
     alpha, n_boot, seed = float(ev["alpha"]), int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
     level = 1 - alpha
     models, measure, counts, rows = a.models, {}, {m: {} for m in a.models}, {}
-    entry = {m: {"articles": 0, "missing": 0, "ok": 0, "invalid": 0, "truncated": 0, "failed": 0,
-                 "confidence_unavailable": 0} for m in models}
+    entry = {m: _entry() for m in models}
     for name in a.datasets:
         arts, _ = load_part(lay, name, a.part, purpose="R1 extractor selection")
         sc = ds.SCORING.get(name, ds.SCORING["test"])
         measure[name] = "recall" if sc.partial_gold else "f1"
         for m in models:
-            recs = read_by_doc(lay.llm(m, name, a.part))
-            e = entry[m]
-            e["articles"] += len(arts)
-            for art in arts:
-                r = recs.get(art["doc_id"])
-                if r is None:
-                    e["missing"] += 1
-                    continue
-                e[r["status"]] = e.get(r["status"], 0) + 1
-                e["confidence_unavailable"] += r.get("confidence_status") == "unavailable"
-            refs = llm_as_refs(arts, recs)
-            strict = score_system(arts, refs, name, s, "strict")
-            relaxed = score_system(arts, refs, name, s, "relaxed")
-            counts[m][name] = strict["_counts"]
-            key = "accuracy" if sc.partial_gold else "f1"
-            rows.setdefault(m, {})[name] = {
-                "measure": "accuracy" if sc.partial_gold else "F1",
-                "strict": strict[key], "strict_ci": st.bootstrap(strict["_counts"], n_boot, seed,
-                                                                 measure[name], level),
-                "relaxed": relaxed[key], "relaxed_ci": st.bootstrap(relaxed["_counts"], n_boot,
-                                                                    seed, measure[name], level)}
+            row, counts[m][name] = _extractor_scores(lay, s, m, name, arts, a.part, entry[m])
+            rows.setdefault(m, {})[name] = row
     passed = [m for m in models if entry[m]["ok"] == entry[m]["articles"]
               and entry[m]["confidence_unavailable"] == 0]
     # --sensitivity: the same rules with the entry condition (R1.3) ignored; reported beside the
@@ -436,7 +509,7 @@ def cmd_select(a, s) -> int:
     point_ng = {m: sum(rows[m][d]["strict"] for d in no_gandr) / max(len(no_gandr), 1) for m in models}
     tput = {}
     for m in models:
-        summ = lay.root / "llm" / slug(m) / f"summary_{a.part}.json"
+        summ = lay.llm_summary(m, a.part)
         if summ.exists():
             d = json.loads(summ.read_text())
             sel = [v for k, v in d["datasets"].items() if k in a.datasets]
@@ -553,6 +626,10 @@ def main() -> int:
     se.add_argument("--sensitivity", action="store_true",
                     help="ignore the entry condition (R1.3); reported beside the decision, written "
                          "to select_<part>_sensitivity, never the decision")
+    fs = sub.add_parser("fewshot", help="R3.6: are the few-shot examples used for this model?")
+    fs.add_argument("--model", required=True, help="served id")
+    fs.add_argument("--datasets", nargs="+", default=["geowebnews", "harvey2017", "fgloctweet", "gandr"])
+    fs.add_argument("--out", default=None)
     ag = sub.add_parser("agreement")
     ag.add_argument("a", type=Path)
     ag.add_argument("b", type=Path)
@@ -562,7 +639,7 @@ def main() -> int:
     if getattr(a, "part", None) == "test" and a.cmd != "agreement":
         print("note: scoring a test part — only on the outputs of the single frozen run (stage 69)")
     return {"recognition": cmd_recognition, "roles": cmd_roles, "agreement": cmd_agreement,
-            "reproduce": cmd_reproduce, "select": cmd_select}[a.cmd](a, s)
+            "reproduce": cmd_reproduce, "select": cmd_select, "fewshot": cmd_fewshot}[a.cmd](a, s)
 
 
 if __name__ == "__main__":

@@ -1593,16 +1593,24 @@ def locref_r4_tuning_rules() -> None:
     both = lambda c: {"toponym": c, "description": c}
     assert tu.keep_component([both(bad), both(bad), both(good)], 2, 0.01, 2000, 1)["use"]
     assert not tu.keep_component([both(bad), both(bad), both(good)], 1, 0.01, 2000, 1)["use"]
+    assert tu.keep_fewshot({0: 1, 3: 1}, .02, .001, .01)
+    assert not tu.keep_fewshot({0: 0, 3: 1}, .02, .001, .01)               # one more cut-off answer
+    assert not tu.keep_fewshot({0: 0, 3: 0}, -.02, .001, .01) and not tu.keep_fewshot({0: 0, 3: 0}, .02, .02, .01)
     old = ls.RESOURCES
     with tempfile.TemporaryDirectory() as tmp:
         s = ls.load()
         ls.RESOURCES = Path(tmp)
         try:
-            for x, v in zip(tu.STAGES, ({}, {"vote.members": ["stanza"]}, {"vote.k": 3.5}, {}, {})):
+            for x, v in zip(tu.STAGES, ({"extractor.n_fewshot": 3}, {}, {"vote.members": ["stanza"]}, {"vote.k": 3.5}, {}, {})):
                 tu.record("locref-x.1", x, v, {})
             assert not tu.missing("locref-x.1")
             assert tu.apply(s, "locref-x.1")["vote"]["k"] == 3.5
             assert tu.apply(s, "locref-x.1", "voting")["vote"]["k"] == s["vote"]["k"]
+            from tornado_dataset.locref.experiments import Layout      # few-shot answers: own files
+            name = lambda x: Layout(x).llm("locref-x.1", "gandr", "dev").name                     # noqa: E731
+            assert name(s) == "gandr_dev.jsonl"
+            assert name(tu.apply(s, "locref-x.1", "calibrate")) == "gandr_dev_k3.jsonl"
+            assert name(tu.apply(s, "locref-x.1", "fewshot")) == "gandr_dev.jsonl"
             tu.record("locref-x.1", "members", {"vote.members": []}, {})
             assert tu.missing("locref-x.1") == ["voting", "stack", "escalation"]
         finally:
@@ -1740,6 +1748,7 @@ def locref_isotonic_is_monotone() -> None:
     f = fit_isotonic([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], [0, 1, 0, 1, 1, 1])
     vals = [apply(f, x) for x in (0.05, 0.15, 0.25, 0.35, 0.55, 0.9)]
     assert vals == sorted(vals) and vals[-1] == 1.0
+    assert apply(fit_isotonic([1.0] * 10, [0] + [1] * 9), 1.0) == 0.9      # equal scores are pooled
 
 
 def locref_bearings_are_computed_not_trusted() -> None:

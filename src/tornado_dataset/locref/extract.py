@@ -63,6 +63,8 @@ def load_fewshot(path: Path, n: int) -> str:
     examples = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
     if len(examples) < n:
         raise ValueError(f"{path}: {len(examples)} examples, configuration asks for {n}")
+    if not any(ex["output"]["mentions"] for ex in examples[:n]):
+        raise ValueError(f"{path}: the examples are not annotated yet (R3.4)")
     blocks = []
     for k, ex in enumerate(examples[:n], 1):
         if not ex.get("source_part") == "train":

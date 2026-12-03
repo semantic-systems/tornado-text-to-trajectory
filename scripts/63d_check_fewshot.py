@@ -51,7 +51,9 @@ def check(ex: dict, k: int, schema: dict) -> tuple[list[str], list[str]]:
         return err + [f"{tag}: schema: {e.message} at {list(e.absolute_path)}"], rev
     text = ex["text"]
     mentions = out["mentions"]
-    if not mentions:
+    if not mentions and ex.get("source_gold"):
+        err.append(f"{tag}: no mentions, but the source gold has some: not annotated yet")
+    elif not mentions:
         rev.append(f"{tag}: no mentions (fine only if the text names no place)")
     cursor, spans = 0, []
     for i, m in enumerate(mentions, 1):

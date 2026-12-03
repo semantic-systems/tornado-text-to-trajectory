@@ -172,6 +172,10 @@ def main() -> int:
     r.add_argument("--adjudicator-model", default=None)
     r.add_argument("--set", nargs="*", default=[], help="dotted overrides, e.g. vote.k=2.5")
     a = p.parse_args()
+    gaps = tuning.missing(a.llm_model, "calibrate") if a.cmd == "calibrate" else []
+    if gaps:
+        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)} (66 fewshot)")
+        return 2
     s = tuning.apply(settings.load(a.config), a.llm_model, "calibrate" if a.cmd == "calibrate" else None)
     return {"calibrate": cmd_calibrate, "run": cmd_run}[a.cmd](a, s)
 

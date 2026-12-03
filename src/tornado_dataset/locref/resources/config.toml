@@ -106,10 +106,10 @@ max_tokens_extract = 8192             # FIXED (D4, 2 Dec 2026; was 4096): a genu
                                       # Longest article ~23,000 tokens + prompt ~1,000 + 8,192 fits --max-model-len 32768.
 max_tokens_adjudicate = 1024
 max_tokens_roles = 2048
-# Served model ids for the two roles. PLACEHOLDER until D4 selects them; the
+# Served model ids for the two roles, selected by D4. The
 # id must be exactly what the vLLM server reports at /v1/models, and start with
 # "locref-" (LOCREF_NAME in docker/locref/vllm.env; llm.SERVED_PREFIX).
-extractor_model = "locref-gemma-4-31b"     # R1 result with prompt v2 (decision 20); set again after the selection with v3 (LOCREF.md R5)
+extractor_model = "locref-gemma-4-31b"     # selected with prompt v3 (LOCREF.md R5, decision 24)
 adjudicator_model = "locref-gemma-4-31b"   # FIXED (D7, R2: the extractor model)
 # FIXED (D4): reasoning (thinking) mode off for every model, so all run as greedy
 # single-pass extractors. Sent with every request; a model that still returns a

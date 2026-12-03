@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from tornado_dataset.locref import datasets as ds, settings                       # noqa: E402
+from tornado_dataset.locref import datasets as ds, settings, tuning               # noqa: E402
 from tornado_dataset.locref.experiments import (Layout, development_sets, load_part, screen_subset,  # noqa: E402
                                                  write_json)
 from tornado_dataset.locref.extract import Extractor                              # noqa: E402
@@ -75,7 +75,7 @@ def run(a, s, lay: Layout, subsets: dict[str, list[dict]], part_label: str) -> i
                          "seconds_per_1000_words": 1000 * elapsed / max(words, 1),
                          "note": "wall time includes cached answers" if client.stats["cached"] else ""}
         print(name, json.dumps(summary[name]))
-    write_json(lay.root / "llm" / client_slug(model) / f"summary_{part_label}.json",
+    write_json(lay.llm_summary(model, part_label),
                {"model": model, "provenance": s.provenance(), "client": client.stats, "datasets": summary})
     no_conf = sum(v["confidence_unavailable"] for v in summary.values())
     if no_conf:
@@ -140,6 +140,9 @@ def main() -> int:
     p.add_argument("--offline", action="store_true", help="answer from the cache only (no model check)")
     p.add_argument("--fresh", action="store_true",
                    help="ask every article again, ignoring cached answers (throughput, R1.6)")
+    p.add_argument("--fewshot", action="store_true",
+                   help=f"with the {tuning.FEWSHOT_K} examples of R3; the answers get their own files "
+                        "(*_k3) and are compared with those without by 66 fewshot")
     sub = p.add_subparsers(dest="cmd")
     sc = sub.add_parser("screen")
     sc.add_argument("--datasets", nargs="+", default=None,
@@ -154,6 +157,8 @@ def main() -> int:
     p.add_argument("--part", default="dev")
     a = p.parse_args()
     s = settings.load(a.config)
+    if a.fewshot:
+        s = s.with_overrides({"extractor.n_fewshot": tuning.FEWSHOT_K})
     lay = Layout(s)
     if a.cmd == "show-prompt":
         return show_prompt(a, s, lay)

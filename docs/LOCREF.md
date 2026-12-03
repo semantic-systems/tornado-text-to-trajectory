@@ -77,6 +77,7 @@ python scripts/66_score_locref.py recognition --part screen --datasets geowebnew
 python scripts/63_run_llm_extractor.py --model <id> --datasets $D --part dev         # or: docker/locref/screen_all.sh --part dev
 python scripts/66_score_locref.py select --models <id> <id2> ...                # R1: the extractor
 python scripts/63c_pick_fewshot.py                                              # R3: examples to annotate
+docker/locref/screen_all.sh --fewshot <id> <id2> ...                            # R3.6: with and without examples
 python scripts/64_combine_locref.py calibrate --llm-model <id>                  # before tuning τ
 python scripts/67_select_members.py --llm-model <id>                            # D3
 python scripts/68_tune_locref.py voting --llm-model <id>                        # D5, D6
@@ -475,6 +476,31 @@ for every article, so the development data cannot show whether a model uses the 
     While reading this table, bootstrap p-values of exactly 0 were found (stored as 0, shown as
     0.0001); they are now (count + 1) / (resamples + 1), so never 0. No decision changes.
 
+23. **Calibration of equal confidences fixed (3 Dec 2026, before any calibration was used).** The
+    isotonic map did not pool equal scores, so all mentions with the same confidence got the value
+    of the worst of them. Confidences of exactly 1.0 are common, so most mentions could have been
+    set to 0. The map now equals scikit-learn's. The ECE in the R1 tables is computed on raw
+    confidences and is not affected.
+
+24. **R5 result (3 Dec 2026): Gemma 4 31B stays the extractor.** Second selection, prompt v3,
+    development parts, rules of R1 (`outputs/locref/select_dev_extractor_v3.{md,json}`). Macro
+    (strict F1; GANDR strict accuracy), v2 → v3, both with the placement fix (decision 22):
+
+    | model | macro v2 → v3 | without GANDR v2 → v3 | entry condition (v3) |
+    |---|---|---|---|
+    | Gemma 4 31B | 77.1 → 79.7 | 72.0 → 73.6 | pass |
+    | Qwen3.8-27B | 76.7 → 77.3 | 73.9 → 73.8 | fail: 1,394 of 1,395 valid |
+    | Gemma 4 26B-A4B | 72.1 → 76.9 | 66.3 → 70.4 | pass |
+    | Gemma 4 E4B | 61.4 → 61.6 | 62.4 → 62.4 | fail: 1,393 of 1,395 valid |
+
+    Only the two models that pass are compared: Gemma 4 31B is significantly better than Gemma 4
+    26B-A4B (2.8 points, 99 % interval [0.7, 5.1], p = 0.0014). Without GANDR the choice is the
+    same, but Qwen3.8-27B, which is not eligible, is level with Gemma 4 31B there. The v3 wording
+    was clarified from errors on these same development parts (R5.4), so the v2 → v3 gain is not
+    an unbiased estimate. By R5.5, Gemma 4 31B is the primary system, and Qwen3.8-27B and Gemma 4
+    E4B are the comparison models; both are admitted although they fail the entry condition, as
+    R4.1 says for Qwen3.8-27B. The prompt is now final, except for the few-shot examples (R3).
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result
@@ -552,6 +578,13 @@ is seen; a change is a new dated rule with its reason, and both are reported.
    `n_fewshot = 0`.
 7. **No other k** is tried, so there is a single test.
 
+**Built (3 Dec 2026, before any few-shot run):** `screen_all.sh --fewshot <ids>` checks the
+annotation (`63d`), runs each model on the development parts with the three examples
+(`63 --fewshot`; answers in their own `*_k3` files), and then `66 fewshot --model <id>` applies
+R3.6 and records the choice as the model's first tuning stage. "Unusable" answers are invalid, cut
+off or without confidences. It refuses if either run is incomplete or used another version of the
+prompt. Stage 64 refuses a model without this decision.
+
 ### R4 — Comparison models and tuning (decided by Kai, 3 Dec 2026)
 
 Written after the R1 development scores of all candidates were known, and before any voting,
@@ -587,7 +620,8 @@ selects; "Gemma 4 31B" below was written before R5 and is read as R5.5 says.
    weights); one on/off option instead of free per-category weights.
 
 **Built (3 Dec 2026):** `locref/tuning.py` holds the rules. Run for each model, in this order:
-`64 calibrate`, `67`, `68 voting`, `68 stack`, `68 escalation`, each with `--llm-model <id>`.
+`66 fewshot --model <id>` (R3.6), then `64 calibrate`, `67`, `68 voting`, `68 stack`,
+`68 escalation`, each with `--llm-model <id>`.
 Every stage writes its choice to `resources/tuned/<id>.json` (commit it), which the next
 stages and stage 69 read; a stage run out of order is refused, and a rerun removes the later
 stages' choices. `69 --model <id>` runs a comparison model. `68 stack` records nothing until

@@ -2,7 +2,7 @@
 
 Every model of the comparison is tuned by the same stages, in this order::
 
-    calibrate (64) → members (67) → voting (68) → stack (68) → escalation (68)
+    fewshot (66) → calibrate (64) → members (67) → voting (68) → stack (68) → escalation (68)
 
 Each stage writes what it chose to ``resources/tuned/<model>.json``, and the next stage reads
 it from there, so no value is copied by hand. A stage sees only the choices of the stages
@@ -21,7 +21,8 @@ from typing import Any, Sequence
 from . import settings as _settings, stats as st
 from .experiments import slug, write_json
 
-STAGES = ("calibrate", "members", "voting", "stack", "escalation")
+STAGES = ("fewshot", "calibrate", "members", "voting", "stack", "escalation")
+FEWSHOT_K = 3                          # R3.3 and R3.7: three examples or none, nothing in between
 # Categories the NER members cannot detect (guide D6): the one on/off option of R4.2.
 LLM_ALONE_CATEGORIES = ("address", "postal_code", "highway_exit")
 
@@ -81,6 +82,12 @@ def best_point(points: Sequence[dict[str, Any]], defaults: dict[str, Any],
         x = points[i]["settings"]
         return (-score(points[i], metric), sum(x[k] != defaults[k] for k in x), i)
     return min(range(len(points)), key=key)
+
+
+def keep_fewshot(unusable: dict[int, int], diff: float, p: float, alpha: float) -> bool:
+    """R3.6: use the examples only if F1 is significantly higher with them and they lead to no
+    more unusable answers (invalid, cut off, or without confidences). ``unusable`` is per k."""
+    return unusable[FEWSHOT_K] <= unusable[0] and diff > 0 and p < alpha
 
 
 def category_weights(k: float, w_llm: float, alone: bool) -> dict[str, float]:
