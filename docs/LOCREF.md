@@ -494,12 +494,19 @@ for every article, so the development data cannot show whether a model uses the 
     | Gemma 4 E4B | 61.4 → 61.6 | 62.4 → 62.4 | fail: 1,393 of 1,395 valid |
 
     Only the two models that pass are compared: Gemma 4 31B is significantly better than Gemma 4
-    26B-A4B (2.8 points, 99 % interval [0.7, 5.1], p = 0.0014). Without GANDR the choice is the
+    26B-A4B (2.8 points, 99 % interval [0.7, 5.1], p = 0.0016). Without GANDR the choice is the
     same, but Qwen3.8-27B, which is not eligible, is level with Gemma 4 31B there. The v3 wording
     was clarified from errors on these same development parts (R5.4), so the v2 → v3 gain is not
     an unbiased estimate. By R5.5, Gemma 4 31B is the primary system, and Qwen3.8-27B and Gemma 4
     E4B are the comparison models; both are admitted although they fail the entry condition, as
     R4.1 says for Qwen3.8-27B. The prompt is now final, except for the few-shot examples (R3).
+    *Sensitivity analysis* (decides nothing; `select_dev_extractor_v3_sensitivity.md`): with the
+    entry condition ignored, Qwen3.8-27B is tied with Gemma 4 31B (2.4 points lower, 99 % interval
+    [−0.2, 5.0], p = 0.017, Holm-corrected 0.017) and would be chosen as the faster (9.7 against
+    12.2 s per 1,000 words), as with prompt v2. The entry condition therefore decides between these
+    two in both selections, and the paper says so.
+    *Report extended after the result (Kai, 3 Dec 2026):* the R1 table also shows the relaxed macro
+    scores and the paired differences without GANDR. They are only reported.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 

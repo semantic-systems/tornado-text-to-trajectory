@@ -542,11 +542,16 @@ def cmd_select(a, s) -> int:
         else:
             chosen, why = None, ("tie: throughput needed from runs without cached answers for "
                                  + ", ".join(m for m in tied if m not in tput or tput[m]["cached"]))
+        comp_ng = {}                                  # the same differences without GANDR: reported (R1.7)
+        if len(eligible) > 1 and no_gandr and no_gandr != a.datasets:
+            dist_ng = st.macro_bootstrap({m: {d: counts[m][d] for d in no_gandr} for m in eligible},
+                                         {d: measure[d] for d in no_gandr}, n_boot, seed)
+            comp_ng = st.macro_compare(dist_ng, best, alpha, level, point_ng)
         best_ng = max(eligible, key=lambda m: point_ng[m])
         decision.update(best=best, tied=tied, chosen=chosen, reason=why, comparisons=comp,
-                        best_without_gandr=best_ng,
+                        comparisons_without_gandr=comp_ng, best_without_gandr=best_ng,
                         note_without_gandr=("same" if best_ng == best else
-                                            f"{best_ng} without GANDR; reported, the selection stands (R1.7)"))
+                                            f"{best_ng} has the highest macro score; reported, the selection stands (R1.7)"))
     else:
         decision.update(chosen=None, reason="no model meets the entry condition (R1.3): diagnose first")
     L = [f"# Extractor selection (R1) — {a.part} parts"
@@ -572,14 +577,21 @@ def cmd_select(a, s) -> int:
                            else f"{ec[lv]:.3f}" for lv in ("toponym", "description"))
         L.append(f"| {m} | {ok} | " + " | ".join(cells) + f" | {fmt(point[m])} | {fmt(point_ng[m])} | {tcell} | {ecell} |")
     L += ["", "Relaxed (any overlap), same measure:", "",
-          "| model | " + " | ".join(a.datasets) + " |", "|---|" + "---|" * len(a.datasets)]
+          "| model | " + " | ".join(a.datasets) + " | macro | macro w/o GANDR |",
+          "|---|" + "---|" * (len(a.datasets) + 2)]
+    relaxed = {m: {k: sum(rows[m][d]["relaxed"] for d in ds_) / max(len(ds_), 1)
+                   for k, ds_ in (("macro", a.datasets), ("macro_without_gandr", no_gandr))} for m in models}
     for m in models:
         L.append(f"| {m} | " + " | ".join(fmt(rows[m][d]["relaxed"]) + fmt_ci(rows[m][d]["relaxed_ci"])
-                                          for d in a.datasets) + " |")
-    if decision.get("comparisons"):
-        L += ["", f"Difference to {decision['best']} (macro, paired):", "",
+                                          for d in a.datasets)
+                 + f" | {fmt(relaxed[m]['macro'])} | {fmt(relaxed[m]['macro_without_gandr'])} |")
+    for key, what in (("comparisons", "strict macro, paired"),
+                      ("comparisons_without_gandr", "strict macro without GANDR, paired; reported, decides nothing")):
+        if not decision.get(key):
+            continue
+        L += ["", f"Difference to {decision['best']} ({what}):", "",
               "| model | difference | interval | p | p (Holm) | significant |", "|---|---|---|---|---|---|"]
-        for m, c in decision["comparisons"].items():
+        for m, c in decision[key].items():
             L.append(f"| {m} | {fmt(c['diff'])} | [{fmt(c['lo'])}, {fmt(c['hi'])}] | "
                      f"{c['p_bootstrap']:.4f} | {c['holm']['p_holm']:.4f} | "
                      f"{'yes' if c['holm']['reject'] else 'no'} |")
@@ -591,7 +603,7 @@ def cmd_select(a, s) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{out}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
     write_json(OUT / f"{out}.json", {"decision": decision, "entry": entry, "scores": rows,
-                                     "macro": point, "macro_without_gandr": point_ng,
+                                     "macro": point, "macro_without_gandr": point_ng, "relaxed": relaxed,
                                      "throughput": tput, "ece": ece, "provenance": s.provenance()})
     print("\n".join(L[-2:]))
     print(f"wrote {OUT / (out + '.md')}")
