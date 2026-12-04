@@ -1537,11 +1537,8 @@ def locref_cut_off_answers_are_not_reused_under_a_larger_limit() -> None:
         c._cache[k_ok] = {"text": "{}", "finish_reason": "stop", "usage": {"completion_tokens": 2}}
         assert c.complete("s", "ok", None, 8192).cached
         assert c.complete("s", "cut", None, 4096).cached
-        llm.MAX_ATTEMPTS, saved = 1, llm.MAX_ATTEMPTS
-        try:
-            assert not c.complete("s", "cut", None, 8192).cached     # asked again (no server here)
-        finally:
-            llm.MAX_ATTEMPTS = saved
+        c.attempts = 0
+        assert not c.complete("s", "cut", None, 8192).cached         # would be asked again
 
 
 def locref_article_metadata_and_empty_prompt_lines() -> None:

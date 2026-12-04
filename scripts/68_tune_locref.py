@@ -584,23 +584,45 @@ def cmd_fewshot(a, s) -> int:
     return 0
 
 
+def adjudicator_answers(s, model: str, point: dict) -> dict[str, int]:
+    """The adjudicator's answers at an escalation point, replayed from the stored ones. An unusable
+    answer (missing, cut off or invalid) leaves the vote's decision in place, so F1 does not show it."""
+    s2 = tuning.apply(s, model, "escalation").with_overrides(point)
+    lay, served = Layout(s2), s2.require("llm.adjudicator_model")
+    client = from_settings(s2, served, lay.llm_cache(served, "adjudicate"))
+    client.attempts = 0
+    n = {"escalated": 0, "changed": 0, "fallback": 0}
+    for name in development_sets(s, TOPONYM_SETS) + development_sets(s, DESCRIPTION_SETS):
+        arts, decs, _ = run_ensemble(lay, s2, name, "dev", model, list(s2["vote"]["members"]))
+        res = adjudicate(decs, {x["doc_id"]: x for x in arts}, Adjudicator(s2, client), s2)
+        for r in res.values():
+            n = {k: v + r.get(k, 0) for k, v in n.items()}
+    return {**n, "missing": client.stats["failed"]}
+
+
 def cmd_summary(a, s) -> int:
-    """What every stage chose, one row per model and version."""
+    """What every stage chose, one row per model and version, and how the adjudicator answered."""
     L = ["# Tuned settings per model (R4)", "",
-         "| model | few-shot examples | NER members | voting | vote or stacker | adjudicator |",
-         "|---|---|---|---|---|---|"]
+         "| model | few-shot examples | NER members | voting | vote or stacker | adjudicator | "
+         "decisions it was asked | changed | unusable answers (of these never received) |",
+         "|---|---|---|---|---|---|---|---|---|"]
     for m in (v for x in a.models for v in tuning.versions(x)):
         done = tuning.stages(m)
         served, k = split_version(m)
 
         def cell(stage, f):
             return f(done[stage]["settings"], done[stage]["why"]) if stage in done else "not run"
+        point = done["escalation"]["why"]["best_point"] if "escalation" in done else {}
+        n = adjudicator_answers(s, m, point) if point.get("adjudicator.enabled") else None
         L.append(f"| {served} | {k} | " + " | ".join([
             cell("members", lambda c, w: ", ".join(c["vote.members"]) or "none (LLM alone)"),
             cell("voting", lambda c, w: ", ".join(f"{k.split('.')[-1]} {v}" for k, v in w["point"].items())),
             cell("stack", lambda c, w: "rule vote" if w["choice"] == "rule" else w["choice"]),
             cell("escalation", lambda c, w: f"{'yes' if w['use'] else 'no'} ({100 * w['diff']:+.1f}, "
-                                            f"p = {w['p_holm']:.4f})")]) + " |")
+                                            f"p = {w['p_holm']:.4f})"),
+            *([str(n["escalated"]), str(n["changed"]), f"{n['fallback']} ({n['missing']})"] if n else ["–"] * 3)
+            ]) + " |")
+    L += ["", "The last three columns are at the adjudicator's best setting, also where it is not used."]
     out = config.OUTPUT_DIR / "locref" / "tuning_summary.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8")

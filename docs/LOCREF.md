@@ -86,6 +86,7 @@ python scripts/68_tune_locref.py voting --llm-model $V                          
 python scripts/68_tune_locref.py stack --llm-model $V                           # D6: rule vote vs stackers
 python scripts/68_tune_locref.py escalation --llm-model $V                      # D7 (R4.3); <id> must be served
 python scripts/68_tune_locref.py fewshot                                        # decision 28: one choice for all models
+python scripts/67b_diagnose_members.py                                         # why the members (do not) help; changes no setting
 python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id> --decision-models pplx_decider sieve
 python scripts/65_parse_roles.py --source gold --datasets gandr --part dev --model <id>
 python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
@@ -561,6 +562,14 @@ for every article, so the development data cannot show whether a model uses the 
       all four models.
     - *Stackers are scored on articles they were not fitted on.* Otherwise a version with a stacker
       would have an unfair advantage in this comparison. The same now holds for escalation tuning.
+    - *Result (3 Dec 2026)*: **all models use the examples.** Score of the tuned systems without → with
+      examples: Gemma 4 31B 80.9 → 80.4, Qwen3.8-27B 78.3 → 79.9, Gemma 4 26B-A4B 77.7 → 78.6, Gemma 4
+      E4B 71.8 → 74.7; average 77.2 → 78.4 (+1.2, 99 % interval [+0.3, +2.1]). Gemma 4 31B is slightly
+      worse with them because only its version without examples keeps the adjudicator (R4.3).
+    - *Escalation, to report*: the three dispute margins gave the same F1 for every model, so the 12
+      points of R4.3 hold only 4 different settings. The Holm correction over 12 stays as fixed; over 4
+      every decision is the same. With the LLM alone, every toponym is "near the threshold", so the
+      adjudicator checks all of them. `68 summary` also counts its unusable answers.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 

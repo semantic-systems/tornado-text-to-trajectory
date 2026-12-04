@@ -107,6 +107,7 @@ class Client:
         self.timeout = timeout
         self.chat_template_kwargs = chat_template_kwargs or {}
         self.logprobs = logprobs
+        self.attempts = MAX_ATTEMPTS                  # 0: stored answers only, the server is never asked
         self.decoding = decoding
         self._session = requests.Session()
         self._session.headers.update({"Authorization": f"Bearer {api_key or os.environ.get('TORNADO_LLM_API_KEY', 'EMPTY')}"})
@@ -192,7 +193,7 @@ class Client:
 
         payload = self.request(system, prompt, schema, max_tokens, temp)
         last = ""
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, self.attempts + 1):
             try:
                 r = self._session.post(f"{self.api_base}/chat/completions", json=payload,
                                        timeout=self.timeout)
@@ -261,7 +262,7 @@ class Client:
             payload["chat_template_kwargs"] = self.chat_template_kwargs
         t0 = time.perf_counter()
         last = ""
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, self.attempts + 1):
             try:
                 r = self._session.post(f"{self.api_base}/chat/completions", json=payload,
                                        timeout=self.timeout)
