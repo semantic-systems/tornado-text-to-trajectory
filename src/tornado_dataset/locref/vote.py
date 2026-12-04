@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import calibration
-from .align import AlignStats, Candidate, add_repeats, place_mentions, trim_possessive
+from .align import AlignStats, Candidate, add_repeats, mark_organisation, place_mentions, trim_name
 
 
 @dataclass
@@ -80,8 +80,10 @@ def llm_candidates(text: str, llm_rec: dict[str, Any] | None, settings,
         return []
     cands = place_mentions(text, llm_rec["mentions"], llm_rec.get("confidence"),
                            llm_rec.get("nested_confidence"), stats)
-    if settings["align"]["trim_possessive"]:
-        cands = [trim_possessive(c) for c in cands]
+    if settings["align"]["trim_names"]:
+        cands = [trim_name(c) for c in cands]
+    if settings["align"]["drop_organisations"]:
+        cands = [mark_organisation(c) for c in cands]
     return add_repeats(text, cands) if settings["align"]["repeat_names"] else cands
 
 
@@ -95,8 +97,8 @@ def candidates_for(article: dict[str, Any], llm_rec: dict[str, Any] | None,
             if text[s["start"]:s["end"]] != s["text"]:
                 continue                          # protocol guarantees this; be strict anyway
             c = Candidate(member, s["start"], s["end"], s["text"], label=s.get("label"))
-            if settings["align"]["trim_possessive"]:
-                c = trim_possessive(c)
+            if settings["align"]["trim_names"]:
+                c = trim_name(c)
             c.index = len(cands)
             cands.append(c)
     return cands

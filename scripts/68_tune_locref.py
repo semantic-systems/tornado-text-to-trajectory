@@ -8,6 +8,7 @@ escalation  one served model as its own adjudicator (R2) for names only the NER 
             names only the LLM found, or both, and without it. Stores the counts.
 adjudicator one decision for all models from the stored counts: the best of these, if it is
             significantly better than no adjudicator (R4.3, decision 29); kept in config.toml.
+steps       what each step of the pipeline adds, for every model (the paper's table).
 stack       D6: the vote against logistic-regression, TabPFN-3.5 and TabICLv2 stacking, by
             article-grouped cross-fitting (locref/stacking.py). A report; the pipeline votes.
 readout     D7/D8: generated answers against the option-probability readout
@@ -23,6 +24,7 @@ Everything is scored on the same development articles; nothing here reads a test
 
     python scripts/68_tune_locref.py escalation --llm-model <id>
     python scripts/68_tune_locref.py adjudicator
+    python scripts/68_tune_locref.py steps
     python scripts/68_tune_locref.py stack --llm-model <id>
     python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id>
     python scripts/68_tune_locref.py decision-check --decision-model sieve --reference vendor_examples.jsonl
@@ -34,6 +36,8 @@ import argparse
 import json
 import sys
 from pathlib import Path
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -98,6 +102,44 @@ def cmd_adjudicator(a, s) -> int:
           f"**Decision: {res['chosen']}.** In config.toml, [adjudicator]: enabled = {str(bool(use)).lower()}"
           + (f", triggers = {json.dumps(use)}" if use else "")]
     out = config.OUTPUT_DIR / "locref" / "adjudicator_decision.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    return 0
+
+
+# ── what each step adds ────────────────────────────────────────────────────
+CLEAN_UP = {"names trimmed": "align.trim_names", "no organisations": "align.drop_organisations",
+            "repeated names": "align.repeat_names"}
+
+
+def cmd_steps(a, s) -> int:
+    """The pipeline built up step by step: every row has everything above it."""
+    models, off = list(s["llm"]["pipeline_models"]), dict.fromkeys(CLEAN_UP.values(), False)
+    rows = [("LLM alone", 0, dict(off), []), ("+ three examples", tuning.FEWSHOT_K, dict(off), [])]
+    for name, key in CLEAN_UP.items():
+        del off[key]
+        rows.append((f"+ {name}", tuning.FEWSHOT_K, dict(off), []))
+    rows.append(("+ NER members", tuning.FEWSHOT_K, {}, list(s["vote"]["members"])))
+    counts = {n: {m: tuning.development_counts(tuning.apply(s.with_overrides(o), f"{m}+k{k}"), f"{m}+k{k}", ner)[0]
+                  for m in models} for n, k, o, ner in rows}
+    ev, names = s["evaluation"], [r[0] for r in rows]
+    dist = st.macro_bootstrap({f"{n}|{m}": c for n in names for m, c in counts[n].items()},
+                              dict.fromkeys(tuning.LEVELS, "f1"), int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"]))
+    diff = {y: sum(dist[f"{y}|{m}"] - dist[f"{x}|{m}"] for m in models) / len(models) for x, y in zip(names, names[1:])}
+    holm, q = st.holm({n: st.bootstrap_p(d) for n, d in diff.items()}, float(ev["alpha"])), 50 * float(ev["alpha"])
+    short, mean = [m.removeprefix("locref-") for m in models], lambda n: sum(map(tuning.score, counts[n].values())) / len(models)
+    L = ["# What each step of the pipeline adds — development parts", "",
+         f"Strict F1. Score = mean of toponym F1 and description F1. {short[0]}: toponym F1 and description F1 as well.", "",
+         f"| step | {short[0]}, toponyms | {short[0]}, descriptions | score: " + " | ".join(short)
+         + " | average | difference [99 %] | p (Holm) |", "|---|" + "---|" * (len(models) + 5)]
+    for i, n in enumerate(names):
+        c = counts[n][models[0]]
+        L.append(f"| {n} | " + " | ".join(fmt(x) for x in [*(tuning.f1(c[v]) for v in tuning.LEVELS),
+                                                         *map(tuning.score, counts[n].values()), mean(n)])
+                 + (f" | {100 * (mean(n) - mean(names[i - 1])):+.1f} [{100 * np.percentile(diff[n], q):+.1f}, "
+                    f"{100 * np.percentile(diff[n], 100 - q):+.1f}] | {holm[n]['p_holm']:.4f} |" if i else " | – | – |"))
+    out = config.OUTPUT_DIR / "locref" / "pipeline_steps_dev.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))
@@ -395,7 +437,7 @@ def main() -> int:
                            help="keys of [decision_models.*] to add, each with its base model")
             q.add_argument("--role-sets", nargs="+", default=["gandr"],
                            help="datasets with gold descriptions (GANDR, the role-annotated sample)")
-    for name in ("ready", "adjudicator"):
+    for name in ("ready", "adjudicator", "steps"):
         sub.add_parser(name).set_defaults(part="dev")
     q = sub.add_parser("decision-check")
     q.add_argument("--decision-model", required=True)
@@ -413,7 +455,8 @@ def main() -> int:
         a.llm_model = tuning.version(a.llm_model)
         s = tuning.apply(s, a.llm_model)
     return {"escalation": cmd_escalation, "adjudicator": cmd_adjudicator, "stack": cmd_stack,
-            "readout": cmd_readout, "decision-check": cmd_decision_check, "ready": cmd_ready}[a.cmd](a, s)
+            "readout": cmd_readout, "decision-check": cmd_decision_check, "ready": cmd_ready,
+            "steps": cmd_steps}[a.cmd](a, s)
 
 
 if __name__ == "__main__":

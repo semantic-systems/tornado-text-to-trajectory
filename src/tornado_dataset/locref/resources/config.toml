@@ -201,7 +201,8 @@ confidence_aggregate = "mean"         # DEV (D4): "mean" or "min" of the span's 
 # Every choice below was made once for all models, on the development parts (decision 29).
 # ── D5 span matching (step 3) ──────────────────────────────────────────────
 [align]
-trim_possessive = true                # decision 29: "Florida's" → "Florida"
+trim_names = true                     # decisions 29, 30: "Florida's" → "Florida", "Texas-based" → "Texas"
+drop_organisations = true             # decision 30: "New York Times" is an organisation, not a place
 repeat_names = true                   # decision 29: a name the LLM marked counts wherever the article uses it
 
 # ── D6 voting (step 4) ─────────────────────────────────────────────────────

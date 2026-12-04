@@ -605,6 +605,40 @@ for every article, so the development data cannot show whether a model uses the 
       LLM found, or both (`68 escalation`, `68 adjudicator`), and used only if it helps all models together
       (R4.3).
 
+30. **Two more clean-up rules, from an error analysis (4 Dec 2026; asked for by Kai).** The development
+    articles were split at random into two halves (SHA-256 of `errors-2026-12-04|<doc_id>`, even = A).
+    Errors were read in half A only. Every idea was tested on both halves and kept only if it also
+    helped on half B, whose errors were not read for these rules (the analysis for decision 29 had covered
+    all development articles). No held-out data was read.
+    - *Organisations*: a name that the LLM itself calls associative and a building or "other" is the name
+      of an organisation ("New York Times"), which our guidelines do not mark. Half B: +1.2 points on average
+      over the four models (p = 0.0002).
+    - *Trimmed names*: besides the final "'s", a name loses a leading "the" and the rest of a compound
+      ("Texas-based", "anti-Russian"). Half B: +0.1 (p = 0.004).
+    - *Correction*: for Harvey2017, the postal code of an address was counted a second time, as a wrong answer,
+      for every system. The results table of decision 29 has this error; this one replaces it.
+    - *Result* (development parts, strict; score as in R4.2; `68 steps` computes it):
+
+      | step | 31B, toponyms | 31B, score | average score of the four models | p (Holm), average |
+      |---|---|---|---|---|
+      | LLM alone | 84.0 | 82.4 | 76.7 | |
+      | + three examples | 85.1 | 83.3 | 78.3 | 0.001 |
+      | + names trimmed | 88.7 | 85.1 | 79.3 | 0.001 |
+      | + no organisations | 89.0 | 85.3 | 80.1 | 0.001 |
+      | + repeated names | 89.8 | 85.6 | 82.1 | 0.001 |
+      | + NER members | 90.9 | 86.3 | 83.6 | 0.001 |
+
+    - *Tried, not used*: several LLMs voting together (at most +1 point on GeoWebNews, at two to three times the
+      cost); the LLM's answer without examples as an extra vote; names marked the same way in the whole
+      corpus (better on news, worse on tweets, and one article's result would depend on the others); a road
+      and its travel direction as one description (+1 to +3 on FGLOCTweet, but it never applies in the
+      news articles); a confidence threshold; no names in lower case.
+    - *Remaining errors*: 100 errors of half A were drawn at random (`random.Random(20261204)`) for a check by
+      hand. Claude's verdicts: 50 pipeline mistakes, 22 wrong labels, 28 cases where the dataset follows another
+      rule than our guidelines. Kai's independent verdicts are open. In GeoWebNews, 98 % of the place names used
+      literally (types Literal and Mixed) are found; the weak spots are place names inside names of
+      organisations (68 %) and organisations used as places (56 %).
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result

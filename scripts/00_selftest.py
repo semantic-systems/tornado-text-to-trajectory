@@ -1734,6 +1734,20 @@ def locref_clean_up_and_vote_follow_decision_29() -> None:
     assert "near Moore Lake" not in out(s.with_overrides({"vote.tau": 0.99}))       # no nested toponym, below τ
 
 
+def locref_names_follow_the_guidelines() -> None:
+    from tornado_dataset.locref.align import Candidate, mark_organisation, trim_name
+    name = lambda t: (lambda c: (c.text, c.start, c.end))(trim_name(Candidate("llm", 10, 10 + len(t), t)))   # noqa: E731
+    assert name("the Valley") == ("Valley", 14, 20) and name("anti-Russian") == ("Russian", 15, 22)
+    for a, b in (("Texas-based", "Texas"), ("Saudi-led", "Saudi"), ("United States'", "United States"),
+                 ("Florida’s", "Florida"), ("St. John's", "St. John's"), ("The Hague", "The Hague"),
+                 ("Wilkes-Barre", "Wilkes-Barre"), ("Gangwon-do", "Gangwon-do"), ("Stratford-upon-Avon",) * 2):
+        assert name(a)[0] == b, name(a)
+    org = lambda **k: mark_organisation(Candidate("llm", 0, 4, "Name", **k)).level                    # noqa: E731
+    assert org(usage="associative", category="poi") == org(usage="associative", category="other") == "organisation"
+    assert org(usage="literal", category="poi") == org(usage="associative", category="admin_unit") == "toponym"
+    assert org(usage="associative", category="other", adjectival=True) == "toponym"
+
+
 def locref_harvey_addresses_are_whole() -> None:
     from tornado_dataset.locref import datasets as ds
     from tornado_dataset.locref.pipeline import references, scored_spans
@@ -1741,7 +1755,7 @@ def locref_harvey_addresses_are_whole() -> None:
     t = "HELP at 1280 Grant St. in Cypress, Texas 77249, near downtown Houston, at Cutten Rd."
     d = lambda x, kind="toponym", cat=None: Decision(kind, t.index(x), t.index(x) + len(x), x, True,   # noqa: E731
                                                      category=cat, id=x)
-    refs = references([d("1280 Grant St."), d("Cypress"), d("Texas"), d("near downtown Houston", "description", "part_of"),
+    refs = references([d("1280 Grant St."), d("Cypress"), d("Texas"), d("77249"), d("near downtown Houston", "description", "part_of"),
                        d("Houston"), d("Cutten Rd.")])
     got = [t[a:b] for a, b in scored_spans(refs, ds.SCORING["harvey2017"], t)]
     assert got == ["1280 Grant St. in Cypress, Texas 77249", "Houston", "Cutten Rd"], got
@@ -1930,6 +1944,7 @@ for name, fn in [
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: clean-up and vote follow decision 29", locref_clean_up_and_vote_follow_decision_29),
+    ("locref: names follow the guidelines", locref_names_follow_the_guidelines),
     ("locref: Harvey2017 addresses are whole", locref_harvey_addresses_are_whole),
     ("locref: confidence comes from the text tokens", locref_confidence_comes_from_the_text_tokens),
     ("locref: matching is one-to-one", locref_matching_is_one_to_one),

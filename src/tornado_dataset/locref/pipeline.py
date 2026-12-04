@@ -127,6 +127,8 @@ def scored_spans(refs: list[Decision], sc, text: str) -> list[tuple[int, int]]:
     if sc.whole_addresses:
         out: list[tuple[int, int]] = []
         for a, b in spans:
+            if out and b <= out[-1][1]:
+                continue                                 # the postal code the address already has
             if out and _HOUSE.match(text, out[-1][0]) and _GAP.fullmatch(text, out[-1][1], a):
                 a = out.pop()[0]
             m = _POSTAL.match(text, b) if _HOUSE.match(text, a) else None

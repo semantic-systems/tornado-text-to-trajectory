@@ -9,9 +9,9 @@ Only exact matches count: a string that is not in the text verbatim is dropped
 and counted (``absent``), never fuzzily placed — a hallucinated or corrected
 string must not become a span.
 
-**Clean-up** (decision 29), two rules with a switch each in ``[align]``: a toponym loses a final "'s"
-("Florida's" → "Florida"), and a name the LLM marked once counts at every other place where the
-article uses it.
+**Clean-up** (decisions 29 and 30), three rules with a switch each in ``[align]``. They enforce the
+guidelines: words that are not part of a name are cut off ("Florida's", "Texas-based"), the name of an
+organisation is not a place, and a name the LLM marked once counts wherever the article uses it.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ class Candidate:
     start: int
     end: int
     text: str
-    level: str = "toponym"             # "toponym" or "description"
+    level: str = "toponym"             # "toponym", "description" or "organisation" (does not count)
     usage: str | None = None
     category: str | None = None
     adjectival: bool = False
@@ -129,11 +129,28 @@ def place_mentions(text: str, mentions: list[dict[str, Any]],
     return out
 
 
-def trim_possessive(c: Candidate) -> Candidate:
-    """"Florida's" → "Florida"; "St. John's" stays, the 's belongs to the name."""
-    if c.level != "toponym" or not re.search(r"\w['’]s$", c.text) or re.match(r"(St\.?|Saint)\s", c.text):
+_BEFORE = re.compile(r"the\s+|(?:anti|pro|non|ex|pan)-(?=[A-Z])")
+_AFTER = re.compile(r"(?<=\w)['’]s$|(?<=s)['’]$|(?<=\w)-(?:[a-z]*ed|born|bound|wide)$")
+
+
+def trim_name(c: Candidate) -> Candidate:
+    """"the Valley" → "Valley", "Florida's" → "Florida", "Texas-based" → "Texas", "anti-Russian" →
+    "Russian"; "St. John's" stays, the 's belongs to the name."""
+    if c.level != "toponym":
         return c
-    return replace(c, end=c.end - 2, text=c.text[:-2])
+    m, n = _BEFORE.match(c.text), _AFTER.search(c.text)
+    if n and re.match(r"(St\.?|Saint)\s", c.text):
+        n = None
+    a, b = m.end() if m else 0, n.start() if n else len(c.text)
+    return replace(c, start=c.start + a, end=c.start + b, text=c.text[a:b]) if a < b else c
+
+
+def mark_organisation(c: Candidate) -> Candidate:
+    """The LLM says itself that this is no region, road or natural feature and that it does not stand
+    for a site: the name of an organisation ("New York Times"), not a toponym."""
+    org = (c.level == "toponym" and c.usage == "associative" and c.category in ("poi", "other")
+           and not c.adjectival)
+    return replace(c, level="organisation") if org else c
 
 
 def add_repeats(text: str, cands: list[Candidate]) -> list[Candidate]:

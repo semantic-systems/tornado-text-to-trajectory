@@ -97,11 +97,14 @@ print(*tomllib.load(open(sys.argv[1], "rb"))["llm"]["pipeline_models"], sep="\n"
   fi
   (cd "$repo" && "$py" scripts/68_tune_locref.py ready) || exit 2
   for n in "${only[@]}"; do
-    (cd "$repo" && "$py" scripts/64_combine_locref.py calibrate --llm-model "$n") >"$logs/tune_$n.log" 2>&1 \
-      || { echo "calibration failed: $logs/tune_$n.log" >&2; exit 1; }
+    for v in "$n+k0" "$n+k3"; do
+      (cd "$repo" && "$py" scripts/64_combine_locref.py calibrate --llm-model "$v") >"$logs/tune_$v.log" 2>&1 \
+        || { echo "calibration failed: $logs/tune_$v.log" >&2; exit 1; }
+    done
   done
   echo "== choosing the NER members and the vote rule — $(date '+%H:%M')"
   (cd "$repo" && "$py" scripts/67_select_members.py) | tee "$logs/tune_members.log" | tail -2
+  (cd "$repo" && "$py" scripts/68_tune_locref.py steps) | tee "$logs/tune_steps.log"
 fi
 
 for c in "${cands[@]}"; do
