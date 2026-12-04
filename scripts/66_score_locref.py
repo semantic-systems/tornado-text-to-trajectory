@@ -18,7 +18,7 @@ agreement    two annotations of the same articles (article JSONL with gold
              level and usage on matched spans — the human ceiling (guide §4).
 select       R1: the extractor, on the development parts.
 fewshot      one model's answers with and without the few-shot examples, on the development
-             parts. A report: the decision is made on the tuned systems (68 fewshot, decision 28).
+             parts. A report; whether they are used is decision 28.
 reproduce    phase-3 exit: one member re-run on a whole dataset
              (62 --reproduction) against the survey's published F1
              (resources/published_scores.toml); passes within one F1 point.
@@ -59,7 +59,7 @@ from tornado_dataset.locref.experiments import (Layout, fmt, fmt_ci, gold_spans,
                                                  llm_as_refs, load_part, member_as_refs,
                                                  member_spans, read_by_doc, read_decisions,
                                                  score_system, slug, system_refs, write_json)
-from tornado_dataset.locref.pipeline import view                                    # noqa: E402
+from tornado_dataset.locref.pipeline import scored_spans  # noqa: E402
 from tornado_dataset.locref.runner import read_spans                                # noqa: E402
 
 OUT = config.OUTPUT_DIR / "locref"
@@ -137,7 +137,7 @@ def cmd_recognition(a, s) -> int:
             results[name]["systems"][system] = {m: score_system(arts, r, name, s, m)
                                                 for m in ("strict", "relaxed")}
         if sc.view == "units":                # the mapping's effect, shown beside it (FGLOCTweet)
-            plain = dataclasses.replace(sc, view="outermost", whole_categories=(), whole_if_single=())
+            plain = dataclasses.replace(sc, view="outermost", whole_addresses=False)
             for system, r in refs.items():
                 results[name]["systems"][f"{system} [unmapped: outermost]"] = {
                     m: score_system(arts, r, name, s, m, plain) for m in ("strict", "relaxed")}
@@ -153,10 +153,8 @@ def cmd_recognition(a, s) -> int:
                 da, db = [], []
                 for art in arts:
                     g = [(q["start"], q["end"]) for q in gold_spans(art, sc)]
-                    pa = view(refs[x].get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival,
-                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
-                    pb_ = view(refs[y].get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival,
-                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
+                    pa = scored_spans(refs[x].get(art["doc_id"], []), sc, art["text"])
+                    pb_ = scored_spans(refs[y].get(art["doc_id"], []), sc, art["text"])
                     units = sorted(set(g) | set(pa) | set(pb_))
                     if sc.partial_gold:
                         units = sorted(set(g))
@@ -465,8 +463,7 @@ def cmd_fewshot(a, s) -> int:
                                           for d in a.datasets)
                  + f" | {fmt(point[k])} | {unusable[k]} of {entry[k]['articles']} |")
     L += ["", f"Difference (with − without): {fmt(c['diff'])} [{fmt(c['lo'])}, {fmt(c['hi'])}], "
-              f"p = {c['p_bootstrap']:.4f}. Whether the examples are used is decided on the tuned systems "
-              "(68 fewshot, decision 28)."]
+              f"p = {c['p_bootstrap']:.4f}. Whether the examples are used is decision 28."]
     OUT.mkdir(parents=True, exist_ok=True)
     out = OUT / (a.out or f"fewshot_{slug(a.model)}")
     Path(f"{out}.md").write_text("\n".join(L) + "\n", encoding="utf-8")

@@ -78,15 +78,12 @@ python scripts/63_run_llm_extractor.py --model <id> --datasets $D --part dev    
 python scripts/66_score_locref.py select --models <id> <id2> ...                # R1: the extractor
 python scripts/63c_pick_fewshot.py                                              # R3: examples to annotate
 docker/locref/screen_all.sh --fewshot <id> <id2> ...                            # R3: answers with the examples
-docker/locref/screen_all.sh --tune <id> <id2> ...                               # R4, all of the following; or one by one,
-                                                                                # with V = <id>+k0 and V = <id>+k3:
-python scripts/64_combine_locref.py calibrate --llm-model $V                    # before tuning τ
-python scripts/67_select_members.py --llm-model $V                              # D3
-python scripts/68_tune_locref.py voting --llm-model $V                          # D5, D6
-python scripts/68_tune_locref.py stack --llm-model $V                           # D6: rule vote vs stackers
-python scripts/68_tune_locref.py escalation --llm-model $V                      # D7 (R4.3); <id> must be served
-python scripts/68_tune_locref.py fewshot                                        # decision 28: one choice for all models
-python scripts/67b_diagnose_members.py                                         # why the members (do not) help; changes no setting
+docker/locref/screen_all.sh --tune                                              # R4 and decision 29, all of the following; or one by one:
+python scripts/64_combine_locref.py calibrate --llm-model <id>                  # every model
+python scripts/67_select_members.py                                             # D3, D6: one choice for all models
+python scripts/68_tune_locref.py escalation --llm-model <id>                    # D7: every model; <id> must be served
+python scripts/68_tune_locref.py adjudicator                                    # D7: one choice for all models
+python scripts/68_tune_locref.py stack --llm-model <id>                         # D6: vote against stackers, a report
 python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id> --decision-models pplx_decider sieve
 python scripts/65_parse_roles.py --source gold --datasets gandr --part dev --model <id>
 python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
@@ -569,7 +566,44 @@ for every article, so the development data cannot show whether a model uses the 
     - *Escalation, to report*: the three dispute margins gave the same F1 for every model, so the 12
       points of R4.3 hold only 4 different settings. The Holm correction over 12 stays as fixed; over 4
       every decision is the same. With the LLM alone, every toponym is "near the threshold", so the
-      adjudicator checks all of them. `68 summary` also counts its unusable answers.
+      adjudicator checks all of them.
+29. **One simpler pipeline for all models (4 Dec 2026, after the development results; asked for by
+    Kai).** The first tuning chose no NER member for any model. The cause was the rules, not the
+    members: in the member selection, no rule let the LLM's names stand while several members together
+    add one it missed. The errors were analysed on the development parts only; no held-out data was
+    read. The paper says that these rules were made after seeing development results, and reports every
+    row below.
+    - *Clean-up, two rules that enforce our guidelines*: a name loses a final "'s" (in the development
+      data a final "'s" was wrong 309 times and right 0 times), and a name the LLM marked once counts
+      wherever the article uses it.
+    - *Vote*: a name counts if the LLM marks it, or if two of three NER members do (Stanza, Flair CoNLL,
+      GazPNE2). The voters vote on exact spans; of overlapping names the one with more votes stays, then
+      the longer one. This replaces the cluster overlap, the boundary rule and the category weights.
+    - *One choice for all models*, by the average score (R4.2), as for the examples (decision 28). This
+      replaces the tuning per model (R4.1, R4.2) and the files in `resources/tuned/`. All choices are in
+      `config.toml`.
+    - *Harvey2017 was scored wrongly*, for every system. Its authors (Hu et al. 2023, Table 1) annotate an
+      address with city, state and postal code as one unit, keep only intersections, multiple areas and
+      road segments whole, and leave "near", "downtown" or "area" out. Final full stops are annotated
+      inconsistently and no longer count. Gemma 4 31B (with examples): 58.4 → 82.0. The extractor selection
+      (R5) does not change: 31B stays first.
+    - *Result* (development parts, strict; score = mean of toponym and description F1):
+
+      | step | 31B, GeoWebNews | 31B, score | average score of the four models | p, average |
+      |---|---|---|---|---|
+      | LLM alone | 84.0 | 82.2 | 76.5 | |
+      | + three examples | 85.1 | 83.0 | 78.1 | 0.0002 |
+      | + no final "'s" | 88.3 | 84.6 | 79.0 | 0.0002 |
+      | + repeated names | 89.1 | 85.0 | 80.6 | 0.0002 |
+      | + NER members | 90.4 | 85.8 | 82.1 | 0.0002 |
+
+      The NER members and the examples help each of the four models.
+    - *Tried, not used*: a majority of three LLMs (as good as one LLM with the NER members, three times
+      the cost), and a trained combiner (logistic regression: 89.8 against 90.4 for 31B; it clearly helps
+      only the smallest model; `68 stack` reports it).
+    - *Open*: the adjudicator. It is tested once more for names only the NER members found, names only the
+      LLM found, or both (`68 escalation`, `68 adjudicator`), and used only if it helps all models together
+      (R4.3).
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
@@ -653,10 +687,13 @@ is seen; a change is a new dated rule with its reason, and both are reported.
 annotation (`63d`), runs each model on the development parts with the three examples
 (`63 --fewshot`; answers in their own `*_k3` files), and then `66 fewshot --model <id>` compares
 the answers with and without them. "Unusable" answers are invalid, cut off or without confidences. It
-refuses if either run is incomplete or used another version of the prompt. It is a report; the
-decision is `68 fewshot` (decision 28).
+refuses if either run is incomplete or used another version of the prompt. It is a report; whether
+the examples are used is decision 28.
 
 ### R4 — Comparison models and tuning (decided by Kai, 3 Dec 2026)
+
+*Changed by decision 29 (4 Dec 2026): the settings are chosen once for all models, not per model. Points
+2, 4 and 5 and "Built" below describe the first tuning.*
 
 Written after the R1 development scores of all candidates were known, and before any voting,
 adjudicator or few-shot result and any held-out run of the pipeline. The extractor is the one R5

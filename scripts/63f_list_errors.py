@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from tornado_dataset.locref import datasets as ds, settings                         # noqa: E402
 from tornado_dataset.locref.experiments import (Layout, gold_spans, llm_as_refs,    # noqa: E402
                                                 load_part, read_by_doc)
-from tornado_dataset.locref.pipeline import view                                    # noqa: E402
+from tornado_dataset.locref.pipeline import scored_spans  # noqa: E402
 
 DATASETS = ("geowebnews", "harvey2017", "fgloctweet", "gandr")
 KINDS = ("boundary", "joined", "split", "dropped", "missed", "extra")
@@ -101,8 +101,7 @@ def main() -> int:
                 return 1
             refs = llm_as_refs(arts, recs)
             for art in arts:
-                pred = view(refs.get(art["doc_id"], []), sc.view, sc.usage, sc.adjectival,
-                            sc.whole_categories, sc.whole_if_single, sc.outside_words)
+                pred = scored_spans(refs.get(art["doc_id"], []), sc, art["text"])
                 pred = [tuple(p) for p in pred]
                 gold = [(g["start"], g["end"]) for g in gold_spans(art, sc)]
                 lost = {g: why for g in set(gold) - set(pred) if (why := dropped(refs.get(art["doc_id"], []), g))}

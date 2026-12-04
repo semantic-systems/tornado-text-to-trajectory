@@ -29,7 +29,7 @@ from typing import Any, Iterable
 
 from . import calibration, datasets as ds, scoring, splits
 from .align import AlignStats
-from .pipeline import combine, references, view
+from .pipeline import combine, references, scored_spans
 from .settings import Settings
 from .vote import Decision
 
@@ -86,10 +86,6 @@ class Layout:
 
     def roles(self, model: str, source: str, dataset: str, part: str) -> Path:
         return self.root / "roles" / slug(split_version(model)[0]) / source / f"{dataset}_{part}.jsonl"
-
-    def stacker(self) -> Path | None:
-        name = self.s.get("vote.stacker") or ""
-        return self.root / name if name else None
 
     def calibration(self) -> Path:
         name = self.s.get("vote.calibration") or ""
@@ -225,28 +221,11 @@ def run_ensemble(lay: Layout, settings: Settings, dataset: str, part: str, llm_m
     spans = member_spans(lay, members, dataset, part) if members else {}
     s = settings.with_overrides({"vote.members": members, "vote.use_llm": use_llm})
     cal = calibration.load(lay.calibration())
-    # On the development part, where the stacker was fitted, every article gets the probabilities
-    # of a stacker fitted without it: otherwise the stacker would be scored on its own training data.
-    stk = load_stacker(lay, s, dev=part in ("dev", "screen"))
     stats = AlignStats()
     out = {}
     for a in arts:
-        out[a["doc_id"]] = combine(a, llm.get(a["doc_id"]), spans.get(a["doc_id"], {}), s, cal,
-                                   stats, stk(f"{dataset}|{a['doc_id']}") if stk and part in ("dev", "screen") else stk)
+        out[a["doc_id"]] = combine(a, llm.get(a["doc_id"]), spans.get(a["doc_id"], {}), s, cal, stats)
     return arts, out, stats
-
-
-def load_stacker(lay: Layout, s: Settings, dev: bool = False):
-    """The fitted stacker when ``vote.method = "stack"`` (D6), else None (rule vote). ``dev``: a
-    function document → stacker for the development part (stacking.load_dev)."""
-    if (s.get("vote.method") or "rule") != "stack":
-        return None
-    path = lay.stacker()
-    if path is None or not path.exists():
-        raise FileNotFoundError(f"vote.method = 'stack' but no stacker file {path} "
-                                "(scripts/68_tune_locref.py stack)")
-    from . import stacking
-    return stacking.load_dev(path) if dev else stacking.load(path)
 
 
 def system_refs(decisions: dict[str, list[Decision]]) -> dict[str, list[Decision]]:
@@ -273,7 +252,8 @@ def gold_spans(article: dict[str, Any], sc: ds.Scoring) -> list[dict[str, Any]]:
             continue
         if sc.gold_usage == "literal" and g.get("usage") == "associative":
             continue
-        out.append(g)
+        a, b = sc.trim(article["text"], (g["start"], g["end"]))
+        out.append({**g, "start": a, "end": b})
     return out
 
 
@@ -285,8 +265,7 @@ def score_system(arts: list[dict[str, Any]], refs: dict[str, list[Decision]], da
     for a in arts:
         g = gold_spans(a, sc)
         gs = [(x["start"], x["end"]) for x in g]
-        ps = view(refs.get(a["doc_id"], []), sc.view, sc.usage, sc.adjectival,
-                 sc.whole_categories, sc.whole_if_single, sc.outside_words)
+        ps = scored_spans(refs.get(a["doc_id"], []), sc, a["text"])
         per_doc.append((ps, gs, a["text"]))
         cats_g.append((ps, gs, [x.get("category") or x.get("source_type") or "none" for x in g]))
         by_span = {(d.start, d.end): d for d in refs.get(a["doc_id"], [])}

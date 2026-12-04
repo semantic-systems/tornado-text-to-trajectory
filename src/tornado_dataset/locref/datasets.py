@@ -157,6 +157,8 @@ class Scoring:
                accepted toponym and none of ``outside_words`` (a marker plus one name:
                "southbound I-91", "east coast of Honshu").
     outside_words: relation words a dataset leaves outside its spans ("on US-60").
+    whole_addresses: an address is one span with the city, state and postal code after it.
+    ignore_final_stop: a full stop at the end of a span does not count.
     verify:    a mapping decision taken from the dataset paper that must be
                confirmed against its annotation guide before phase 3 ends.
     """
@@ -171,6 +173,12 @@ class Scoring:
     whole_categories: tuple[str, ...] = ()
     whole_if_single: tuple[str, ...] = ()
     outside_words: tuple[str, ...] = ()
+    whole_addresses: bool = False
+    ignore_final_stop: bool = False
+
+    def trim(self, text: str, span: tuple[int, int]) -> tuple[int, int]:
+        a, b = span
+        return (a, b - 1) if self.ignore_final_stop and text[b - 1:b] == "." else (a, b)
 
 
 SCORING: dict[str, Scoring] = {
@@ -185,10 +193,15 @@ SCORING: dict[str, Scoring] = {
     "geowebnews": Scoring("toponyms", "all", adjectival=True,
                           verify="GWN type → literal/associative mapping after Gritta et al. 2020 "
                                  "(GWN_TYPES)."),
-    "harvey2017": Scoring("outermost", "all", adjectival=False,
+    "harvey2017": Scoring("units", "all", adjectival=False,
                           gold_levels=("toponym", "description"),
-                          verify="Harvey gold units are complete location descriptions in C1–C11; "
-                                 "scored against outermost predicted spans."),
+                          whole_categories=("intersection", "multiple_areas", "road_segment"),
+                          whole_addresses=True, ignore_final_stop=True,
+                          verify="Hu et al. 2023, Table 1 (LOCREF.md decision 29): an address is one unit "
+                                 "with its city, state and postal code (C1); intersections (C5), multiple "
+                                 "areas (C10) and road segments (C11) are kept whole; everything else is a "
+                                 "name without 'near', 'downtown' or 'area'. Final full stops are annotated "
+                                 "inconsistently and do not count."),
     "humset467": Scoring("outermost", "literal", adjectival=False,
                          gold_levels=("reference",),
                          verify="HumSet-467 spans include modifiers and lists ('central Mali'); "

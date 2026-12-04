@@ -33,9 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset.locref import calibration, datasets as ds, settings, tuning  # noqa: E402
 from tornado_dataset.locref.adjudicate import Adjudicator                         # noqa: E402
-from tornado_dataset.locref.align import place_mentions                           # noqa: E402
 from tornado_dataset.locref.llm import from_settings                              # noqa: E402
 from tornado_dataset.locref.pipeline import adjudicate                            # noqa: E402
+from tornado_dataset.locref.vote import llm_candidates                            # noqa: E402
 from tornado_dataset.locref.experiments import (DESCRIPTION_SETS, TOPONYM_SETS,  # noqa: E402
                                                  Layout, development_sets, load_part, read_by_doc,
                                                  run_ensemble, write_decisions, write_json)
@@ -70,8 +70,7 @@ def labelled_candidates(lay, model, part):
                 gold = {(g["start"], g["end"]) for g in a["gold"]
                         if g["level"] in (level, "reference")}
                 sc = ds.SCORING[name]
-                for c in place_mentions(a["text"], rec["mentions"], rec.get("confidence"),
-                                        rec.get("nested_confidence")):
+                for c in llm_candidates(a["text"], rec, lay.s):
                     # Under view "units" (FGLOCTweet) a description outside the dataset's
                     # unit is scored through its toponyms, so it has no label of its own.
                     if (sc.view == "units" and c.level == "description"
@@ -110,14 +109,13 @@ def cmd_calibrate(a, s) -> int:
     calibration.save(lay.calibration(), maps, {"model": a.llm_model, "part": a.part,
                                                "provenance": s.provenance(), "report": report})
     print(f"wrote {lay.calibration()}")
-    print("wrote", tuning.record(a.llm_model, "calibrate", {}, {"file": lay.calibration().name, **report}))
     return 0
 
 
 def cmd_run(a, s) -> int:
     lay = Layout(s)
     overrides = parse_overrides(a.set)
-    s2 = s.with_overrides(overrides) if overrides else s
+    s2 = s.with_overrides({"adjudicator.enabled": a.adjudicate, **overrides})
     if a.part == "test":
         print("refusing: the test part is combined only by scripts/69_run_locref.py")
         return 2
@@ -172,12 +170,8 @@ def main() -> int:
     r.add_argument("--adjudicator-model", default=None)
     r.add_argument("--set", nargs="*", default=[], help="dotted overrides, e.g. vote.k=2.5")
     a = p.parse_args()
-    gaps = tuning.missing(a.llm_model, "calibrate") if a.cmd == "calibrate" else []
-    if gaps:
-        print(f"refusing: {a.llm_model} has not been through {', '.join(gaps)}")
-        return 2
     a.llm_model = tuning.version(a.llm_model) if a.llm_model else None
-    s = tuning.apply(settings.load(a.config), a.llm_model, "calibrate" if a.cmd == "calibrate" else None)
+    s = tuning.apply(settings.load(a.config), a.llm_model)
     return {"calibrate": cmd_calibrate, "run": cmd_run}[a.cmd](a, s)
 
 

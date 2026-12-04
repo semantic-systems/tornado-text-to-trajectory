@@ -1,10 +1,8 @@
 """Steps 4–5 — two-level voting and the agreement check (D6, D7).
 
-**Toponyms.** A cluster's score is the sum of the weights of the members that
-proposed a span in it; the LLM's weight is multiplied by its category weight,
-which lets the LLM alone accept categories the NER members cannot detect
-(house-number addresses, postal codes, highway exits). A cluster is accepted
-when its score reaches ``k``.
+**Toponyms.** The voters vote on exact spans. Every NER member has one vote, the LLM
+``vote.weights.llm`` votes, and a span is accepted with ``k`` votes. Two accepted names never overlap: the guidelines mark a place's full
+name once, so the one with more votes stays, then the longer one (``pipeline.references``).
 
 **Descriptions.** An LLM description is accepted when one of its nested
 toponyms is accepted, or when its calibrated confidence reaches ``τ``.
@@ -12,12 +10,9 @@ toponyms is accepted, or when its calibrated confidence reaches ``τ``.
 **Agreement check.** A decision is *disputed* — and goes to the adjudicator in
 step 6 — when any enabled trigger fires:
 
-* ``near_threshold``: a toponym score within ``dispute_margin`` of ``k``;
-* ``boundary_conflict``: voters of a cluster at or near acceptance disagree on
-  the span boundaries;
+* ``ner_only``: NER members found a place where the LLM marked nothing;
 * ``llm_only_low_confidence``: only the LLM proposed the toponym and its
   calibrated confidence is below ``τ``;
-* ``ner_only``: NER members proposed a toponym the LLM did not;
 * for a description: a nested toponym is disputed, or its confidence lies in
   ``[τ − band, τ)`` with no nested toponym accepted.
 
@@ -31,9 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import calibration
-from .align import Candidate, Cluster, cluster, place_mentions, AlignStats
-
-TOPONYM_TRIGGERS = ("near_threshold", "boundary_conflict", "llm_only_low_confidence", "ner_only")
+from .align import AlignStats, Candidate, add_repeats, place_mentions, trim_possessive
 
 
 @dataclass
@@ -47,7 +40,6 @@ class Decision:
     triggers: list[str] = field(default_factory=list)
     score: float = 0.0
     voters: dict[str, float] = field(default_factory=dict)
-    boundaries: list[tuple[int, int]] = field(default_factory=list)
     confidence: float | None = None
     calibrated: float | None = None
     usage: str | None = None
@@ -61,17 +53,12 @@ class Decision:
     id: str = ""
     parent: str | None = None                             # accepted description holding this toponym
     children: list[str] = field(default_factory=list)     # accepted toponyms inside this description
-    stack_p: float | None = None                          # stacker probability (vote.method = "stack")
 
     def as_dict(self) -> dict[str, Any]:
-        d = dict(self.__dict__)
-        d["boundaries"] = [list(b) for b in self.boundaries]
-        return d
+        return dict(self.__dict__)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Decision":
-        d = dict(d)
-        d["boundaries"] = [tuple(b) for b in d.get("boundaries", [])]
         return cls(**d)
 
 
@@ -79,59 +66,60 @@ def _cfg(settings) -> dict[str, Any]:
     v = settings["vote"]
     members = v.get("members") or settings.member_names()
     return {
-        "k": float(v["k"]), "tau": float(v["tau"]), "margin": float(v["dispute_margin"]),
+        "k": float(v["k"]), "tau": float(v["tau"]),
         "band": float(v["desc_dispute_band"]), "weights": dict(v["weights"]),
-        "cat_weights": dict(v.get("category_weights", {})), "members": list(members),
-        "use_llm": bool(v.get("use_llm", True)),
-        "stack_margin": float(v.get("stack_margin", 0.1)),
-        "threshold": float(settings["align"]["cluster_overlap"]),
-        "boundary_rule": settings["align"]["boundary_rule"],
+        "members": list(members), "use_llm": bool(v.get("use_llm", True)),
         "triggers": set(settings["adjudicator"]["triggers"]) if settings["adjudicator"]["enabled"] else set(),
     }
 
 
+def llm_candidates(text: str, llm_rec: dict[str, Any] | None, settings,
+                   stats: AlignStats | None = None) -> list[Candidate]:
+    """The LLM's mentions, placed in the text and cleaned up."""
+    if not llm_rec or llm_rec.get("status") != "ok":
+        return []
+    cands = place_mentions(text, llm_rec["mentions"], llm_rec.get("confidence"),
+                           llm_rec.get("nested_confidence"), stats)
+    if settings["align"]["trim_possessive"]:
+        cands = [trim_possessive(c) for c in cands]
+    return add_repeats(text, cands) if settings["align"]["repeat_names"] else cands
+
+
 def candidates_for(article: dict[str, Any], llm_rec: dict[str, Any] | None,
-                   member_spans: dict[str, list[dict[str, Any]]],
+                   member_spans: dict[str, list[dict[str, Any]]], settings,
                    stats: AlignStats | None = None) -> list[Candidate]:
     text = article["text"]
-    cands: list[Candidate] = []
-    if llm_rec and llm_rec.get("status") == "ok":
-        cands = place_mentions(text, llm_rec["mentions"], llm_rec.get("confidence"),
-                               llm_rec.get("nested_confidence"), stats)
+    cands = llm_candidates(text, llm_rec, settings, stats)
     for member, spans in member_spans.items():
         for s in spans:
             if text[s["start"]:s["end"]] != s["text"]:
                 continue                          # protocol guarantees this; be strict anyway
             c = Candidate(member, s["start"], s["end"], s["text"], label=s.get("label"))
+            if settings["align"]["trim_possessive"]:
+                c = trim_possessive(c)
             c.index = len(cands)
             cands.append(c)
     return cands
 
 
 def decide(article: dict[str, Any], cands: list[Candidate], settings,
-           cal_maps: dict[str, Any] | None = None, stacker=None) -> list[Decision]:
-    """``stacker`` (stacking.load) replaces the toponym rule ``score ≥ k`` when given;
-    its ``near_threshold`` trigger is then ``|p − threshold| < vote.stack_margin``."""
+           cal_maps: dict[str, Any] | None = None) -> list[Decision]:
     c = _cfg(settings)
-    text = article["text"]
     cal_maps = cal_maps or {}
     active = set(c["members"]) | ({"llm"} if c["use_llm"] else set())
     use = [x for x in cands if x.source in active]
-    clusters = cluster(use, c["threshold"], c["boundary_rule"], text)
+    spans: dict[tuple[int, int], list[Candidate]] = {}
+    for x in use:
+        if x.level == "toponym":
+            spans.setdefault((x.start, x.end), []).append(x)
+    by_llm = [(x.start, x.end) for x in use if x.source == "llm" and x.level == "toponym"]
 
     decisions: list[Decision] = []
     cand_to_dec: dict[int, int] = {}
-    for cl in clusters:
-        decisions.append(_toponym(cl, c, cal_maps))
-        if stacker is not None:
-            d = decisions[-1]
-            d.accepted, d.stack_p = stacker(d)
-            d.triggers = [t for t in d.triggers if t != "near_threshold"]
-            if ("near_threshold" in c["triggers"]
-                    and abs(d.stack_p - stacker.threshold) < c["stack_margin"]):
-                d.triggers.insert(0, "near_threshold")
-            d.disputed = bool(d.triggers)
-        for m in cl.members:
+    for (a, b), members in sorted(spans.items()):
+        new = not any(a < y and x < b for x, y in by_llm)
+        decisions.append(_toponym(members, new, c, cal_maps))
+        for m in members:
             cand_to_dec[m.index] = len(decisions) - 1
 
     for d in [x for x in use if x.source == "llm" and x.level == "description"]:
@@ -149,42 +137,34 @@ def decide(article: dict[str, Any], cands: list[Candidate], settings,
         decisions.append(Decision(
             "description", d.start, d.end, d.text, accepted, bool(triggers), triggers,
             score=float(nested_ok), voters={"llm": c["weights"].get("llm", 1.0)},
-            boundaries=[(d.start, d.end)], confidence=d.confidence, calibrated=cal,
+            confidence=d.confidence, calibrated=cal,
             usage=None, category=d.category, nested=nested_ids, candidates=[d.as_dict()]))
     for i, dec in enumerate(decisions):
         dec.id = f"{'t' if dec.kind == 'toponym' else 'd'}{i}"
     return decisions
 
 
-def _toponym(cl: Cluster, c: dict[str, Any], cal_maps: dict[str, Any]) -> Decision:
-    llm = cl.llm()
-    first = llm[0] if llm else None
-    voters: dict[str, float] = {}
-    for src in sorted(cl.sources):
-        w = float(c["weights"].get(src, 1.0))
-        if src == "llm" and first is not None and first.category:
-            w *= float(c["cat_weights"].get(first.category, 1.0))
-        voters[src] = w
+def _toponym(members: list[Candidate], new: bool, c: dict[str, Any], cal_maps: dict[str, Any]) -> Decision:
+    """The vote on one exact span; ``new``: the LLM marked nothing here."""
+    sources = {m.source for m in members}
+    first = next((m for m in members if m.source == "llm"), None)
+    voters = {src: float(c["weights"].get(src, 1.0)) for src in sorted(sources)}
     score = sum(voters.values())
     accepted = score >= c["k"] - 1e-9
     conf = first.confidence if first else None
     cal = calibration.apply(cal_maps.get("toponym"), conf)
     trig = c["triggers"]
     fired = []
-    if "near_threshold" in trig and abs(score - c["k"]) < c["margin"] - 1e-9:
-        fired.append("near_threshold")
-    if "boundary_conflict" in trig and len(cl.boundaries()) > 1 and score >= c["k"] - c["margin"]:
-        fired.append("boundary_conflict")
-    if "llm_only_low_confidence" in trig and cl.sources == {"llm"} and (cal is None or cal < c["tau"]):
+    if "llm_only_low_confidence" in trig and sources == {"llm"} and (cal is None or cal < c["tau"]):
         fired.append("llm_only_low_confidence")
-    if "ner_only" in trig and "llm" not in cl.sources:
+    if "ner_only" in trig and new:
         fired.append("ner_only")
     if first is not None:
         usage, usage_source = first.usage, "llm"
     else:
         usage, usage_source = "literal", "default_literal"   # D1: ambiguous counts as literal
     return Decision(
-        "toponym", cl.start, cl.end, cl.text, accepted, bool(fired), fired, score, voters,
-        sorted(cl.boundaries()), conf, cal, usage, usage_source,
+        "toponym", members[0].start, members[0].end, members[0].text, accepted, bool(fired), fired,
+        score, voters, conf, cal, usage, usage_source,
         first.category if first else None, bool(first.adjectival) if first else False,
-        candidates=[m.as_dict() for m in cl.members])
+        candidates=[m.as_dict() for m in members])

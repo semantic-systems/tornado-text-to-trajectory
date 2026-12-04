@@ -198,44 +198,35 @@ fewshot = "prompts/fewshot_v1.jsonl"  # examples from train parts only, annotate
 n_fewshot = 0                         # DEV (D4); 0 until the few-shot file is filled
 confidence_aggregate = "mean"         # DEV (D4): "mean" or "min" of the span's token log-probabilities
 
-# Values chosen per model by stages 64, 67 and 68 (R4) are in resources/tuned/<model>.json and
-# replace the defaults marked DEV below.
+# Every choice below was made once for all models, on the development parts (decision 29).
 # ── D5 span matching (step 3) ──────────────────────────────────────────────
 [align]
-cluster_overlap = 0.5                 # DEV: character IoU above which two spans join one cluster
-boundary_rule = "llm"                 # DEV: "llm" (LLM span wins), "majority" (most frequent span), "longest"
+trim_possessive = true                # decision 29: "Florida's" → "Florida"
+repeat_names = true                   # decision 29: a name the LLM marked counts wherever the article uses it
 
 # ── D6 voting (step 4) ─────────────────────────────────────────────────────
 [vote]
-members = ["stanza", "flair_ontonotes", "flair_conll", "gazpne2"]   # DEV (D3): the selected members
+members = ["stanza", "flair_conll", "gazpne2"]   # FIXED (decision 29, scripts/67)
 use_llm = true                        # false only for the NER-only baselines
-k = 2.0                               # DEV: weighted votes needed to accept a toponym
-tau = 0.9                             # DEV: LLM confidence that accepts a description on its own
-dispute_margin = 1.0                  # DEV: |score − k| below this is disputed (goes to step 6)
+k = 2.0                               # FIXED (decision 29): votes needed to accept a toponym
+tau = 0.9                             # FIXED: LLM confidence that accepts a description on its own
 desc_dispute_band = 0.2               # DEV: a description with τ − band ≤ confidence < τ and no passing toponym is disputed
 calibration = "calibration_extractor.json"   # DEV (D4): isotonic map fitted on dev; file under interim/; "" = uncalibrated
 operating_point_metric = "f1"         # D6 (guide §9): "f1"; alternative "f2" if missed references cost more
-method = "rule"                       # D6: "rule" unless a stacker beats it (scripts/68 stack); then "stack"
-stacker = ""                          # D6: fitted stacker file under interim/ (68 stack)
-stack_margin = 0.1                    # DEV: |p − threshold| below this is disputed when method = "stack"
-[vote.weights]                        # DEV: per-member weight
-llm = 1.0
+[vote.weights]                        # FIXED (decision 29): votes per voter, so a name counts if the
+                                      # LLM marks it or two NER members do
+llm = 2.0
 stanza = 1.0
 flair_ontonotes = 1.0
 flair_conll = 1.0
 gazpne2 = 1.0
-[vote.category_weights]               # DEV: extra LLM weight per category NER members cannot detect
-address = 1.0
-postal_code = 1.0
-highway_exit = 1.0
 
 # ── D7 adjudicator (steps 5–6) ─────────────────────────────────────────────
 [adjudicator]
 prompt = "prompts/adjudicator_v1.txt"
 schema = "schemas/adjudicator_v1.json"
-enabled = true
-# Escalation triggers; each can be switched off for the F1-vs-%-escalated curve.
-triggers = ["near_threshold", "boundary_conflict", "llm_only_low_confidence", "ner_only"]
+enabled = false                       # DEV: until scripts/68 adjudicator shows that it helps (R4.3)
+triggers = ["ner_only", "llm_only_low_confidence"]
 context_chars = 600                   # article context around the cluster shown in full article mode
 show_full_article = true              # FIXED (guide §2: the whole article goes into one prompt)
 

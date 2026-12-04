@@ -1301,7 +1301,7 @@ def locref_fgloctweet_reader_handles_bioes_and_duplicates() -> None:
 
 def locref_units_view_follows_fgloctweet_definition() -> None:
     from tornado_dataset.locref import datasets as ds
-    from tornado_dataset.locref.pipeline import references, view
+    from tornado_dataset.locref.pipeline import references, scored_spans, view
     from tornado_dataset.locref.vote import Decision
     t = ("Crash at Red River Rd and Balsam St , 16 km ESE of Shimoda , near Albany , "
          "southbound I-91 , along East Coast")
@@ -1318,8 +1318,7 @@ def locref_units_view_follows_fgloctweet_definition() -> None:
         d.id = f"r{k}"
     refs = references(decs)
     sc = ds.SCORING["fgloctweet"]
-    got = [t[a:b] for a, b in view(refs, sc.view, sc.usage, sc.adjectival, sc.whole_categories,
-                                   sc.whole_if_single, sc.outside_words)]
+    got = [t[a:b] for a, b in scored_spans(refs, sc, t)]
     assert got == ["Red River Rd", "Balsam St", "16 km ESE of Shimoda", "near Albany",
                    "southbound I-91", "East Coast"], got
     outer = [t[a:b] for a, b in view(refs, "outermost")]
@@ -1618,49 +1617,26 @@ def locref_r3_fewshot_checker() -> None:
     assert any("not_applicable" in e for e in m.check(ex([bad]), 1, schema)[0])
 
 
-def locref_r4_tuning_rules() -> None:
-    """R4: best score with ties to the defaults, the adjudicator kept only when significantly
-    better, and choices stored per model with later stages dropped on a rerun."""
-    import tempfile
+def locref_choices_are_made_once_for_all_models() -> None:
+    """Decision 29: the option with the best average score, only if significantly better than the
+    first; every model runs with the same settings and its own calibration."""
     from tornado_dataset.locref import settings as ls, tuning as tu
-    res = lambda t, d, **x: {"settings": x, "toponym": {"f1": t}, "description": {"f1": d}}
-    pts = [res(.8, .5, a=2, b=2), res(.8, .5, a=1, b=2), res(.8, .5, a=1, b=3), res(.7, .5, a=1, b=1)]
-    assert tu.best_point(pts, {"a": 1, "b": 1}) == 1
-    assert set(tu.category_weights(3.0, 1.5, True).values()) == {2.0}      # reaches k alone
-    assert set(tu.category_weights(3.0, 1.5, False).values()) == {1.0}
-    bad, good = [(1, 0, 1)] * 60, [(2, 0, 0)] * 60
-    both = lambda c: {"toponym": c, "description": c}
-    assert tu.keep_component([both(bad), both(bad), both(good)], 2, 0.01, 2000, 1)["use"]
-    assert not tu.keep_component([both(bad), both(bad), both(good)], 1, 0.01, 2000, 1)["use"]
-    joint = lambda m1, m2, u: tu.joint_fewshot(                            # noqa: E731
-        {"a": {0: both(bad), 3: both(m1)}, "b": {0: both(bad), 3: both(m2)}}, u, .99, 200, 1)
-    worse = [(0, 2, 2)] * 60
-    assert joint(good, bad, {0: 1, 3: 1})["k"] == 3 and joint(bad, bad, {0: 1, 3: 1})["k"] == 0
-    assert joint(good, bad, {0: 0, 3: 1})["k"] == 0                        # one more cut-off answer
-    assert joint(good, worse, {0: 0, 3: 0})["k"] == 0                      # one model gains less than the other loses
-    old = ls.RESOURCES
-    with tempfile.TemporaryDirectory() as tmp:
-        s = ls.load()
-        ls.RESOURCES = Path(tmp)
-        try:
-            a, b = tu.versions("locref-x.1")                       # without and with examples
-            for x, v in zip(tu.STAGES, ({}, {"vote.members": ["stanza"]}, {"vote.k": 3.5}, {}, {})):
-                tu.record(b, x, v, {})
-            assert not tu.missing(b) and len(tu.missing(a)) == 5 and len(tu.missing("locref-x.1")) == 1
-            assert tu.apply(s, b)["vote"]["k"] == 3.5
-            assert tu.apply(s, b, "voting")["vote"]["k"] == s["vote"]["k"]
-            assert tu.apply(s, b)["llm"]["extractor_model"] == "locref-x.1"
-            assert [tu.apply(s, v)["extractor"]["n_fewshot"] for v in (a, b)] == [0, 3]
-            from tornado_dataset.locref.experiments import Layout      # few-shot answers: own files
-            for v, name in ((a, "gandr_dev.jsonl"), (b, "gandr_dev_k3.jsonl")):
-                q = Layout(s).llm(v, "gandr", "dev")
-                assert (q.parent.name, q.name) == ("locref-x.1", name)
-            tu.fewshot_path().write_text('{"k": 3}')                   # the joint decision: the name alone
-            assert tu.version("locref-x.1") == b and tu.version(a) == a and not tu.missing("locref-x.1")
-            tu.record(b, "members", {"vote.members": []}, {})
-            assert tu.missing(b) == ["voting", "stack", "escalation"] and not tu.fewshot_path().exists()
-        finally:
-            ls.RESOURCES = old
+    from tornado_dataset.locref.experiments import Layout
+    bad, good, worse = [(1, 0, 1)] * 60, [(2, 0, 0)] * 60, [(0, 2, 2)] * 60
+    both = lambda c: {"toponym": c, "description": c}                      # noqa: E731
+    ev = {"bootstrap_resamples": 2000, "bootstrap_seed": 1, "alpha": 0.01}
+    joint = lambda *m: tu.joint({"none": {"a": both(bad), "b": both(bad)},                # noqa: E731
+                                 "x": {k: both(v) for k, v in zip("ab", m)}}, ev)["chosen"]
+    assert joint(good, bad) == "x" and joint(bad, bad) == "none" and joint(good, worse) == "none"
+    assert tu.vote_rules(0) == [(1, 1)] and tu.vote_rules(1) == [(1, 1), (2, 1), (2, 2)]
+    s = ls.load()
+    a, b = tu.versions("locref-x.1")                                       # without and with examples
+    assert tu.version("locref-x.1") == b and tu.version(a) == a
+    assert tu.apply(s, a)["llm"]["extractor_model"] == "locref-x.1"
+    assert [tu.apply(s, v)["extractor"]["n_fewshot"] for v in (a, "locref-x.1")] == [0, 3]
+    for v, name in ((a, "gandr_dev.jsonl"), (b, "gandr_dev_k3.jsonl")):    # few-shot answers: own files
+        q = Layout(s).llm(v, "gandr", "dev")
+        assert (q.parent.name, q.name) == ("locref-x.1", name)
 
 
 def locref_screen_subset_is_fixed_and_scorable() -> None:
@@ -1736,27 +1712,39 @@ def locref_alignment_is_exact_and_monotone() -> None:
                                              (text.index("Houston"), "Houston"), (text.index("I10"), "I10")], c
 
 
-def locref_voting_follows_k_category_weights_and_tau() -> None:
+def locref_clean_up_and_vote_follow_decision_29() -> None:
     from tornado_dataset.locref import settings as ls
-    from tornado_dataset.locref.align import Candidate
-    from tornado_dataset.locref.vote import decide
-    s = ls.load().with_overrides({"vote.members": ["m1", "m2"], "vote.weights": {"llm": 1.0, "m1": 1.0, "m2": 1.0},
-                                  "vote.k": 2.0, "vote.tau": 0.9, "vote.category_weights": {"address": 2.0},
-                                  "adjudicator.triggers": []})
-    art = {"text": "Joplin and 12 Main St and Moore, near Moore Lake"}
-    t = art["text"]
-    def c(src, s_, lvl="toponym", cat="admin_unit", conf=0.5, parent=None, i=0):
-        x = Candidate(src, t.index(s_), t.index(s_) + len(s_), s_, level=lvl, usage="literal" if lvl == "toponym" else None,
-                      category=cat, confidence=conf, parent=parent); x.index = i; return x
-    cands = [c("llm", "Joplin", i=0), c("m1", "Joplin", i=1), c("llm", "12 Main St", cat="address", i=2),
-             c("llm", "Moore", i=3), c("llm", "near Moore Lake", lvl="description", cat="proximity", conf=0.95, i=4),
-             c("m2", "Moore", i=5)]
-    got = {(d.kind, d.text): d.accepted for d in decide(art, cands, s)}
-    assert got[("toponym", "Joplin")] and got[("toponym", "12 Main St")] and got[("toponym", "Moore")]
-    assert got[("description", "near Moore Lake")]             # confidence ≥ τ, no calibration map
-    s2 = s.with_overrides({"vote.tau": 0.99})
-    got2 = {(d.kind, d.text): d.accepted for d in decide(art, cands, s2)}
-    assert not got2[("description", "near Moore Lake")]
+    from tornado_dataset.locref.pipeline import combine, references
+    s = ls.load().with_overrides({"vote.members": ["m1", "m2", "m3"], "vote.k": 2.0, "vote.tau": 0.9,
+                                  "vote.weights": {"llm": 2.0}, "adjudicator.enabled": False})
+    t = "Joplin's mayor left Joplin. St. John's, Moore, Tulsa and New York City; near Moore Lake"
+    top = lambda x: {"text": x, "level": "toponym", "usage": "literal", "category": "admin_unit",   # noqa: E731
+                     "adjectival": False, "nested": []}
+    desc = {**top("near Moore Lake"), "level": "description", "usage": "not_applicable", "category": "proximity"}
+    llm = {"status": "ok", "mentions": [top(x) for x in ("Joplin's", "St. John's", "New York")] + [desc],
+           "confidence": [0.5, 0.5, 0.5, 0.95], "nested_confidence": [[]] * 4}
+    at = lambda x: {"start": t.index(x), "end": t.index(x) + len(x), "text": x}                       # noqa: E731
+    ner = {"m1": [at("Moore"), at("New York City")], "m2": [at("Moore"), at("New York City")],
+           "m3": [at("Tulsa"), at("New York City")]}
+    out = lambda s_: [d.text for d in references(combine({"text": t}, llm, ner, s_))]                 # noqa: E731
+    # "'s" removed, the second "Joplin" added, "Moore" by two members, "Tulsa" has only one,
+    # the longer name with more votes replaces "New York"
+    assert out(s) == ["Joplin", "Joplin", "St. John's", "Moore", "New York City", "near Moore Lake"], out(s)
+    assert out(s.with_overrides({"vote.members": []}))[-2:] == ["New York", "near Moore Lake"]
+    assert "near Moore Lake" not in out(s.with_overrides({"vote.tau": 0.99}))       # no nested toponym, below τ
+
+
+def locref_harvey_addresses_are_whole() -> None:
+    from tornado_dataset.locref import datasets as ds
+    from tornado_dataset.locref.pipeline import references, scored_spans
+    from tornado_dataset.locref.vote import Decision
+    t = "HELP at 1280 Grant St. in Cypress, Texas 77249, near downtown Houston, at Cutten Rd."
+    d = lambda x, kind="toponym", cat=None: Decision(kind, t.index(x), t.index(x) + len(x), x, True,   # noqa: E731
+                                                     category=cat, id=x)
+    refs = references([d("1280 Grant St."), d("Cypress"), d("Texas"), d("near downtown Houston", "description", "part_of"),
+                       d("Houston"), d("Cutten Rd.")])
+    got = [t[a:b] for a, b in scored_spans(refs, ds.SCORING["harvey2017"], t)]
+    assert got == ["1280 Grant St. in Cypress, Texas 77249", "Houston", "Cutten Rd"], got
 
 
 def locref_confidence_comes_from_the_text_tokens() -> None:
@@ -1936,12 +1924,13 @@ for name, fn in [
     ("locref: article metadata; no empty title/date lines in prompts", locref_article_metadata_and_empty_prompt_lines),
     ("locref: R1 macro bootstrap and ties", locref_r1_macro_bootstrap_and_ties),
     ("locref: R3 length cap", locref_r3_length_cap),
-    ("locref: R4 tuning rules", locref_r4_tuning_rules),
+    ("locref: choices are made once for all models", locref_choices_are_made_once_for_all_models),
     ("locref: R3 few-shot checker", locref_r3_fewshot_checker),
     ("locref: screen subset is fixed and scorable", locref_screen_subset_is_fixed_and_scorable),
     ("locref: splits are seeded, disjoint, grouped", locref_splits_are_seeded_disjoint_and_grouped),
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
-    ("locref: voting follows k, category weights, tau", locref_voting_follows_k_category_weights_and_tau),
+    ("locref: clean-up and vote follow decision 29", locref_clean_up_and_vote_follow_decision_29),
+    ("locref: Harvey2017 addresses are whole", locref_harvey_addresses_are_whole),
     ("locref: confidence comes from the text tokens", locref_confidence_comes_from_the_text_tokens),
     ("locref: matching is one-to-one", locref_matching_is_one_to_one),
     ("locref: tests and corrections behave", locref_tests_and_corrections_behave),

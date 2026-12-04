@@ -119,8 +119,8 @@ python scripts/63_run_llm_extractor.py --model <id> --part dev   # LLM extractor
 python scripts/64_combine_locref.py run --tag <t> --llm-model <id> --datasets ...  # voting, adjudication
 python scripts/65_parse_roles.py --source gold --datasets gandr --model <id>       # spatial roles
 python scripts/66_score_locref.py recognition --systems ... --datasets ...         # scores, tests
-python scripts/67_select_members.py --llm-model <id>  # D3 member selection
-python scripts/68_tune_locref.py voting --llm-model <id>   # D5–D7 on dev (also: stack, escalation, readout)
+python scripts/67_select_members.py                   # NER members and vote rule, one choice for all models
+python scripts/68_tune_locref.py escalation --llm-model <id>   # adjudicator (also: adjudicator, stack, readout)
 python scripts/69_run_locref.py --input ... --out ...      # frozen end-to-end run
 
 # tool

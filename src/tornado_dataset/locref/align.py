@@ -1,4 +1,4 @@
-"""Step 3 — map LLM strings to offsets, drop absent strings, cluster overlapping spans (D5).
+"""Step 3 — map LLM strings to offsets, drop absent strings, clean up (D5).
 
 **Mapping.** The extractor lists mentions in order of appearance, one entry per
 occurrence. Each string is placed at its first exact occurrence at or after the
@@ -9,17 +9,15 @@ Only exact matches count: a string that is not in the text verbatim is dropped
 and counted (``absent``), never fuzzily placed — a hallucinated or corrected
 string must not become a span.
 
-**Clustering.** Toponym candidates from the LLM (top-level and nested) and from
-every NER member are grouped by single linkage on character IoU ≥ the
-configured threshold. Descriptions are not clustered with NER spans, because
-no NER member proposes descriptions; they are voted on through their nested
-toponyms (step 4).
+**Clean-up** (decision 29), two rules with a switch each in ``[align]``: a toponym loses a final "'s"
+("Florida's" → "Florida"), and a name the LLM marked once counts at every other place where the
+article uses it.
 """
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 
@@ -131,71 +129,27 @@ def place_mentions(text: str, mentions: list[dict[str, Any]],
     return out
 
 
-def iou(a: tuple[int, int], b: tuple[int, int]) -> float:
-    inter = max(0, min(a[1], b[1]) - max(a[0], b[0]))
-    if inter == 0:
-        return 0.0
-    return inter / (max(a[1], b[1]) - min(a[0], b[0]))
+def trim_possessive(c: Candidate) -> Candidate:
+    """"Florida's" → "Florida"; "St. John's" stays, the 's belongs to the name."""
+    if c.level != "toponym" or not re.search(r"\w['’]s$", c.text) or re.match(r"(St\.?|Saint)\s", c.text):
+        return c
+    return replace(c, end=c.end - 2, text=c.text[:-2])
 
 
-@dataclass
-class Cluster:
-    members: list[Candidate]
-    start: int = 0
-    end: int = 0
-    text: str = ""
-
-    @property
-    def sources(self) -> set[str]:
-        return {c.source for c in self.members}
-
-    def llm(self) -> list[Candidate]:
-        return [c for c in self.members if c.source == "llm"]
-
-    def boundaries(self) -> set[tuple[int, int]]:
-        return {(c.start, c.end) for c in self.members}
-
-
-def cluster(candidates: list[Candidate], threshold: float, boundary_rule: str,
-            text: str) -> list[Cluster]:
-    """Single-linkage clusters of toponym candidates on character IoU ≥ threshold."""
-    tops = [c for c in candidates if c.level == "toponym"]
-    tops.sort(key=lambda c: (c.start, c.end, c.source))
-    parent = list(range(len(tops)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    # Sweep: only spans that overlap can reach the threshold.
-    for i in range(len(tops)):
-        for j in range(i + 1, len(tops)):
-            if tops[j].start >= tops[i].end:
-                break
-            if iou((tops[i].start, tops[i].end), (tops[j].start, tops[j].end)) >= threshold:
-                parent[find(i)] = find(j)
-    groups: dict[int, list[Candidate]] = {}
-    for i, c in enumerate(tops):
-        groups.setdefault(find(i), []).append(c)
-    out = []
-    for members in groups.values():
-        cl = Cluster(members)
-        cl.start, cl.end = _boundary(members, boundary_rule)
-        cl.text = text[cl.start:cl.end]
-        out.append(cl)
-    out.sort(key=lambda c: (c.start, c.end))
+def add_repeats(text: str, cands: list[Candidate]) -> list[Candidate]:
+    """The candidates and every other occurrence, as whole words, of the capitalised names among
+    them, longest names first; an occurrence that overlaps a marked toponym is left alone."""
+    out = list(cands)
+    taken = [(c.start, c.end) for c in cands if c.level == "toponym"]
+    first: dict[str, Candidate] = {}
+    for c in cands:
+        if c.level == "toponym" and len(c.text) > 1 and c.text[0].isupper():
+            first.setdefault(c.text, c)
+    for name, c in sorted(first.items(), key=lambda x: -len(x[0])):
+        for m in re.finditer(re.escape(name), text):
+            a, b = m.span()
+            if (_word_edge(text, a) and _word_edge(text, b)
+                    and not any(a < y and x < b for x, y in taken)):
+                taken.append((a, b))
+                out.append(replace(c, start=a, end=b, parent=None, index=len(out)))
     return out
-
-
-def _boundary(members: list[Candidate], rule: str) -> tuple[int, int]:
-    llm = [c for c in members if c.source == "llm"]
-    if rule == "llm" and llm:
-        return llm[0].start, llm[0].end
-    if rule == "longest":
-        c = max(members, key=lambda c: (c.end - c.start, -c.start))
-        return c.start, c.end
-    counts = Counter((c.start, c.end) for c in members)
-    best = max(counts.items(), key=lambda kv: (kv[1], kv[0][1] - kv[0][0], -kv[0][0]))
-    return best[0]

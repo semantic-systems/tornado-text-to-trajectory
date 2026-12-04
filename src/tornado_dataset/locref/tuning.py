@@ -1,159 +1,99 @@
-"""Tuned settings per extractor model, and the selection rules of R4 (docs/LOCREF.md).
+"""One set of design choices for all models of the comparison (decision 29, docs/LOCREF.md).
 
-Every model of the comparison is tuned twice, without and with the few-shot examples: as
-``<model>+k0`` and ``<model>+k3``. Both go through the same stages, in this order::
-
-    calibrate (64) → members (67) → voting (68) → stack (68) → escalation (68)
-
-Each stage writes what it chose to ``resources/tuned/<model>_k0.json`` (or ``_k3``), and the next
-stage reads it from there, so no value is copied by hand. A stage sees only the choices of the
-stages before it, and running one again removes the choices of every later stage, which were made
-on top of the old one. ``68 fewshot`` then decides for all models together which version is used
-(decision 28, ``resources/tuned/fewshot.json``); from there on, ``<model>`` alone means that version.
-The files are part of the release: they are committed.
+The few-shot examples, the NER members, the vote rule and the adjudicator are each chosen once, by
+the average development score of all models (R4.2), and kept in ``config.toml``. Only the calibration
+of the confidences is fitted per model (64 calibrate).
 """
 
 from __future__ import annotations
 
-import json
-import math
-from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 import numpy as np
 
-from . import settings as _settings, stats as st
-from .experiments import slug, split_version, write_json
+from . import datasets as ds, scoring, stats as st
+from .experiments import (DESCRIPTION_SETS, TOPONYM_SETS, Layout, development_sets, gold_spans,
+                          run_ensemble, slug, split_version, system_refs)
+from .pipeline import adjudicate, scored_spans
+from .settings import Settings
 
-STAGES = ("calibrate", "members", "voting", "stack", "escalation")
-FEWSHOT_K = 3                          # R3.3 and R3.7: three examples or none, nothing in between
-# Categories the NER members cannot detect (guide D6): the one on/off option of R4.2.
-LLM_ALONE_CATEGORIES = ("address", "postal_code", "highway_exit")
-
-
-def path(model: str) -> Path:
-    return _settings.RESOURCES / "tuned" / f"{slug(model)}.json"
-
-
-def fewshot_path() -> Path:
-    return _settings.RESOURCES / "tuned" / "fewshot.json"
+FEWSHOT_K = 3                          # R3.3 and R3.7: three examples; used by all models (decision 28)
+LEVELS = {"toponym": TOPONYM_SETS, "description": DESCRIPTION_SETS}
+Counts = dict[str, list[st.Counts]]    # level → (tp, fp, fn) per article
 
 
 def versions(model: str) -> list[str]:
+    """Without and with the few-shot examples."""
     return [f"{model}+k{k}" for k in (0, FEWSHOT_K)]
 
 
 def version(model: str) -> str:
-    """The version ``model`` stands for: itself if it names one, else the one the joint decision
-    chose; unchanged before that decision."""
-    if split_version(model)[1] is None and fewshot_path().exists():
-        return f"{model}+k{json.loads(fewshot_path().read_text(encoding='utf-8'))['k']}"
-    return model
+    """The version ``model`` stands for: itself if it names one, else the one with the examples."""
+    return f"{model}+k{FEWSHOT_K}" if split_version(model)[1] is None else model
 
 
-def stages(model: str) -> dict[str, dict[str, Any]]:
-    p = path(version(model))
-    return json.loads(p.read_text(encoding="utf-8"))["stages"] if p.exists() else {}
-
-
-def missing(model: str, before: str | None = None) -> list[str]:
-    """The stages (all, or those before ``before``) that have not been run for this model."""
-    if split_version(version(model))[1] is None:
-        return [f"the joint few-shot decision (68 fewshot; or name a version: {' or '.join(versions(model))})"]
-    need = STAGES[:STAGES.index(before)] if before else STAGES
-    done = stages(model)
-    return [x for x in need if x not in done]
-
-
-def apply(s: "_settings.Settings", model: str | None, before: str | None = None
-          ) -> "_settings.Settings":
-    """The settings tuned for ``model``: all stages, or only those before ``before``."""
+def apply(s: Settings, model: str | None) -> Settings:
+    """The settings for ``model``: it is its own adjudicator (R2) and has its own calibration."""
     if not model:
         return s
-    use = STAGES[:STAGES.index(before)] if before else STAGES
-    done = stages(model)
     model = version(model)
     served, k = split_version(model)
-    over: dict[str, Any] = {"vote.calibration": f"calibration_{slug(model)}.json",
-                            "llm.extractor_model": served, "llm.adjudicator_model": served}   # R2
-    if k is not None:
-        over["extractor.n_fewshot"] = k
-    for x in use:
-        over.update(done.get(x, {}).get("settings", {}))
-    return s.with_overrides(over)
+    return s.with_overrides({"vote.calibration": f"calibration_{slug(model)}.json",
+                             "llm.extractor_model": served, "llm.adjudicator_model": served,
+                             "extractor.n_fewshot": k})
 
 
-def record(model: str, stage: str, chosen: dict[str, Any], why: dict[str, Any]) -> Path:
-    """Store a stage's choice; later stages were tuned on top of the old one and are removed, and
-    so is the joint few-shot decision."""
-    done = stages(model)
-    keep = {x: done[x] for x in STAGES[:STAGES.index(stage)] if x in done}
-    keep[stage] = {"settings": chosen, "why": why}
-    fewshot_path().unlink(missing_ok=True)
-    p = path(model)
-    write_json(p, {"model": model, "stages": keep})
-    return p
+def vote_rules(n_members: int) -> list[tuple[float, float]]:
+    """Every rule "k votes are needed, the LLM has w votes, each NER member one". With w = k the
+    LLM's names always count and k members together can add one it missed; with w < k the LLM needs
+    k − w members to agree."""
+    return [(float(k), float(w)) for k in range(1, n_members + 2) for w in range(1, k + 1)
+            if n_members or k == 1]
 
 
-# ── selection rules ────────────────────────────────────────────────────────
-def score(res: dict[str, Any], metric: str = "f1") -> float:
-    """R4.2: strict toponym F1 + strict description F1 (an undefined F1 counts as 0)."""
-    v = [res[level][metric] for level in ("toponym", "description")]
-    return sum(0.0 if x is None or math.isnan(x) else x for x in v)
+def development_counts(s: Settings, model: str, members: list[str],
+                       adjudicator=None) -> tuple[Counts, float]:
+    """Strict counts per article on the development parts, and the share of decisions escalated."""
+    lay, out, n, escalated = Layout(s), {}, 0, 0
+    for level, names in LEVELS.items():
+        out[level] = []
+        for name in development_sets(s, names):
+            arts, decs, _ = run_ensemble(lay, s, name, "dev", model, members)
+            n += sum(len(v) for v in decs.values())
+            escalated += sum(d.disputed for v in decs.values() for d in v)
+            if adjudicator is not None:
+                adjudicate(decs, {x["doc_id"]: x for x in arts}, adjudicator, s)
+            refs, sc = system_refs(decs), ds.SCORING[name]
+            out[level] += [scoring.counts(scored_spans(refs[x["doc_id"]], sc, x["text"]),
+                                          [(g["start"], g["end"]) for g in gold_spans(x, sc)], "strict")
+                           for x in arts]
+    return out, escalated / max(n, 1)
 
 
-def best_point(points: Sequence[dict[str, Any]], defaults: dict[str, Any],
-               metric: str = "f1") -> int:
-    """R4.2: the index of the best score; equal scores go to the point that changes the fewest
-    defaults, then to the first. ``points`` hold ``settings`` and the results per level."""
-    def key(i: int):
-        x = points[i]["settings"]
-        return (-score(points[i], metric), sum(x[k] != defaults[k] for k in x), i)
-    return min(range(len(points)), key=key)
+def f1(counts: list[st.Counts]) -> float:
+    v = st.prf(*(sum(c[i] for c in counts) for i in range(3)))[2]
+    return 0.0 if v != v else v
 
 
-def joint_fewshot(counts: dict[str, dict[int, dict[str, list[st.Counts]]]], unusable: dict[int, int],
-                  level: float, n_boot: int, seed: int) -> dict[str, Any]:
-    """Decision 28: are the few-shot examples used, for all models alike?
-
-    ``counts[model][k]`` holds the tuned system's per-article counts per level. The examples are
-    used if the average score of the models is higher with them and all models together give no
-    more unusable answers (``unusable`` per k). The interval and p-value are only reported; every
-    model sees the same resampled articles."""
-    ks, levels = (0, FEWSHOT_K), ("toponym", "description")
-    f1 = lambda c: st.prf(*(sum(x[i] for x in c) for i in range(3)))[2]
-    point = {m: {k: score({x: {"f1": f1(v[k][x])} for x in levels}) / 2 for k in ks} for m, v in counts.items()}
-    mean = {k: sum(p[k] for p in point.values()) / len(point) for k in ks}
-    dist = st.macro_bootstrap({f"{m}+k{k}": v[k] for m, v in counts.items() for k in ks},
-                              {x: "f1" for x in levels}, n_boot, seed)
-    diffs = {m: dist[f"{m}+k{FEWSHOT_K}"] - dist[f"{m}+k0"] for m in counts}
-    diffs["mean"] = sum(diffs.values()) / len(counts)
-    q = 50 * (1 - level)
-    test = {m: {"diff": (point[m] if m in point else mean)[FEWSHOT_K] - (point[m] if m in point else mean)[0],
-                "lo": float(np.percentile(d, q)), "hi": float(np.percentile(d, 100 - q)),
-                "p": st.bootstrap_p(d)} for m, d in diffs.items()}
-    use = mean[FEWSHOT_K] > mean[0] and unusable[FEWSHOT_K] <= unusable[0]
-    return {"k": FEWSHOT_K if use else 0, "scores": point, "mean": mean, "unusable": unusable, "test": test}
+def score(c: Counts) -> float:
+    """R4.2: the mean of strict toponym F1 and strict description F1."""
+    return sum(f1(c[x]) for x in LEVELS) / len(LEVELS)
 
 
-def category_weights(k: float, w_llm: float, alone: bool) -> dict[str, float]:
-    """The LLM's category weights: 1, or just enough for the LLM alone to reach ``k``."""
-    w = max(1.0, k / w_llm) if alone else 1.0
-    return {f"vote.category_weights.{c}": w for c in LLM_ALONE_CATEGORIES}
-
-
-def keep_component(counts: Sequence[dict[str, list[st.Counts]]], best: int, alpha: float,
-                   n_boot: int, seed: int) -> dict[str, Any]:
-    """R4.3: is point ``best`` significantly better than point 0 (without the component)?
-
-    ``counts[i]`` holds the per-article counts per level. Paired bootstrap over articles,
-    Holm-corrected over every point with the component, so that picking the best of them
-    and testing it on the same articles is accounted for."""
-    if best == 0:
-        return {"use": False, "diff": 0.0, "p_holm": 1.0}
-    levels = [x for x in ("toponym", "description") if counts[0][x]]
-    systems = {str(i): {x: c[x] for x in levels} for i, c in enumerate(counts)}
-    dist = st.macro_bootstrap(systems, {x: "f1" for x in levels}, n_boot, seed)
-    c = st.macro_compare(dist, "0", alpha, 1 - alpha)[str(best)]      # point 0 minus the best
-    return {"use": bool(c["holm"]["reject"] and c["diff"] < 0), "diff": 0.0 - c["diff"],
-            "p_holm": float(c["holm"]["p_holm"])}
+def joint(options: dict[str, dict[str, Counts]], ev: dict[str, Any]) -> dict[str, Any]:
+    """One choice for all models: the option with the highest average score, if it is significantly
+    better than the first one, which is the pipeline without the component (R4.3). Every model sees
+    the same resampled articles; Holm over the options, because the best of them is picked."""
+    base, *rest = options
+    mean = {o: float(np.mean([score(c) for c in v.values()])) for o, v in options.items()}
+    best = max(options, key=mean.get)                                   # equal: the first
+    dist = st.macro_bootstrap({f"{o}|{m}": c for o, v in options.items() for m, c in v.items()},
+                              dict.fromkeys(LEVELS, "f1"), int(ev["bootstrap_resamples"]),
+                              int(ev["bootstrap_seed"]))
+    diff = {o: sum(dist[f"{o}|{m}"] - dist[f"{base}|{m}"] for m in options[o]) / len(options[o]) for o in rest}
+    holm = st.holm({o: st.bootstrap_p(d) for o, d in diff.items()}, float(ev["alpha"]))
+    q = 50 * float(ev["alpha"])
+    test = {o: {"diff": mean[o] - mean[base], "lo": float(np.percentile(d, q)),
+                "hi": float(np.percentile(d, 100 - q)), "p_holm": holm[o]["p_holm"]} for o, d in diff.items()}
+    return {"mean": mean, "best": best, "test": test,
+            "chosen": best if best != base and holm[best]["reject"] else base}

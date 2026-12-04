@@ -8,6 +8,7 @@ without re-running any model (guide §7).
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .align import AlignStats
@@ -18,9 +19,9 @@ from .vote import Decision, candidates_for, decide
 def combine(article: dict[str, Any], llm_rec: dict[str, Any] | None,
             member_spans: dict[str, list[dict[str, Any]]], settings,
             cal_maps: dict[str, Any] | None = None,
-            stats: AlignStats | None = None, stacker=None) -> list[Decision]:
-    cands = candidates_for(article, llm_rec, member_spans, stats)
-    return decide(article, cands, settings, cal_maps, stacker)
+            stats: AlignStats | None = None) -> list[Decision]:
+    cands = candidates_for(article, llm_rec, member_spans, settings, stats)
+    return decide(article, cands, settings, cal_maps)
 
 
 def adjudicate(decisions: dict[str, list[Decision]], articles: dict[str, dict[str, Any]],
@@ -49,8 +50,15 @@ def adjudicate(decisions: dict[str, list[Decision]], articles: dict[str, dict[st
 
 
 def references(decisions: list[Decision]) -> list[Decision]:
-    """Accepted decisions, with toponyms nested in the accepted descriptions that contain them."""
-    acc = [d for d in decisions if d.accepted]
+    """Accepted decisions, with toponyms nested in the accepted descriptions that contain them.
+    Of toponyms that overlap, the one with more votes stays, then the longer one."""
+    acc = [d for d in decisions if d.accepted and d.kind == "description"]
+    tops: list[Decision] = []
+    for t in sorted((d for d in decisions if d.accepted and d.kind == "toponym"),
+                    key=lambda d: (-d.score, d.start - d.end, d.start)):
+        if not any(t.start < x.end and x.start < t.end for x in tops):
+            tops.append(t)
+    acc += tops
     descs = [d for d in acc if d.kind == "description"]
     for d in acc:
         d.parent, d.children = None, []
@@ -104,6 +112,27 @@ def view(refs: list[Decision], mode: str, usage: str = "all", adjectival: bool =
             elif d.kind == "toponym" and (d.parent is None or d.parent in split):
                 keep.append((d.start, d.end))
     return sorted(set(keep))
+
+
+# An address starts with a house number; its city, state and postal code may follow.
+_HOUSE = re.compile(r"\d+\s+(?!block\b)\S*[a-z]", re.I)
+_GAP = re.compile(r"[\s,.]{1,3}|,?\s+in\s+")
+_POSTAL = re.compile(r"[\s,]+\d{5}\b")
+
+
+def scored_spans(refs: list[Decision], sc, text: str) -> list[tuple[int, int]]:
+    """The spans of one article as dataset mapping ``sc`` (datasets.Scoring) counts them."""
+    spans = view(refs, sc.view, sc.usage, sc.adjectival, sc.whole_categories, sc.whole_if_single,
+                 sc.outside_words)
+    if sc.whole_addresses:
+        out: list[tuple[int, int]] = []
+        for a, b in spans:
+            if out and _HOUSE.match(text, out[-1][0]) and _GAP.fullmatch(text, out[-1][1], a):
+                a = out.pop()[0]
+            m = _POSTAL.match(text, b) if _HOUSE.match(text, a) else None
+            out.append((a, m.end() if m else b))
+        spans = out
+    return sorted({sc.trim(text, x) for x in spans})
 
 
 def records(article: dict[str, Any], refs: list[Decision], roles: dict[str, dict[str, Any]],

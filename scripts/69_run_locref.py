@@ -32,7 +32,7 @@ import jsonschema                                                               
 from tornado_dataset.locref import (calibration, datasets as ds, settings, splits,  # noqa: E402
                                     tuning)
 from tornado_dataset.locref.adjudicate import Adjudicator                          # noqa: E402
-from tornado_dataset.locref.experiments import (Layout, load_part, load_stacker,  # noqa: E402
+from tornado_dataset.locref.experiments import (Layout, load_part,  # noqa: E402
                                                  read_access_log,
                                                  slug, write_json)
 from tornado_dataset.locref.extract import Extractor                               # noqa: E402
@@ -98,9 +98,8 @@ def main() -> int:
     p.add_argument("--input", type=Path, default=None, help="articles JSONL (step 1 format)")
     p.add_argument("--out", required=True, help="output name under processed/locref/")
     p.add_argument("--model", default=None,
-                   help="extractor and adjudicator with its own tuned settings (R4; default: "
-                        "llm.extractor_model, the primary system), in the version chosen for all "
-                        "models (68 fewshot) unless the name ends in +k0 or +k3")
+                   help="extractor and adjudicator (default: llm.extractor_model, the primary system); "
+                        "with the few-shot examples unless the name ends in +k0")
     p.add_argument("--test-set", action="store_true",
                    help="the --input file is the annotated disaster-news test set")
     p.add_argument("--allow-unfrozen", action="store_true")
@@ -111,9 +110,8 @@ def main() -> int:
     s = tuning.apply(s, model)
     lay = Layout(s)
     state = frozen_state(s)
-    gaps = tuning.missing(model)
-    if gaps:
-        state["problems"].append(f"{model} has not been through {', '.join(gaps)} (R4)")
+    if not lay.calibration().exists():
+        state["problems"].append(f"{model} is not calibrated (scripts/64 calibrate)")
     is_test = a.test_set or (bool(a.dataset) and a.part in ("test", "all"))
     if is_test and not state["tag"]:
         state["problems"].append("a test run needs a release tag at HEAD (guide phase 9)")
@@ -137,7 +135,7 @@ def main() -> int:
     ds.write_jsonl(inp, ({"doc_id": r["doc_id"], "text": r["text"]} for r in arts))
 
     # step 2b
-    members = list(s["vote"]["members"])
+    members = s.member_names()                     # all: those that do not vote are baselines
     spans: dict[str, dict] = {}
     member_meta = {}
     for m in members:
@@ -153,9 +151,8 @@ def main() -> int:
     ds.write_jsonl(out_dir / "llm_extract.jsonl", llm.values())
     # steps 3–6
     cal = calibration.load(lay.calibration())
-    stk = load_stacker(lay, s)
-    decisions = {x["doc_id"]: combine(x, llm.get(x["doc_id"]), spans.get(x["doc_id"], {}), s, cal,
-                                      stacker=stk) for x in arts}
+    decisions = {x["doc_id"]: combine(x, llm.get(x["doc_id"]), spans.get(x["doc_id"], {}), s, cal)
+                 for x in arts}
     by_id = {x["doc_id"]: x for x in arts}
     adj_model = s.get("llm.adjudicator_model")
     adj_stats = None
