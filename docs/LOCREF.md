@@ -93,6 +93,7 @@ python scripts/66_score_locref.py recognition --part dev --datasets $D \
 
 # rehearsal of phase 10 on the development parts, with the real models
 docker/locref/screen_all.sh --final --part dev locref-gemma-4-31b
+python scripts/66_score_locref.py gold --part test   # before the tag: counts of the held-out gold only (decision 34)
 # phase 9 — freeze: commit, then tag (git tag recog-v1.0)
 python scripts/69_run_locref.py --check                                         # must say "ready"
 # phase 10 — every model once on every held-out part, then the tables (decision 32)
@@ -679,6 +680,10 @@ for every article, so the development data cannot show whether a model uses the 
       the GPU) and once for all models; a request without an answer stops a part instead of counting as "no
       place"; the role parser, which is not tuned yet, runs only on an articles file; a finished part is never
       run again.
+    - *Rehearsal (7 Dec 2026)*, `--final --part dev` with Gemma 4 31B, the NER members and the LLM run anew: GeoWebNews
+      91.3, Harvey2017 85.6, FGLOCTweet 81.5 (strict F1), GANDR 99.5 (accuracy). The tuning gave 91.2, 85.6 and 81.5
+      (decision 33); the 0.1 comes from asking the LLM again. The NER members take 1.5 hours on the development parts
+      (GazPNE2 runs on the CPU).
     - The primary result of the study stays the annotated disaster-news test set (Track B, guide §5).
     - Kai confirmed the test parts of Harvey2017, FGLOCTweet and GANDR, each with its own task and measure
       (decision 33).
@@ -724,6 +729,13 @@ for every article, so the development data cannot show whether a model uses the 
       The options with names only NER members found stay worse, as in decision 31. v3 is chosen because its average is the
       highest; it is not shown to be better than v2, which scores almost the same. The gain over no adjudicator comes from
       GeoWebNews, mostly for Gemma 4 E4B (81.0 → 83.4).
+    - *What each NER member adds* (7 Dec 2026, asked by Kai; development parts, without the adjudicator, average of the
+      four models): without GazPNE2 the selection score drops by 0.9 points, without Flair CoNLL by 0.8, without Stanza
+      by 0.6 (each p = 0.001, Holm); without any member by 1.5. Flair OntoNotes in place of GazPNE2 loses 0.8. GazPNE2 is
+      the most useful member and the slowest step (31 s per 1,000 words on the CPU, Gemma 4 31B 12 s on the GPUs). It
+      stays. So that the test shows what a faster pipeline would lose, the final tables add a reported row "without the
+      adjudicator and GazPNE2" (`66 final`, `frozen-vote-without`), computed from the stored outputs and compared with
+      "without the adjudicator", so that only one thing differs.
     - *Scores of different kinds are not mixed.* The tables of the final test and of the development steps show every dataset on
       its own, and GANDR's accuracy in its own table, without the NER members, which find no descriptions. The
       mean used to choose settings (R4.2) is called selection score and is no result. The choice of the extractor
@@ -731,6 +743,47 @@ for every article, so the development data cannot show whether a model uses the 
     - *Published scores on GeoWebNews* (`published_scores.toml`): NCRF++ 88.6 (Gritta et al. 2020), GeoLM 83.9 (Li et
       al. 2023) and GeoReasoner 85.2 (2024). All three were trained on GeoWebNews, and none was tested on our fold 3
       alone, so no difference to our score is given.
+
+34. **Last look at the development results before the freeze (7 Dec 2026, asked for by Kai).** Nothing in the pipeline
+    changes. Gemma 4 31B, development parts, the vote without the adjudicator unless said otherwise.
+    - *Usage labels (literal or associative).* GeoWebNews, accuracy on matched toponyms: LLM alone 87.5 (κ 0.75), vote
+      85.4 (κ 0.71), pipeline 85.3 (κ 0.70). The adjudicator does not change them. The drop comes from the names only NER
+      members find: they get "literal" by default (step 4), which is right for about two in three of them, no better than
+      always guessing literal. HumSet-467 scores literal references only, so there these names count as false positives
+      when they are used associatively. **The HumSet-467 results are reported with this limitation.**
+    - *Harvey2017 precision (79.4, recall 91.1).* The 100 errors read for decision 30 were drawn from all development
+      sets, so Harvey2017's false positives had not been looked at on their own. All 30 that overlap no gold span: 12 are place
+      names inside hashtags ("HoustonStrong", "PrayforTexas"; the dataset's text has no "#" left, so they cannot be
+      told apart from words), 5 hotels ("Holiday Inn") and 4 organisations or events ("Linn Energy", "Renaissance
+      Festival") that the dataset leaves out, 6 places the gold misses ("Mesquite", "CA", "Friendswood Co."), and 3
+      pipeline mistakes ("Harvey", the storm, twice; "SA" in a TV station's name). No rule is added: a hashtag rule is not
+      possible without the "#", and the rest is how the dataset was annotated.
+    - *Boundary errors* (strict against relaxed F1: FGLOCTweet 81.0 / 92.4, Harvey2017 84.8 / 89.8). FGLOCTweet, 631 gold
+      references: 517 exact; 80 overlap but differ (52 too short, 23 too long, 5 shifted); 49 false positives and 27
+      misses without overlap. Too short: a road's direction ("I-35W NB"), a station pair ("NWK-WTC"), a unit named after
+      a place ("Plainfield Fire Department"), a part of a region ("S. Coast of Honshu"). Too long: a state or region after
+      the name ("Surrey Bc"), a time or house number before it ("0:08 Beardmore St"), a second road name ("SR 136 Hill City
+      Road"). These are FGLOCTweet's own conventions for what one reference is; the road-direction rule was tried in decision 30
+      and not used because it never applies in news. GeoWebNews: 2,019 of 2,233 exact, 86 boundary errors (event and
+      organisation names around a place, "Dubai World Cup"; "Mississippi State").
+    - *Adjudicator per model.* Without and with the adjudicator (strict F1, GeoWebNews / Harvey2017 / FGLOCTweet): 31B
+      90.9 / 84.8 / 81.0 → 91.2 / 85.6 / 81.5; Qwen3.8-27B 90.5 / 84.4 / 79.6 → 90.5 / 85.1 / 79.8; 26B-A4B 90.0 / 85.3 / 79.4 →
+      90.0 / 84.7 / 79.4; E4B 81.0 / 74.0 / 73.1 → 83.4 / 72.9 / 73.9. A choice per model would drop it for 26B-A4B only,
+      because of one dataset with 169 gold spans, where one span is about 0.6 points. The rule fixed before (R4) chooses
+      once for all models, so that the models differ only in the LLM; it stays.
+    - *Weak GeoWebNews types* (strict recall): Embedded_Literal 45 % (20 gold), Homonym 50 % (16), Coercion 56 % (101),
+      Embedded_Non_Lit 68 % (218). These are mostly place names inside the names of organisations and events, which our
+      guidelines do not mark (definition 2, decision 21). Not changed: the guidelines are fixed for our own test set, and
+      the first two types are too small to show any change.
+    - *Gold of the held-out parts* (`66 gold --part test`, run before the test by Kai's decision): counts only, by level,
+      usage and category, what each dataset's mapping keeps, and spans no prediction can match (nested, crossing,
+      duplicate, white space at an edge). It reads no system output and prints no text, and 66 may read test parts
+      (access log). The loaders were checked in phase 1 ("What the data showed") and LGL in the phase-3 reproduction;
+      the mappings of GeoVirus, TR-News and HumSet-467 had never run on their gold.
+    - *Role labelling (step 7) and the decision-model readouts* are a later stage, after the final test of recognition.
+      Nothing in them is tuned or examined yet: the role parser (prompt, examples, model), its evaluation on GANDR and the
+      hand-labelled sample (open item 8), and the readouts (open item 4). The frozen release `recog-v1.0` covers
+      recognition only; the role parser in it runs only on an articles file and gives no result of this study.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
@@ -966,6 +1019,7 @@ text), with this rule:
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
 | 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
 | 12 | ~~Guidelines v1.0: names inside names~~ (settled 3 Dec, decision 21) | — |
+| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34) | after phase 10 |
 
 ## Not verified
 
@@ -973,4 +1027,5 @@ Run end to end on the real public datasets with a mock OpenAI-compatible server 
 answering readout requests), regex stand-ins for the NER members and a stand-in decision
 model, all in a scratch data directory. On the server, extraction, the NER members, voting and the
 adjudicator, TabPFN-3.5 and TabICLv2 have run with the real models on the development parts. Not yet run
-with real models: the role parser (65), the frozen run (69) and the vendors' decision-model packages.
+with real models: the role parser (65), the frozen run (69) and the vendors' decision-model packages. Role labelling
+and the readouts are a later stage: not tuned, not examined (decision 34).

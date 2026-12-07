@@ -20,6 +20,8 @@ select       R1: the extractor, on the development parts.
 final        the tables of the final test: every held-out part, systems and comparisons fixed.
 fewshot      one model's answers with and without the few-shot examples, on the development
              parts. A report; whether they are used is decision 28.
+gold         before the final test: what each held-out part's gold holds and what its scoring
+             mapping keeps (counts only; no text, no prediction is read or printed).
 reproduce    phase-3 exit: one member re-run on a whole dataset
              (62 --reproduction) against the survey's published F1
              (resources/published_scores.toml); passes within one F1 point.
@@ -27,7 +29,9 @@ reproduce    phase-3 exit: one member re-run on a whole dataset
 Systems: ``member:<name>``, ``llm:<model>``, ``ensemble:<stage-64 tag>``, and the
 outputs of a frozen stage-69 run: ``frozen:<out>`` (the pipeline),
 ``frozen-vote:<out>`` (the same without the adjudicator), ``frozen-member:<out>:<member>`` and ``frozen-llm:<out>`` (its members and its
-LLM extractor alone, run in the same release — the re-run baselines).
+LLM extractor alone, run in the same release — the re-run baselines), and
+``frozen-vote-without:<out>:<members out>:<member>`` (the vote again from the stored outputs, without
+one member and without the adjudicator).
 
 ``--published`` adds the published scores of resources/published_scores.toml
 for the same datasets beside the re-run results (reported, not tested).
@@ -52,13 +56,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset import config                                                  # noqa: E402
-from tornado_dataset.locref import (datasets as ds, scoring, settings, stats as st,  # noqa: E402
-                                    tuning)
+from tornado_dataset.locref import (calibration, datasets as ds, scoring, settings,  # noqa: E402
+                                    stats as st, tuning)
 from tornado_dataset.locref.experiments import (Layout, development_sets, fmt, fmt_ci, gold_spans,  # noqa: E402
                                                  llm_as_refs, load_part, member_as_refs,
                                                  member_spans, read_by_doc, read_decisions,
                                                  score_system, slug, system_refs, write_json)
-from tornado_dataset.locref.pipeline import scored_spans  # noqa: E402
+from tornado_dataset.locref.pipeline import combine, scored_spans  # noqa: E402
 from tornado_dataset.locref.runner import read_spans                                # noqa: E402
 
 OUT = config.OUTPUT_DIR / "locref"
@@ -89,6 +93,19 @@ def refs_for(lay, system: str, name: str, part: str, arts):
             return system_refs(read_decisions(run / ("decisions.jsonl" if kind == "frozen" else "decisions_vote.jsonl")))
         if kind == "frozen-llm":
             return llm_as_refs(arts, read_by_doc(run / "llm_extract.jsonl"))
+        if kind == "frozen-vote-without":          # the frozen vote again, from its stored outputs
+            run_, ner_, drop = arg.split(":")
+            run, ner = (lay.s.dir("processed") / x.format(dataset=name) for x in (run_, ner_))
+            s2 = tuning.apply(lay.s, json.loads((run / "manifest.json").read_text())["model"])
+            members = [m for m in s2["vote"]["members"] if m != drop]
+            s2 = s2.with_overrides({"vote.members": members, "adjudicator.enabled": False})
+            llm, spans = read_by_doc(run / "llm_extract.jsonl"), {}
+            for m in members:
+                for doc, sp in read_spans(ner / f"member_{m}.jsonl").items():
+                    spans.setdefault(doc, {})[m] = sp
+            cal = calibration.load(Layout(s2).calibration())
+            return system_refs({x["doc_id"]: combine(x, llm.get(x["doc_id"]), spans.get(x["doc_id"], {}), s2, cal)
+                                for x in arts})
         if kind == "frozen-member":
             m = arg.split(":", 1)[1]
             spans = {k: {m: v} for k, v in read_spans(run / f"member_{m}.jsonl").items()}
@@ -298,6 +315,10 @@ def cmd_recognition(a, s) -> int:
     return 0
 
 
+# Decision 33: what the fast variant loses, without the slowest member (GazPNE2 runs on the CPU).
+FAST_WITHOUT = "gazpne2"
+
+
 def cmd_final(a, s) -> int:
     """The tables of the final test. Systems and comparisons are fixed here, before the test runs:
     the primary pipeline against its parts and every NER member (R4.6), and, as a second family,
@@ -314,15 +335,17 @@ def cmd_final(a, s) -> int:
     run = {m: f"{top}/{slug(m)}/{{dataset}}" for m in models}
     short = {m: m.removeprefix("locref-") for m in models}
     main, *others = models
-    parts = {f"frozen:{run[main]}": f"pipeline ({short[main]})",
-             f"frozen-vote:{run[main]}": "without the adjudicator", f"frozen-llm:{run[main]}": "LLM alone",
+    vote, fast = f"frozen-vote:{run[main]}", f"frozen-vote-without:{run[main]}:{top}/ner/{{dataset}}:{FAST_WITHOUT}"
+    parts = {f"frozen:{run[main]}": f"pipeline ({short[main]})", vote: "without the adjudicator",
+             fast: f"without the adjudicator and {FAST_WITHOUT}", f"frozen-llm:{run[main]}": "LLM alone",
              **{f"frozen-member:{top}/ner/{{dataset}}:{m}": m for m in s.member_names()}}
     rivals = {f"frozen:{run[m]}": f"pipeline ({short[m]})" for m in models}
     for tag, systems in (("", parts), ("_models", rivals)):
         first, *rest = systems
         if rest:
+            compare = [f"{vote}:{x}" if x == fast else f"{first}:{x}" for x in rest]     # one change at a time
             cmd_recognition(argparse.Namespace(part=a.part, datasets=sets, systems=list(systems), names=systems,
-                                               compare=[f"{first}:{x}" for x in rest], out=top + tag,
+                                               compare=compare, out=top + tag,
                                                published=a.part == "test" and not tag), s)
             table = (OUT / f"{top + tag}.md").read_text(encoding="utf-8").partition("## Overview")[2]
             print("\n## Overview" + table.partition("\n## ")[0])
@@ -367,6 +390,60 @@ def cmd_roles(a, s) -> int:
     write_json(lay.root / "scores" / f"{tag}.json", out)
     print("\n".join(lines))
     return 0
+
+
+def cmd_gold(a, s) -> int:
+    """Counts only: articles, gold spans by level, usage and category, the spans the dataset's
+    mapping keeps (datasets.SCORING), and spans that no prediction could match exactly. Prints no
+    article text and reads no system output, so it says nothing about how a system will score."""
+    lay = Layout(s)
+    sets = list(s["evaluation"]["held_out"])
+    if a.part == "dev":
+        sets = development_sets(s, sets)
+    L = [f"# Gold check of the held-out parts ({a.part}), counts only", ""]
+    bad = 0
+    for name in sets:
+        arts, split = load_part(lay, name, a.part, purpose="gold check, counts only")
+        sc = ds.SCORING.get(name, ds.SCORING["test"])
+        allg = [g for x in arts for g in x["gold"]]
+        kept = [(x, gold_spans(x, sc)) for x in arts]
+        n_kept = sum(len(g) for _, g in kept)
+        off = sum(x["text"][g["start"]:g["end"]] != g["text"] for x in arts for g in x["gold"])
+        empty = sum(g["end"] <= g["start"] for _, gs in kept for g in gs)
+        edge = sum(x["text"][g["start"]:g["end"]] != x["text"][g["start"]:g["end"]].strip()
+                   for x, gs in kept for g in gs)
+        nested = sum(any(h is not g and h["start"] <= g["start"] and g["end"] <= h["end"]
+                         and (h["start"], h["end"]) != (g["start"], g["end"]) for h in gs)
+                     for _, gs in kept for g in gs)
+        cross = sum(any(h["start"] < g["start"] < h["end"] < g["end"] for h in gs) for _, gs in kept for g in gs)
+        dup = sum(len(gs) - len({(g["start"], g["end"]) for g in gs}) for _, gs in kept)
+        level, usage = Counter(g["level"] for g in allg), Counter(g.get("usage") for g in allg)
+        cat = Counter(g.get("category") or g.get("source_type") for g in allg)
+        problems = []
+        if not n_kept:
+            problems.append("the mapping keeps no gold span")
+        if off:
+            problems.append(f"{off} spans whose offsets do not give their text")
+        if empty:
+            problems.append(f"{empty} empty spans")
+        if sc.view in ("toponyms", "descriptions") and sc.gold_levels and not set(level) & set(sc.gold_levels):
+            problems.append(f"no gold of the levels {sc.gold_levels}")
+        bad += bool(problems)
+        L += [f"## {name} ({a.part}: {len(arts)} articles, {sum(bool(x['gold']) for x in arts)} with gold; "
+              f"split mode {split.get('mode')})", "",
+              f"- gold spans: {len(allg)}; by level {dict(level)}; by usage {dict(usage)}",
+              f"- by category or source type (10 most frequent): {dict(cat.most_common(10))}",
+              f"- mapping: view `{sc.view}`, predictions usage `{sc.usage}`, adjectival `{sc.adjectival}`, "
+              f"gold levels {sc.gold_levels}, gold usage `{sc.gold_usage}`, dropped categories "
+              f"{sc.drop_categories or '-'}, partial gold `{sc.partial_gold}`",
+              f"- kept by the mapping: {n_kept} of {len(allg)}",
+              f"- kept spans inside another kept span: {nested}; crossing another: {cross}; duplicates: {dup}; "
+              f"with white space at an edge: {edge}",
+              f"- **{'; '.join(problems) if problems else 'no problem found'}**", ""]
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"gold_check_{a.part}.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    return 1 if bad else 0
 
 
 def cmd_reproduce(a, s) -> int:
@@ -664,6 +741,8 @@ def main() -> int:
     r.add_argument("--published", action="store_true", help="add published scores (not re-run)")
     fi = sub.add_parser("final", help="the tables of the final test (stage 69)")
     fi.add_argument("--part", choices=("test", "dev"), default="test", help="dev: the rehearsal")
+    go = sub.add_parser("gold", help="counts of the held-out gold and of what each mapping keeps")
+    go.add_argument("--part", choices=("test", "dev"), default="test")
     rp = sub.add_parser("reproduce")
     rp.add_argument("--member", required=True)
     rp.add_argument("--dataset", required=True)
@@ -694,7 +773,7 @@ def main() -> int:
     if getattr(a, "part", None) == "test" and a.cmd != "agreement":
         print("note: scoring a test part — only on the outputs of the single frozen run (stage 69)")
     return {"recognition": cmd_recognition, "final": cmd_final, "roles": cmd_roles, "agreement": cmd_agreement,
-            "reproduce": cmd_reproduce, "select": cmd_select, "fewshot": cmd_fewshot}[a.cmd](a, s)
+            "reproduce": cmd_reproduce, "gold": cmd_gold, "select": cmd_select, "fewshot": cmd_fewshot}[a.cmd](a, s)
 
 
 if __name__ == "__main__":

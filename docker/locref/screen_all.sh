@@ -111,6 +111,7 @@ if [ "$final" = 1 ]; then
   if [ "$part" = test ]; then (cd "$repo" && "$py" scripts/69_run_locref.py --check) || exit 2; fi
   "$here/vllm.sh" down >/dev/null 2>&1 || true     # the NER members need the GPU
   echo "== NER members on the $part parts — $(date '+%H:%M')"
+  echo "   GazPNE2 runs on the CPU, so this takes hours (dev: about 2, test: longer); log: $logs/final_ner.log"
   (cd "$repo" && "$py" scripts/69_run_locref.py --ner --part "$part") >"$logs/final_ner.log" 2>&1 \
     || { echo "the NER members did not finish: $logs/final_ner.log" >&2; tail -5 "$logs/final_ner.log" >&2; exit 1; }
 fi
