@@ -11,7 +11,7 @@
 # tuned. Values marked PLACEHOLDER must be filled before the step that needs
 # them runs; the code refuses to run with a placeholder where it matters.
 
-version = "recog-v1.0"                # pipeline_version written into every output record
+version = "recog-v1.1"                # pipeline_version written into every output record
 
 [paths]
 # Relative to the project data directory (TORNADO_DATA_DIR).

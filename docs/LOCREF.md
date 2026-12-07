@@ -94,7 +94,7 @@ python scripts/66_score_locref.py recognition --part dev --datasets $D \
 # rehearsal of phase 10 on the development parts, with the real models
 docker/locref/screen_all.sh --final --part dev locref-gemma-4-31b
 python scripts/66_score_locref.py gold --part test   # before the tag: counts of the held-out gold only (decision 34)
-# phase 9 — freeze: commit, then tag (git tag recog-v1.0)
+# phase 9 — freeze: commit, then tag (git tag recog-v1.1; decision 35)
 python scripts/69_run_locref.py --check                                         # must say "ready"
 # phase 10 — every model once on every held-out part, then the tables (decision 32)
 docker/locref/screen_all.sh --final
@@ -782,8 +782,37 @@ for every article, so the development data cannot show whether a model uses the 
       the mappings of GeoVirus, TR-News and HumSet-467 had never run on their gold.
     - *Role labelling (step 7) and the decision-model readouts* are a later stage, after the final test of recognition.
       Nothing in them is tuned or examined yet: the role parser (prompt, examples, model), its evaluation on GANDR and the
-      hand-labelled sample (open item 8), and the readouts (open item 4). The frozen release `recog-v1.0` covers
+      hand-labelled sample (open item 8), and the readouts (open item 4). The frozen release (`recog-v1.1`, decision 35) covers
       recognition only; the role parser in it runs only on an articles file and gives no result of this study.
+
+35. **Ablations on the held-out parts, fixed before the test (7 Dec 2026, asked for by Kai).** The tag `recog-v1.0`
+    was set but never used on a test part; `recog-v1.1` adds the following, and nothing else in the pipeline changes.
+    The step table and the member ablations were only development results; on unseen data they show whether each
+    step still helps.
+    - *Run without the examples.* `69 --model <id>+k0`, for all four models, stores the LLM's answers without the
+      few-shot examples in `final_<part>/<model>_k0/` (no vote, no adjudicator). `screen_all.sh --final` runs it right
+      after each model's pipeline, while its server is up; it roughly doubles the LLM time of the test.
+    - *Step table* (`final_<part>_steps.md`, all four models): the rows of `68 steps` (`tuning.step_rows`), computed
+      from the stored outputs: LLM alone without examples → + three examples → + names trimmed → + no organisations
+      → + repeated names → + NER members → + adjudicator. The row with the NER members must equal the stored vote
+      (checked); the last row is the stored pipeline. Strict F1, GANDR's share found; each dataset on its own, no
+      selection score.
+    - *NER members left out* (`final_<part>_members.md`, Gemma 4 31B): the vote without Stanza, without Flair CoNLL and
+      without GazPNE2, each against the full vote, all without the adjudicator.
+    - *Three families of tests, each Holm-corrected on its own* (α = 0.01): the primary comparisons (decision 32,
+      unchanged); the member ablations (paired bootstrap and McNemar per dataset, as in the primary table); the step
+      table (per dataset, each row against the row above, the difference averaged over the four models, paired
+      bootstrap over articles, Holm over the rows). The last two are secondary and labelled as such.
+    - The main table's row "LLM alone" is now called "LLM alone (with examples)", so it cannot be mistaken for the
+      first row of the step table.
+    - *Stored for later analyses*: per article and decision, the candidates of every source, the votes, the
+      confidence before and after calibration, usage, category, the adjudicator's reason and answer
+      (`decisions*.jsonl`); the raw LLM answers and caches; the members' spans and run times. New: the wall-clock time of the
+      extraction and of the adjudicator and the number of words per part (`manifest.json`), for a cost table.
+    - *Rehearsed* on the development parts with stored answers (Gemma 4 31B): the step table repeats the development
+      table (GeoWebNews 84.0 → 85.1 → 88.7 → 89.0 → 89.8 → 90.9) and the check against the stored vote passes.
+    - *Analyses after the test are descriptive.* Anything not listed here or in decision 32 (error samples, calibration,
+      usage by category) is reported as an analysis after the test, not as a planned comparison.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 

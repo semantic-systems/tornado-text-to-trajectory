@@ -1853,6 +1853,20 @@ def locref_role_records_are_validated() -> None:
     assert any("value 3" in v for v in out["violations"]), out["violations"]   # 3 is not stated
 
 
+def locref_step_table_and_runs_follow_decision_35() -> None:
+    from tornado_dataset.locref import settings as ls, tuning
+    from tornado_dataset.locref.experiments import run_name
+    s = ls.load()
+    rows = tuning.step_rows(s)
+    assert [r[0] for r in rows][:2] == ["LLM alone, without examples", "+ three examples"]
+    assert rows[0][1] == 0 and all(r[1] == tuning.FEWSHOT_K for r in rows[1:])
+    assert rows[0][2] == dict.fromkeys(tuning.CLEAN_UP.values(), False) and rows[-3][2] == {"align.repeat_names": False} and rows[-2][2] == {}
+    assert rows[-1] == ("+ NER members", tuning.FEWSHOT_K, {}, list(s["vote"]["members"]))
+    # the run without examples has its own folder; the pipeline's folder is unchanged
+    assert run_name("locref-gemma-4-31b+k0") == "locref-gemma-4-31b_k0"
+    assert run_name("locref-gemma-4-31b+k3") == run_name("locref-gemma-4-31b") == "locref-gemma-4-31b"
+
+
 def locref_split_modes_follow_q8_and_gritta_folds() -> None:
     from tornado_dataset.locref.splits import build, gwn_folds
     recs = [{"doc_id": f"geowebnews:{i}", "gold": []} for i in range(200)]
@@ -1940,6 +1954,7 @@ def locref_published_counting_rules_behave() -> None:
 
 for name, fn in [
     ("locref: published counting rules behave", locref_published_counting_rules_behave),
+    ("locref: step table and runs without examples follow decision 35", locref_step_table_and_runs_follow_decision_35),
     ("locref: split modes follow Q8 and Gritta's folds", locref_split_modes_follow_q8_and_gritta_folds),
     ("locref: logistic stacker learns and cross-fits", locref_logreg_stacker_learns_and_cross_fits),
     ("locref: readout reorders and normalises", locref_readout_reorders_and_normalises),

@@ -21,7 +21,8 @@
 #   docker/locref/screen_all.sh --final [--part dev] [served names]
 #                                          the final test (stage 69): checks that nothing is missing,
 #                                          runs the NER members while no server is up, then every
-#                                          pipeline model on every held-out part, then 66 final.
+#                                          pipeline model on every held-out part, with and without
+#                                          the examples (decision 35), then 66 final.
 #                                          Each part runs once; after an interruption, the same
 #                                          command goes on. --part dev: a rehearsal on the
 #                                          development parts
@@ -183,7 +184,8 @@ for c in "${cands[@]}"; do
   else
     run63=(--model "$name" screen --per-dataset "$per_dataset")
   fi
-  if (cd "$repo" && if [ "$final" = 1 ]; then "$py" scripts/69_run_locref.py --part "$part" --model "$name"; elif [ "$tune" = 1 ]; then "$py" scripts/68_tune_locref.py escalation --llm-model "$name"; else
+  if (cd "$repo" && if [ "$final" = 1 ]; then "$py" scripts/69_run_locref.py --part "$part" --model "$name" \
+        && "$py" scripts/69_run_locref.py --part "$part" --model "$name+k0"; elif [ "$tune" = 1 ]; then "$py" scripts/68_tune_locref.py escalation --llm-model "$name"; else
         "$py" scripts/63_run_llm_extractor.py "${run63[@]}"; fi) 2>&1 | tee -a "$logs/$name.log"; then
     ran+=("$name")
     if [ "$final" = 1 ] || done_ok "$name"; then screened+=("$name"); else failed+=("$name"); fi

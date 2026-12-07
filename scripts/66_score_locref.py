@@ -17,7 +17,10 @@ agreement    two annotations of the same articles (article JSONL with gold
              spans): pairwise span F1 strict and relaxed, Cohen's kappa for
              level and usage on matched spans — the human ceiling (guide §4).
 select       R1: the extractor, on the development parts.
-final        the tables of the final test: every held-out part, systems and comparisons fixed.
+final        the tables of the final test: every held-out part, systems and comparisons fixed. Three
+             families of tests, each Holm-corrected on its own: the primary comparisons, the
+             NER members left out one at a time, and the step table of all four models
+             (decision 35; the last two are secondary).
 fewshot      one model's answers with and without the few-shot examples, on the development
              parts. A report; whether they are used is decision 28.
 gold         before the final test: what each held-out part's gold holds and what its scoring
@@ -53,6 +56,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from tornado_dataset import config                                                  # noqa: E402
@@ -60,7 +65,7 @@ from tornado_dataset.locref import (calibration, datasets as ds, scoring, settin
                                     stats as st, tuning)
 from tornado_dataset.locref.experiments import (Layout, development_sets, fmt, fmt_ci, gold_spans,  # noqa: E402
                                                  llm_as_refs, load_part, member_as_refs,
-                                                 member_spans, read_by_doc, read_decisions,
+                                                 member_spans, read_by_doc, read_decisions, run_name,
                                                  score_system, slug, system_refs, write_json)
 from tornado_dataset.locref.pipeline import combine, scored_spans  # noqa: E402
 from tornado_dataset.locref.runner import read_spans                                # noqa: E402
@@ -329,6 +334,10 @@ def cmd_final(a, s) -> int:
     root, top = s.dir("processed"), f"final_{a.part}"
     models = [m for m in models if a.part == "test" or (root / top / slug(m)).exists()]       # a rehearsal may run one
     gaps = [f"{m} on {d}" for m in models for d in sets if not (root / top / slug(m) / d / "manifest.json").exists()]
+    no_k0 = [f"{m}+k0 on {d}" for m in models for d in sets
+             if not (root / top / run_name(f"{m}+k0") / d / "manifest.json").exists()]
+    if a.part == "test":
+        gaps += no_k0
     if gaps or not models:
         print("the final test is not complete:\n  " + "\n  ".join(gaps or ["nothing has run"]))
         return 2
@@ -337,7 +346,7 @@ def cmd_final(a, s) -> int:
     main, *others = models
     vote, fast = f"frozen-vote:{run[main]}", f"frozen-vote-without:{run[main]}:{top}/ner/{{dataset}}:{FAST_WITHOUT}"
     parts = {f"frozen:{run[main]}": f"pipeline ({short[main]})", vote: "without the adjudicator",
-             fast: f"without the adjudicator and {FAST_WITHOUT}", f"frozen-llm:{run[main]}": "LLM alone",
+             fast: f"without the adjudicator and {FAST_WITHOUT}", f"frozen-llm:{run[main]}": "LLM alone (with examples)",
              **{f"frozen-member:{top}/ner/{{dataset}}:{m}": m for m in s.member_names()}}
     rivals = {f"frozen:{run[m]}": f"pipeline ({short[m]})" for m in models}
     for tag, systems in (("", parts), ("_models", rivals)):
@@ -349,7 +358,94 @@ def cmd_final(a, s) -> int:
                                                published=a.part == "test" and not tag), s)
             table = (OUT / f"{top + tag}.md").read_text(encoding="utf-8").partition("## Overview")[2]
             print("\n## Overview" + table.partition("\n## ")[0])
+    # secondary (decision 35): each NER member left out of the vote, for the primary model
+    ner = f"{top}/ner/{{dataset}}"
+    without = {vote: "without the adjudicator",
+               **{f"frozen-vote-without:{run[main]}:{ner}:{m}": f"without the adjudicator and {m}"
+                  for m in s["vote"]["members"]}}
+    cmd_recognition(argparse.Namespace(part=a.part, datasets=sets, systems=list(without), names=without,
+                                       compare=[f"{vote}:{x}" for x in list(without)[1:]],
+                                       out=f"{top}_members", published=False), s)
+    print(f"\nNER members left out: {OUT / (top + '_members.md')}")
+    # secondary (decision 35): the step table of every model with both runs
+    stepped = [m for m in models if not any(x.startswith(f"{m}+k0 ") for x in no_k0)]
+    if stepped:
+        print("\n".join(final_steps(s, a.part, sets, stepped, top)))
+    else:
+        print("\nno step table: no model has run without the examples")
     return 0
+
+
+def final_steps(s, part: str, sets: list[str], models: list[str], top: str) -> list[str]:
+    """The step table of the development parts (68 steps, tuning.step_rows), computed again on the held-out
+    parts from the stored outputs of stage 69: the LLM's answers with and without the examples and the NER
+    members' spans. The row with the NER members must equal the stored vote, which is checked; the last
+    row is the stored pipeline. One family of tests per dataset: each row against the row above it, the
+    difference averaged over the models, paired bootstrap over articles, Holm over the rows."""
+    lay, ev, root = Layout(s), s["evaluation"], s.dir("processed")
+    rows, alpha = tuning.step_rows(s), float(s["evaluation"]["alpha"])
+    names, q = [r[0] for r in rows] + ["+ adjudicator"], 50 * alpha
+    L = [f"# What each step adds — {part} parts", "",
+         "Every row has everything above it; strict F1 (GANDR: the share of annotated descriptions found "
+         "exactly). The first row is the LLM without the few-shot examples and without any clean-up; the "
+         "last is the frozen pipeline. Difference: to the row above, averaged over the models, with its "
+         f"{100 * (1 - alpha):.0f} % interval (paired bootstrap over articles) and p, Holm-corrected over the "
+         "rows of the same dataset. A secondary analysis (decision 35).", ""]
+    out, problems = {}, []
+    for name in sets:
+        arts, _ = load_part(lay, name, part)
+        sc = ds.SCORING.get(name, ds.SCORING["test"])
+        gold = [[(g["start"], g["end"]) for g in gold_spans(x, sc)] for x in arts]
+        which = "recall" if sc.partial_gold else "f1"
+        count = lambda refs: [scoring.counts(scored_spans(refs[x["doc_id"]], sc, x["text"]), g, "strict")
+                              for x, g in zip(arts, gold)]
+        ner, counts = root / top / "ner" / name, {}
+        for m in models:
+            for label, k, off, members in rows:
+                v = f"{m}+k{k}"
+                s2 = tuning.apply(s.with_overrides(off), v).with_overrides(
+                    {"vote.members": members, "vote.use_llm": True, "adjudicator.enabled": False})
+                llm, spans = read_by_doc(root / top / run_name(v) / name / "llm_extract.jsonl"), {}
+                for mem in members:
+                    for doc, sp in read_spans(ner / f"member_{mem}.jsonl").items():
+                        spans.setdefault(doc, {})[mem] = sp
+                cal = calibration.load(Layout(s2).calibration())
+                counts[f"{label}|{m}"] = count(system_refs(
+                    {x["doc_id"]: combine(x, llm.get(x["doc_id"]), spans.get(x["doc_id"], {}), s2, cal) for x in arts}))
+            run = root / top / run_name(tuning.version(m)) / name
+            if count(system_refs(read_decisions(run / "decisions_vote.jsonl"))) != counts[f"+ NER members|{m}"]:
+                problems.append(f"{m} on {name}: the row with the NER members differs from the stored vote")
+            counts[f"+ adjudicator|{m}"] = count(system_refs(read_decisions(run / "decisions.jsonl")))
+        dist = st.macro_bootstrap({key: {name: c} for key, c in counts.items()}, {name: which},
+                                  int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"]))
+        point = {key: st.prf(*(sum(x[i] for x in c) for i in range(3)))[1 if which == "recall" else 2]
+                 for key, c in counts.items()}
+        diff = {y: sum(dist[f"{y}|{m}"] - dist[f"{x}|{m}"] for m in models) / len(models)
+                for x, y in zip(names, names[1:])}
+        holm = st.holm({n: st.bootstrap_p(d) for n, d in diff.items()}, alpha)
+        mean = {n: sum(point[f"{n}|{m}"] for m in models) / len(models) for n in names}
+        short = [m.removeprefix("locref-") for m in models]
+        L += [f"## {name} ({len(arts)} articles, {sum(map(len, gold))} gold spans)", "",
+              "| step | " + " | ".join(short) + " | mean | difference [99 %] | p (Holm) |",
+              "|---|" + "---|" * (len(models) + 3)]
+        for i, n in enumerate(names):
+            cells = " | ".join(fmt(point[f"{n}|{m}"]) for m in models)
+            if i:
+                d = diff[n]
+                tail = (f"{100 * (mean[n] - mean[names[i - 1]]):+.1f} [{100 * float(np.percentile(d, q)):+.1f}, "
+                        f"{100 * float(np.percentile(d, 100 - q)):+.1f}] | {holm[n]['p_holm']:.4f}")
+            else:
+                tail = "– | –"
+            L.append(f"| {n} | {cells} | {fmt(mean[n])} | {tail} |")
+        L.append("")
+        out[name] = {"measure": which, "scores": point, "articles": len(arts),
+                     "difference": {n: {"mean": float(np.mean(d)), "p_holm": holm[n]["p_holm"]} for n, d in diff.items()}}
+    if problems:
+        L += ["**Check failed:**", *[f"- {x}" for x in problems], ""]
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"{top}_steps.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    write_json(OUT / f"{top}_steps.json", {"models": models, "rows": names, "datasets": out, "problems": problems})
+    return L
 
 
 def cmd_roles(a, s) -> int:

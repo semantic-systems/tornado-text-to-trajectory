@@ -22,6 +22,23 @@ LEVELS = {"toponym": TOPONYM_SETS, "description": DESCRIPTION_SETS}
 Counts = dict[str, list[st.Counts]]    # level → (tp, fp, fn) per article
 
 
+# The clean-up steps of decision 30, in the order the step table adds them.
+CLEAN_UP = {"names trimmed": "align.trim_names", "no organisations": "align.drop_organisations",
+            "repeated names": "align.repeat_names"}
+
+
+def step_rows(s: Settings) -> list[tuple[str, int, dict[str, bool], list[str]]]:
+    """The pipeline built up step by step, without the adjudicator (68 steps on the development parts,
+    66 final on the held-out parts): label, number of examples, clean-up switches, NER members."""
+    off = dict.fromkeys(CLEAN_UP.values(), False)
+    rows = [("LLM alone, without examples", 0, dict(off), []), ("+ three examples", FEWSHOT_K, dict(off), [])]
+    for name, key in CLEAN_UP.items():
+        del off[key]
+        rows.append((f"+ {name}", FEWSHOT_K, dict(off), []))
+    rows.append(("+ NER members", FEWSHOT_K, {}, list(s["vote"]["members"])))
+    return rows
+
+
 def versions(model: str) -> list[str]:
     """Without and with the few-shot examples."""
     return [f"{model}+k{k}" for k in (0, FEWSHOT_K)]

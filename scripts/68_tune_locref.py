@@ -147,10 +147,6 @@ def cmd_adjudicator(a, s) -> int:
 
 
 # ── what each step adds ────────────────────────────────────────────────────
-CLEAN_UP = {"names trimmed": "align.trim_names", "no organisations": "align.drop_organisations",
-            "repeated names": "align.repeat_names"}
-
-
 def adjudicated(lay: Layout, s, voted: dict[str, tuning.Counts]) -> dict[str, dict[str, tuning.Counts]]:
     """The last step, from the counts 68 escalation stored; they must belong to the same vote."""
     if not s["adjudicator"]["enabled"]:
@@ -167,12 +163,7 @@ def adjudicated(lay: Layout, s, voted: dict[str, tuning.Counts]) -> dict[str, di
 
 def cmd_steps(a, s) -> int:
     """The pipeline built up step by step: every row has everything above it."""
-    models, off = list(s["llm"]["pipeline_models"]), dict.fromkeys(CLEAN_UP.values(), False)
-    rows = [("LLM alone", 0, dict(off), []), ("+ three examples", tuning.FEWSHOT_K, dict(off), [])]
-    for name, key in CLEAN_UP.items():
-        del off[key]
-        rows.append((f"+ {name}", tuning.FEWSHOT_K, dict(off), []))
-    rows.append(("+ NER members", tuning.FEWSHOT_K, {}, list(s["vote"]["members"])))
+    models, rows = list(s["llm"]["pipeline_models"]), tuning.step_rows(s)
     counts = {n: {m: tuning.development_counts(tuning.apply(s.with_overrides(o), f"{m}+k{k}"), f"{m}+k{k}", ner)[0]
                   for m in models} for n, k, o, ner in rows}
     counts |= adjudicated(Layout(s), s, counts["+ NER members"])

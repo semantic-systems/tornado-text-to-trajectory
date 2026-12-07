@@ -9,6 +9,9 @@ config.toml). ``docker/locref/screen_all.sh --final`` runs all of it:
                                                             starts: both need the GPU)
     python scripts/69_run_locref.py --model <id>            the pipeline with one served model
 
+``--model <id>+k0`` runs the same model without the few-shot examples: the LLM's answers only, for the
+first row of the step table (decision 35); it needs no NER member, vote or adjudicator.
+
 ``--part dev`` does the same on the development parts. That is a rehearsal: it needs no release
 tag, and its outputs are marked ``"frozen": false``.
 
@@ -29,6 +32,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +45,7 @@ from tornado_dataset.locref import (calibration, datasets as ds, settings, split
                                     tuning)
 from tornado_dataset.locref.adjudicate import Adjudicator                          # noqa: E402
 from tornado_dataset.locref.experiments import (Layout, load_part,  # noqa: E402
-                                                 read_access_log, slug, split_version,
+                                                 read_access_log, run_name, slug,
                                                  write_decisions, write_json)
 from tornado_dataset.locref.extract import Extractor                               # noqa: E402
 from tornado_dataset.locref.llm import LLMError, from_settings                               # noqa: E402
@@ -100,8 +104,9 @@ def held_out_violations(s) -> list[str]:
 
 def missing(s, models: list[str], part: str) -> list[str]:
     """What a run still needs, found without reading any article."""
-    out = [f"{m} is not calibrated (64 calibrate --llm-model {m}+k{tuning.FEWSHOT_K})" for m in models
-           if not Layout(tuning.apply(s, m)).calibration().exists()]
+    versions = [v for m in models for v in ([m] if "+k" in m else tuning.versions(m))]
+    out = [f"{v} is not calibrated (64 calibrate --llm-model {v})" for v in versions
+           if not Layout(tuning.apply(s, v)).calibration().exists()]
     out += [f"{n} has no articles file (scripts/61)" for n in parts(s, part) if not Layout(s).articles(n).exists()]
     for m in s.member_names():
         image = s.get(f"members.{m}.image")
@@ -153,9 +158,20 @@ def run_pipeline(s, arts: list[dict], ner_dir: Path, out_dir: Path, roles: bool,
     model = s.require("llm.extractor_model")
     ext_client = from_settings(s, model, out_dir / f"cache_extract_{slug(model)}.jsonl")
     ext_client.check_model()
+    words, t0 = sum(len(x["text"].split()) for x in arts), time.perf_counter()
     llm = {r["doc_id"]: r for r in Extractor(s, ext_client).run(arts)}
+    seconds = {"extraction": round(time.perf_counter() - t0, 1)}     # wall clock, for the cost table
     answered(ext_client, "extraction", next((r["error"] for r in llm.values() if r["status"] == "failed"), None))
     ds.write_jsonl(out_dir / "llm_extract.jsonl", llm.values())
+    if not s["extractor"]["n_fewshot"]:            # without examples: the LLM's answers only (decision 35)
+        write_json(out_dir / "manifest.json", {
+            "written": datetime.now(timezone.utc).isoformat(), **info, "articles": len(arts), "llm_only": True,
+            "words": words, "seconds": seconds,
+            "provenance": s.provenance(), "model": model, "n_fewshot": 0,
+            "answers": Counter(r["status"] for r in llm.values()), "llm_client": ext_client.stats})
+        print(f"{info['input']}: the LLM's answers without examples → {out_dir}"
+              + ("" if info["frozen"] else " — NOT FROZEN, do not report"), flush=True)
+        return 0
     # steps 3–6
     cal, by_id = calibration.load(Layout(s).calibration()), {x["doc_id"]: x for x in arts}
     decisions = {k: combine(x, llm[k], spans.get(k, {}), s, cal) for k, x in by_id.items()}
@@ -163,7 +179,9 @@ def run_pipeline(s, arts: list[dict], ner_dir: Path, out_dir: Path, roles: bool,
     adj_stats = None
     if s["adjudicator"]["enabled"]:
         adj_client = from_settings(s, model, out_dir / f"cache_adjudicate_{slug(model)}.jsonl")
+        t0 = time.perf_counter()
         adj_stats = adjudicate(decisions, by_id, Adjudicator(s, adj_client), s)
+        seconds["adjudication"] = round(time.perf_counter() - t0, 1)
         answered(adj_client, "adjudicator")
     refs = {k: references(v) for k, v in decisions.items()}
     # step 7
@@ -193,6 +211,7 @@ def run_pipeline(s, arts: list[dict], ner_dir: Path, out_dir: Path, roles: bool,
     write_decisions(out_dir / "decisions.jsonl", decisions, {})
     write_json(out_dir / "manifest.json", {
         "written": datetime.now(timezone.utc).isoformat(), **info, "articles": len(arts), "references": n,
+        "words": words, "seconds": seconds,
         "schema_invalid": invalid, "provenance": s.provenance(), "model": model,
         "answers": Counter(r["status"] for r in llm.values()), "llm_client": ext_client.stats,
         "adjudication": adj_stats, "escalation_rate": sum(d.disputed for v in decisions.values() for d in v)
@@ -245,7 +264,7 @@ def main() -> int:
     else:
         final = root / f"final_{a.part}"
         jobs = [(n, lambda n=n: load_part(lay, n, a.part)[0], final / "ner" / n,
-                 final / slug(split_version(model)[0]) / n) for n in parts(s, a.part)]
+                 final / run_name(model) / n) for n in parts(s, a.part)]
     bad = 0
     for label, load, ner_dir, out_dir in jobs:
         done = out_dir / "manifest.json"

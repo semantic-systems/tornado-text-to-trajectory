@@ -45,6 +45,12 @@ def split_version(model: str) -> tuple[str, int | None]:
     return name, int(k) if k else None
 
 
+def run_name(model: str) -> str:
+    """The folder of a stage-69 run: the served name; ``_k0`` for the run without examples (decision 35)."""
+    served, k = split_version(model)
+    return slug(served) + ("_k0" if k == 0 else "")
+
+
 @dataclass
 class Layout:
     s: Settings
