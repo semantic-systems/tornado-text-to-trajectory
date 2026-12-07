@@ -224,11 +224,11 @@ gazpne2 = 1.0
 
 # ── D7 adjudicator (steps 5–6) ─────────────────────────────────────────────
 [adjudicator]
-prompt = "prompts/adjudicator_v1.txt"
-schema = "schemas/adjudicator_v1.json"
+prompt = "prompts/adjudicator_v3.txt"   # FIXED (decision 33, scripts/68 adjudicator)
+schema = "schemas/adjudicator_v2.json"   # prompt v3 answers as v2: the reason first
 enabled = true                        # FIXED (decision 31, scripts/68 adjudicator)
 triggers = ["llm_only_low_confidence"]   # FIXED (decision 31): names only the LLM found, with a confidence below tau
-context_chars = 600                   # prompt v2: excerpt around the marked passage, besides the whole article
+context_chars = 600                   # prompts v2, v3: excerpt around the marked passage, besides the whole article
 show_full_article = true              # FIXED (guide §2: the whole article goes into one prompt)
 
 # ── D6 stacking comparison (scripts/68_tune_locref.py stack) ───────────────

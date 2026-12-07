@@ -691,8 +691,18 @@ for every article, so the development data cannot show whether a model uses the 
       now decides once for all four models, as for every other component: a combiner replaces the vote only if it is
       significantly better (α = 0.01, Holm); of several, the simplest stays (logistic regression, TabICLv2,
       TabPFN-3.5). It learns from all development sets; every article is decided by a combiner trained on other
-      articles. So far: logistic regression is 0.3 points below the vote, which is not significant. It helps only Gemma 4 E4B
-      on GeoWebNews (81.0 → 82.3) and costs that model 6 points on Harvey2017.
+      articles. *Result (7 Dec 2026): the vote stays.* Strict F1, average of the four models:
+
+      | | GeoWebNews | Harvey2017 | FGLOCTweet | selection score | difference [99 %] | p (Holm) |
+      |---|---|---|---|---|---|---|
+      | vote | 88.1 | 82.1 | 78.3 | 83.6 | | |
+      | logistic regression | 88.2 | 80.4 | 77.9 | 83.3 | −0.3 [−0.9, +0.3] | 0.30 |
+      | TabICLv2 | 88.9 | 76.2 | 77.4 | 83.0 | −0.6 [−1.6, +0.3] | 0.30 |
+      | TabPFN-3.5 | 88.8 | 76.4 | 77.6 | 83.0 | −0.6 [−1.6, +0.4] | 0.30 |
+
+      The two foundation models are better on GeoWebNews, mostly for Gemma 4 E4B (81.0 → 84.3), and clearly worse on
+      Harvey2017 (−6 points): a combiner learns from the news articles, which are most of the rows, and that does
+      not carry over to the tweets.
     - *Adjudicator prompt v2.* Version 1 says that several annotators disagreed, although only the LLM marked the name, and
       gives its place in the text only as character numbers, so with a repeated word the LLM cannot tell which one is
       meant. Version 2 marks the passage in its sentence and asks for the reason before the decision. Version 3 (asked
@@ -702,6 +712,18 @@ for every article, so the development data cannot show whether a model uses the 
       the adjudicator shortens the passage itself. Risk: in the other 35 the NER name is wrong, and checking names only
       the NER members found lowered the score (decision 31). Both versions are further options in `68 escalation`, chosen
       by the same rule (R4.3). Filled examples: `outputs/locref/adjudicator_prompt_v*_example.txt`.
+      *Result (7 Dec 2026): prompt v3* (`68 adjudicator`, `config.toml`). Selection score, average of the four models:
+
+      | checked | GeoWebNews | Harvey2017 | FGLOCTweet | selection score | difference [99 %] | p (Holm) |
+      |---|---|---|---|---|---|---|
+      | nothing | 88.1 | 82.1 | 78.3 | 83.6 | | |
+      | names only the LLM found, prompt v1 | 88.3 | 82.8 | 78.5 | 83.9 | +0.3 [+0.1, +0.6] | 0.006 |
+      | the same, prompt v2 | 88.8 | 82.0 | 78.6 | 84.1 | +0.5 [+0.1, +0.8] | 0.001 |
+      | **the same, prompt v3** | **88.8** | **82.1** | **78.6** | **84.1** | +0.5 [+0.1, +0.9] | 0.001 |
+
+      The options with names only NER members found stay worse, as in decision 31. v3 is chosen because its average is the
+      highest; it is not shown to be better than v2, which scores almost the same. The gain over no adjudicator comes from
+      GeoWebNews, mostly for Gemma 4 E4B (81.0 → 83.4).
     - *Scores of different kinds are not mixed.* The tables of the final test and of the development steps show every dataset on
       its own, and GANDR's accuracy in its own table, without the NER members, which find no descriptions. The
       mean used to choose settings (R4.2) is called selection score and is no result. The choice of the extractor
