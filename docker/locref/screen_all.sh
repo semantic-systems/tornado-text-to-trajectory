@@ -15,8 +15,16 @@
 #                                          calibrates every model, chooses the NER members and the vote
 #                                          rule for all models (67), runs each model as its own
 #                                          adjudicator (68 escalation), and decides for all models
-#                                          whether the adjudicator is used (68 adjudicator). Finished
+#                                          whether the adjudicator is used (68 adjudicator) and whether
+#                                          a trained combiner replaces the vote (68 stack). Finished
 #                                          models are skipped; --redo runs them again
+#   docker/locref/screen_all.sh --final [--part dev] [served names]
+#                                          the final test (stage 69): checks that nothing is missing,
+#                                          runs the NER members while no server is up, then every
+#                                          pipeline model on every held-out part, then 66 final.
+#                                          Each part runs once; after an interruption, the same
+#                                          command goes on. --part dev: a rehearsal on the
+#                                          development parts
 #   docker/locref/screen_all.sh --prompts [served names]
 #                                          screen nothing: write each model's request and the prompt
 #                                          after its chat template for the first screen article of
@@ -36,16 +44,20 @@ repo=$(cd "$here/../.." && pwd)
 py="$repo/.venv/bin/python"
 per_dataset=${PER_DATASET:-20}
 wait_minutes=${WAIT_MINUTES:-45}
-redo=0 prompts=0 fewshot=0 tune=0 part=screen only=() expect_part=0
+redo=0 prompts=0 fewshot=0 tune=0 final=0 part=screen only=() expect_part=0
 for arg in "$@"; do
   if [ "$expect_part" = 1 ]; then part=$arg; expect_part=0; continue; fi
   case "$arg" in --redo) redo=1 ;; --prompts) prompts=1 ;; --fewshot) fewshot=1 part=dev ;;
-    --tune) tune=1 part=dev ;; --part) expect_part=1 ;;
+    --tune) tune=1 part=dev ;; --final) final=1 ;; --part) expect_part=1 ;;
     locref-*) only+=("$arg") ;; *) echo "unknown argument: $arg" >&2; exit 2 ;; esac
 done
 case "$part" in screen|dev) ;; *) echo "--part must be screen or dev (test parts run only from a frozen release)" >&2; exit 2 ;; esac
 if [ "$fewshot" = 1 ] && { [ "${#only[@]}" -eq 0 ] || [ "$prompts" = 1 ] || [ "$part" != dev ]; }; then
   echo "--fewshot needs served names, and neither --prompts nor --part screen" >&2; exit 2
+fi
+if [ "$final" = 1 ]; then
+  [ "$redo$prompts$fewshot$tune" = 0000 ] || { echo "--final takes only --part dev and served names" >&2; exit 2; }
+  [ "$part" = dev ] || part=test
 fi
 if [ "$tune" = 1 ] && { [ "$prompts" = 1 ] || [ "$fewshot" = 1 ] || [ "$part" != dev ]; }; then
   echo "--tune takes neither --prompts, --fewshot nor --part screen" >&2; exit 2
@@ -66,6 +78,7 @@ EOF
 
 done_ok() {   # a complete run: every dataset with all answers valid and confidences present
   if [ "$tune" = 1 ]; then [ -f "$TORNADO_DATA_DIR/interim/locref/scores/escalation_$1_k3_dev.json" ]; return; fi
+  if [ "$final" = 1 ]; then return 1; fi          # stage 69 skips the parts that have run
   "$py" - "$1" "$part$([ "$fewshot" = 1 ] && echo _k3)" <<'EOF'
 import json, os, sys
 p = os.path.join(os.environ["TORNADO_DATA_DIR"], "interim/locref/llm", sys.argv[1], "summary_%s.json" % sys.argv[2])
@@ -89,12 +102,19 @@ export LOCREF_ENV=$tmp_env
 eval "$("$here/vllm.sh" env)"       # TORNADO_DATA_DIR, TORNADO_LLM_BASE, TORNADO_LLM_API_KEY
 screened=() failed=() ran=()
 
-if [ "$tune" = 1 ]; then
-  if [ "${#only[@]}" -eq 0 ]; then
-    mapfile -t only < <("$py" -c 'import sys, tomllib
+if [ "$tune$final" != 00 ] && [ "${#only[@]}" -eq 0 ]; then
+  mapfile -t only < <("$py" -c 'import sys, tomllib
 print(*tomllib.load(open(sys.argv[1], "rb"))["llm"]["pipeline_models"], sep="\n")' \
-      "$repo/src/tornado_dataset/locref/resources/config.toml")
-  fi
+    "$repo/src/tornado_dataset/locref/resources/config.toml")
+fi
+if [ "$final" = 1 ]; then
+  if [ "$part" = test ]; then (cd "$repo" && "$py" scripts/69_run_locref.py --check) || exit 2; fi
+  "$here/vllm.sh" down >/dev/null 2>&1 || true     # the NER members need the GPU
+  echo "== NER members on the $part parts — $(date '+%H:%M')"
+  (cd "$repo" && "$py" scripts/69_run_locref.py --ner --part "$part") >"$logs/final_ner.log" 2>&1 \
+    || { echo "the NER members did not finish: $logs/final_ner.log" >&2; tail -5 "$logs/final_ner.log" >&2; exit 1; }
+fi
+if [ "$tune" = 1 ]; then
   (cd "$repo" && "$py" scripts/68_tune_locref.py ready) || exit 2
   for n in "${only[@]}"; do
     for v in "$n+k0" "$n+k3"; do
@@ -104,7 +124,6 @@ print(*tomllib.load(open(sys.argv[1], "rb"))["llm"]["pipeline_models"], sep="\n"
   done
   echo "== choosing the NER members and the vote rule — $(date '+%H:%M')"
   (cd "$repo" && "$py" scripts/67_select_members.py) | tee "$logs/tune_members.log" | tail -2
-  (cd "$repo" && "$py" scripts/68_tune_locref.py steps) | tee "$logs/tune_steps.log"
 fi
 
 for c in "${cands[@]}"; do
@@ -163,10 +182,10 @@ for c in "${cands[@]}"; do
   else
     run63=(--model "$name" screen --per-dataset "$per_dataset")
   fi
-  if (cd "$repo" && if [ "$tune" = 1 ]; then "$py" scripts/68_tune_locref.py escalation --llm-model "$name"; else
+  if (cd "$repo" && if [ "$final" = 1 ]; then "$py" scripts/69_run_locref.py --part "$part" --model "$name"; elif [ "$tune" = 1 ]; then "$py" scripts/68_tune_locref.py escalation --llm-model "$name"; else
         "$py" scripts/63_run_llm_extractor.py "${run63[@]}"; fi) 2>&1 | tee -a "$logs/$name.log"; then
     ran+=("$name")
-    if done_ok "$name"; then screened+=("$name"); else failed+=("$name"); fi
+    if [ "$final" = 1 ] || done_ok "$name"; then screened+=("$name"); else failed+=("$name"); fi
   else
     failed+=("$name")
   fi
@@ -174,11 +193,18 @@ done
 
 "$here/vllm.sh" down >/dev/null 2>&1 || true
 echo "== our vLLM server is stopped — $(date '+%H:%M')"
-echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || { [ "$tune" = 1 ] && echo 'tuned:   ' || echo 'screened:'; }) ${screened[*]:-none}"
+echo "$([ "$prompts" = 1 ] && echo 'prompts: ' || { [ "$tune$final" = 00 ] && echo 'screened:' || echo 'finished:'; }) ${screened[*]:-none}"
 echo "failed:   ${failed[*]:-none}"
 if [ "$tune" = 1 ]; then
   # refuses, and lists what is left, until every model of the comparison has run
   (cd "$repo" && "$py" scripts/68_tune_locref.py adjudicator) || true
+  (cd "$repo" && "$py" scripts/68_tune_locref.py steps) || true
+  # vote or trained combiner; TabICL and TabPFN use the first of our GPUs, now that our server is down
+  gpus=$(set +u; . "$base_env"; echo "${LOCREF_GPUS:-0}")
+  export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=${gpus%%,*} TABPFN_NO_BROWSER=1
+  (cd "$repo" && "$py" scripts/68_tune_locref.py stack) || true
+elif [ "$final" = 1 ]; then
+  (cd "$repo" && "$py" scripts/66_score_locref.py final --part "$part") || true
 elif [ "$fewshot" = 1 ]; then
   for n in $(printf '%s\n' "${ran[@]}" "${screened[@]}" | sort -u); do
     (cd "$repo" && "$py" scripts/66_score_locref.py fewshot --model "$n") 2>&1 | tee "$logs/fewshot_$n.log" || true

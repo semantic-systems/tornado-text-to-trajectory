@@ -11,7 +11,7 @@
 # tuned. Values marked PLACEHOLDER must be filled before the step that needs
 # them runs; the code refuses to run with a placeholder where it matters.
 
-version = "recog-v0.1-dev"            # pipeline_version written into every output record
+version = "recog-v1.0"                # pipeline_version written into every output record
 
 [paths]
 # Relative to the project data directory (TORNADO_DATA_DIR).
@@ -226,14 +226,14 @@ gazpne2 = 1.0
 [adjudicator]
 prompt = "prompts/adjudicator_v1.txt"
 schema = "schemas/adjudicator_v1.json"
-enabled = false                       # DEV: until scripts/68 adjudicator shows that it helps (R4.3)
-triggers = ["ner_only", "llm_only_low_confidence"]
-context_chars = 600                   # article context around the cluster shown in full article mode
+enabled = true                        # FIXED (decision 31, scripts/68 adjudicator)
+triggers = ["llm_only_low_confidence"]   # FIXED (decision 31): names only the LLM found, with a confidence below tau
+context_chars = 600                   # prompt v2: excerpt around the marked passage, besides the whole article
 show_full_article = true              # FIXED (guide §2: the whole article goes into one prompt)
 
 # ── D6 stacking comparison (scripts/68_tune_locref.py stack) ───────────────
 [stacking]
-models = ["logreg", "tabpfn", "tabicl"]   # FIXED (guide §3, D6)
+models = ["logreg", "tabicl", "tabpfn"]   # FIXED (guide §3, D6), the simplest first
 folds = 5                             # article-grouped cross-fitting on development parts
 seed = 20261127
 # Exact package versions of the optional stackers, recorded in the release.
@@ -282,6 +282,9 @@ schema = "schemas/output_v1.json"     # FIXED (D9)
 
 # ── D10 evaluation protocol ────────────────────────────────────────────────
 [evaluation]
+# FIXED (decision 32): the final test — every public part that development never read. Whole datasets
+# (LGL, GeoVirus, TR-News, HumSet-467), GeoWebNews fold 3 and the test parts of the other three.
+held_out = ["lgl", "geovirus", "trnews", "geowebnews", "humset467", "harvey2017", "fgloctweet", "gandr"]
 bootstrap_resamples = 10000           # FIXED (guide §5)
 bootstrap_seed = 20261127
 alpha = 0.01                          # FIXED: after Gritta et al. (2020)

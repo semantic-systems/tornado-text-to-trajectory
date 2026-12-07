@@ -17,6 +17,7 @@ agreement    two annotations of the same articles (article JSONL with gold
              spans): pairwise span F1 strict and relaxed, Cohen's kappa for
              level and usage on matched spans — the human ceiling (guide §4).
 select       R1: the extractor, on the development parts.
+final        the tables of the final test: every held-out part, systems and comparisons fixed.
 fewshot      one model's answers with and without the few-shot examples, on the development
              parts. A report; whether they are used is decision 28.
 reproduce    phase-3 exit: one member re-run on a whole dataset
@@ -25,15 +26,13 @@ reproduce    phase-3 exit: one member re-run on a whole dataset
 
 Systems: ``member:<name>``, ``llm:<model>``, ``ensemble:<stage-64 tag>``, and the
 outputs of a frozen stage-69 run: ``frozen:<out>`` (the pipeline),
-``frozen-member:<out>:<member>`` and ``frozen-llm:<out>`` (its members and its
+``frozen-vote:<out>`` (the same without the adjudicator), ``frozen-member:<out>:<member>`` and ``frozen-llm:<out>`` (its members and its
 LLM extractor alone, run in the same release — the re-run baselines).
 
 ``--published`` adds the published scores of resources/published_scores.toml
 for the same datasets beside the re-run results (reported, not tested).
 
-    python scripts/66_score_locref.py recognition --part test --datasets lgl \
-        --systems frozen:lgl_test frozen-member:lgl_test:stanza frozen-llm:lgl_test \
-        --compare frozen:lgl_test:frozen-member:lgl_test:stanza --published
+    python scripts/66_score_locref.py final                 # the final test on the public held-out parts
 
     python scripts/66_score_locref.py recognition --part dev --datasets lgl harvey2017 \\
         --systems member:stanza llm:<id> ensemble:dev-rules ensemble:dev-adj \\
@@ -55,7 +54,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from tornado_dataset import config                                                  # noqa: E402
 from tornado_dataset.locref import (datasets as ds, scoring, settings, stats as st,  # noqa: E402
                                     tuning)
-from tornado_dataset.locref.experiments import (Layout, fmt, fmt_ci, gold_spans,    # noqa: E402
+from tornado_dataset.locref.experiments import (Layout, development_sets, fmt, fmt_ci, gold_spans,  # noqa: E402
                                                  llm_as_refs, load_part, member_as_refs,
                                                  member_spans, read_by_doc, read_decisions,
                                                  score_system, slug, system_refs, write_json)
@@ -63,6 +62,12 @@ from tornado_dataset.locref.pipeline import scored_spans  # noqa: E402
 from tornado_dataset.locref.runner import read_spans                                # noqa: E402
 
 OUT = config.OUTPUT_DIR / "locref"
+
+
+# The tables of the overview, by what a dataset annotates (datasets.Scoring.view).
+OVERVIEW = {"Place names in news articles: strict F1": ("toponyms",),
+            "Location references in reports and tweets: strict F1": ("outermost", "units"),
+            "Location descriptions, one annotated per article: share found exactly": ("descriptions",)}
 
 
 def refs_for(lay, system: str, name: str, part: str, arts):
@@ -79,9 +84,9 @@ def refs_for(lay, system: str, name: str, part: str, arts):
     if kind == "ensemble":
         return system_refs(read_decisions(lay.combined(arg, name, part)))
     if kind.startswith("frozen"):
-        run = lay.s.dir("processed") / arg.split(":")[0]
-        if kind == "frozen":
-            return system_refs(read_decisions(run / "decisions.jsonl"))
+        run = lay.s.dir("processed") / arg.split(":")[0].format(dataset=name)
+        if kind in ("frozen", "frozen-vote"):
+            return system_refs(read_decisions(run / ("decisions.jsonl" if kind == "frozen" else "decisions_vote.jsonl")))
         if kind == "frozen-llm":
             return llm_as_refs(arts, read_by_doc(run / "llm_extract.jsonl"))
         if kind == "frozen-member":
@@ -118,6 +123,10 @@ def cmd_recognition(a, s) -> int:
     ev = s["evaluation"]
     results, lines = {}, []
     pairs = [split_pair(c, a.systems) for c in a.compare]
+
+    def label(system: str) -> str:                 # final: what the tables call a system
+        base, sep, rest = system.partition(" [")
+        return getattr(a, "names", {}).get(base, base) + sep + rest
     pvals, comps = {}, {}
     kept = {}
     for name in a.datasets:
@@ -125,6 +134,8 @@ def cmd_recognition(a, s) -> int:
         sc = ds.SCORING.get(name, ds.SCORING["test"])
         refs = {}
         for system in a.systems:
+            if sc.view == "descriptions" and system.startswith(("member:", "frozen-member:")):
+                continue                                                # they find names only
             try:
                 refs[system] = refs_for(lay, system, name, a.part, arts)
             except FileNotFoundError as exc:
@@ -161,7 +172,7 @@ def cmd_recognition(a, s) -> int:
                     da += scoring.decisions(pa, g, units, mode)
                     db += scoring.decisions(pb_, g, units, mode)
                 mc = st.mcnemar(da, db)
-                key = f"{name}|{mode}|{x} vs {y}"
+                key = f"{name}|{mode}|{label(x)} vs {label(y)}"
                 comps[key] = {"metric": which, **pb, "mcnemar": mc}
                 pvals[key] = mc["p"]
     holm = st.holm(pvals, float(ev["alpha"])) if pvals else {}
@@ -175,6 +186,18 @@ def cmd_recognition(a, s) -> int:
               f"({ev['bootstrap_resamples']} resamples). Strict = identical span; relaxed = any "
               "overlap, one-to-one. Each dataset is scored under its own place definition "
               "(mapping below each table).", ""]
+    if len(results) > 1:
+        lines += ["## Overview", "", "Every dataset has its own definition of a place, so only systems are compared, never "
+                  "datasets, and scores of different datasets are not averaged.", ""]
+        for title, views in OVERVIEW.items():
+            cols = {n: r["systems"] for n, r in results.items() if r["mapping"]["view"] in views}
+            rows = [x for x in a.systems if any(x in c for c in cols.values())]
+            if rows:
+                lines += [f"### {title}", "", "| system | " + " | ".join(cols) + " |", "|---|" + "---|" * len(cols)]
+                lines += [f"| {label(x)} | " + " | ".join(
+                    fmt(c.get(x, {}).get("strict", {}).get("accuracy" if "descriptions" in views else "f1"))
+                    for c in cols.values()) + " |" for x in rows]
+                lines.append("")
     for name, res in results.items():
         flag = " — **provisional split**" if res["split_provisional"] else ""
         partial = res["mapping"]["partial_gold"]
@@ -186,7 +209,7 @@ def cmd_recognition(a, s) -> int:
             mark = " †" if name == "gandr" and "gemma" in system.lower() else ""
             if _trained_member(system, name):
                 mark += " ‡"
-            row = [system + mark]
+            row = [label(system) + mark]
             for m in ("strict", "relaxed"):
                 x = r[m]
                 if partial:
@@ -201,7 +224,7 @@ def cmd_recognition(a, s) -> int:
                       f"`{m['adjectival']}`, gold levels `{', '.join(m['gold_levels'])}`"
                       + (" — accuracy: share of the one annotated description per article recognised; "
                          "precision undefined" if m["partial_gold"] else "")
-                      + (f". To verify: {m['verify']}" if m["verify"] else ""), ""]
+                      + (f". Source: {m['source']}" if m["source"] else ""), ""]
         if name == "gandr":
             lines += ["† GANDR was generated by Gemma 3 27B; Gemma-family results on it may be "
                       "inflated (guide §8).", ""]
@@ -214,13 +237,14 @@ def cmd_recognition(a, s) -> int:
         for system, r in res["systems"].items():
             u = r["strict"].get("usage")
             if u:
-                lines.append(f"- usage, {system}: accuracy {fmt(u['accuracy'])}, macro-F1 "
+                lines.append(f"- usage, {label(system)}: accuracy {fmt(u['accuracy'])}, macro-F1 "
                              f"{fmt(u['macro_f1'])}, κ {u['kappa']:.2f} on {u['matched']} matched toponyms")
-        cats = {sy: r["strict"]["recall_by_gold_category"] for sy, r in res["systems"].items()}
+        cats = {sy: r["strict"]["recall_by_gold_category"] for sy, r in res["systems"].items()
+                if not sy.endswith("[unmapped: outermost]")}
         allc = sorted({c for v in cats.values() for c in v})
         if len(allc) > 1:
             lines += ["", "Strict recall by gold category:", "",
-                      "| category | gold | " + " | ".join(cats) + " |",
+                      "| category | gold | " + " | ".join(label(c) for c in cats) + " |",
                       "|---|---:|" + "---|" * len(cats)]
             for c in allc:
                 g = next((v[c]["gold"] for v in cats.values() if c in v), 0)
@@ -230,26 +254,21 @@ def cmd_recognition(a, s) -> int:
             if pub:
                 lines += ["", "Published results on this dataset (reported alongside, not re-run, "
                           "not tested; guide §5):", "",
-                          "| paper | system | evaluated on | counting rule | F1 | best re-run system here, same rule |",
+                          f"| paper | system | evaluated on | counting rule | F1 | {label(a.systems[0])}, same rule |",
                           "|---|---|---|---|---|---|"]
                 arts_, refs_ = kept[name]
                 for r in pub:
                     mm = r.get("match")
                     if mm not in ("strict", "relaxed", *scoring.PROTOCOLS):
                         mm = None
-                    scored = []
-                    for sy, x in res["systems"].items():
-                        f = (x[mm] if mm in x else score_system(arts_, refs_[sy], name, s, mm)).get("f1") \
-                            if mm else None
-                        if f is not None:
-                            scored.append((sy, f))
-                    best = max(scored, key=lambda t: t[1], default=None)
-                    note = "" if r["evaluated_on"] == "whole dataset" and res.get("split_mode") == "whole_test" \
-                        else " (different evaluation set)"
-                    lines.append(f"| {r['paper']} | {r['system']} | {r['evaluated_on']}{note} | "
+                    ours, x = None, res["systems"].get(a.systems[0])
+                    if mm and x:
+                        ours = (x[mm] if mm in x else score_system(arts_, refs_[a.systems[0]], name, s, mm)).get("f1")
+                    same = r["evaluated_on"] == "whole dataset" and res.get("split_mode") == "whole_test"
+                    lines.append(f"| {r['paper']} | {r['system']} | {r['evaluated_on']} | "
                                  f"{r.get('match')} | {100 * r['value']:.1f} | "
-                                 + (f"{best[0]}: {fmt(best[1])} ({100 * (best[1] - r['value']):+.1f})"
-                                    if best else "– (fill `match`)") + " |")
+                                 + ("–" if ours is None else f"{fmt(ours)} ({100 * (ours - r['value']):+.1f})" if same
+                                    else f"{fmt(ours)} (other test articles)") + " |")
         lines.append("")
     if comps:
         lines += ["## Planned comparisons", "",
@@ -265,7 +284,7 @@ def cmd_recognition(a, s) -> int:
                   "|---|---|---|---|---|---|---|---|"]
         for k, c in comps.items():
             h = c["holm"] or {}
-            lines.append(f"| {k} | {c['metric']} | {100 * c['diff']:+.1f} [{100 * c['lo']:+.1f}, "
+            lines.append(f"| {k.replace('|', ', ')} | {c['metric']} | {100 * c['diff']:+.1f} [{100 * c['lo']:+.1f}, "
                          f"{100 * c['hi']:+.1f}] | {c['mcnemar']['b']} / {c['mcnemar']['c']} | "
                          f"{'A' if c['mcnemar']['b'] > c['mcnemar']['c'] else 'B' if c['mcnemar']['c'] > c['mcnemar']['b'] else '–'} | "
                          f"{c['mcnemar']['p']:.2g} | {h.get('p_holm', float('nan')):.2g} | "
@@ -276,6 +295,37 @@ def cmd_recognition(a, s) -> int:
     write_json(lay.root / "scores" / f"{tag}.json", {"results": results, "comparisons": comps,
                                                      "provenance": s.provenance()})
     print(f"wrote {OUT / f'{tag}.md'}")
+    return 0
+
+
+def cmd_final(a, s) -> int:
+    """The tables of the final test. Systems and comparisons are fixed here, before the test runs:
+    the primary pipeline against its parts and every NER member (R4.6), and, as a second family,
+    against the pipelines of the other models."""
+    models, sets = list(s["llm"]["pipeline_models"]), list(s["evaluation"]["held_out"])
+    if a.part == "dev":
+        sets = development_sets(s, sets)
+    root, top = s.dir("processed"), f"final_{a.part}"
+    models = [m for m in models if a.part == "test" or (root / top / slug(m)).exists()]       # a rehearsal may run one
+    gaps = [f"{m} on {d}" for m in models for d in sets if not (root / top / slug(m) / d / "manifest.json").exists()]
+    if gaps or not models:
+        print("the final test is not complete:\n  " + "\n  ".join(gaps or ["nothing has run"]))
+        return 2
+    run = {m: f"{top}/{slug(m)}/{{dataset}}" for m in models}
+    short = {m: m.removeprefix("locref-") for m in models}
+    main, *others = models
+    parts = {f"frozen:{run[main]}": f"pipeline ({short[main]})",
+             f"frozen-vote:{run[main]}": "without the adjudicator", f"frozen-llm:{run[main]}": "LLM alone",
+             **{f"frozen-member:{top}/ner/{{dataset}}:{m}": m for m in s.member_names()}}
+    rivals = {f"frozen:{run[m]}": f"pipeline ({short[m]})" for m in models}
+    for tag, systems in (("", parts), ("_models", rivals)):
+        first, *rest = systems
+        if rest:
+            cmd_recognition(argparse.Namespace(part=a.part, datasets=sets, systems=list(systems), names=systems,
+                                               compare=[f"{first}:{x}" for x in rest], out=top + tag,
+                                               published=a.part == "test" and not tag), s)
+            table = (OUT / f"{top + tag}.md").read_text(encoding="utf-8").partition("## Overview")[2]
+            print("\n## Overview" + table.partition("\n## ")[0])
     return 0
 
 
@@ -612,6 +662,8 @@ def main() -> int:
     r.add_argument("--compare", nargs="*", default=[])
     r.add_argument("--out", default=None)
     r.add_argument("--published", action="store_true", help="add published scores (not re-run)")
+    fi = sub.add_parser("final", help="the tables of the final test (stage 69)")
+    fi.add_argument("--part", choices=("test", "dev"), default="test", help="dev: the rehearsal")
     rp = sub.add_parser("reproduce")
     rp.add_argument("--member", required=True)
     rp.add_argument("--dataset", required=True)
@@ -641,7 +693,7 @@ def main() -> int:
     s = settings.load(a.config)
     if getattr(a, "part", None) == "test" and a.cmd != "agreement":
         print("note: scoring a test part — only on the outputs of the single frozen run (stage 69)")
-    return {"recognition": cmd_recognition, "roles": cmd_roles, "agreement": cmd_agreement,
+    return {"recognition": cmd_recognition, "final": cmd_final, "roles": cmd_roles, "agreement": cmd_agreement,
             "reproduce": cmd_reproduce, "select": cmd_select, "fewshot": cmd_fewshot}[a.cmd](a, s)
 
 

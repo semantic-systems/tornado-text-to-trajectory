@@ -83,7 +83,7 @@ python scripts/64_combine_locref.py calibrate --llm-model <id>                  
 python scripts/67_select_members.py                                             # D3, D6: one choice for all models
 python scripts/68_tune_locref.py escalation --llm-model <id>                    # D7: every model; <id> must be served
 python scripts/68_tune_locref.py adjudicator                                    # D7: one choice for all models
-python scripts/68_tune_locref.py stack --llm-model <id>                         # D6: vote against stackers, a report
+python scripts/68_tune_locref.py stack                                          # D6: vote or trained combiner, one choice for all models
 python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id> --decision-models pplx_decider sieve
 python scripts/65_parse_roles.py --source gold --datasets gandr --part dev --model <id>
 python scripts/68_tune_locref.py readout --task roles --llm-model <id> --decision-models pplx_decider sieve
@@ -91,15 +91,12 @@ python scripts/66_score_locref.py recognition --part dev --datasets $D \
     --systems member:stanza llm:<id> ensemble:dev-rules ensemble:dev-adj \
     --compare ensemble:dev-adj:member:stanza ensemble:dev-adj:ensemble:dev-rules
 
-# phase 9 — freeze: write the chosen values into config.toml, commit, tag (git tag recog-v1.0)
-# phase 10 — one run per held-out dataset, then the comparison table with published scores
-for d in lgl geovirus trnews geowebnews humset467; do
-  python scripts/69_run_locref.py --dataset $d --part test --out ${d}_test
-done
-python scripts/66_score_locref.py recognition --part test --datasets lgl \
-    --systems frozen:lgl_test frozen-llm:lgl_test frozen-member:lgl_test:stanza \
-              frozen-member:lgl_test:flair_ontonotes \
-    --compare frozen:lgl_test:frozen-member:lgl_test:stanza --published
+# rehearsal of phase 10 on the development parts, with the real models
+docker/locref/screen_all.sh --final --part dev locref-gemma-4-31b
+# phase 9 — freeze: commit, then tag (git tag recog-v1.0)
+python scripts/69_run_locref.py --check                                         # must say "ready"
+# phase 10 — every model once on every held-out part, then the tables (decision 32)
+docker/locref/screen_all.sh --final
 ```
 
 The comparison with the literature has two kinds of rows. **Re-run** rows (the survey's
@@ -223,6 +220,7 @@ python scripts/61_build_locref_articles.py sample-test --exclude <wikipedia vali
 #   → annotate blind (two annotators, ≥ 20 % double), adjudicate disagreements
 python scripts/66_score_locref.py agreement annotator_a.jsonl annotator_b.jsonl   # human ceiling
 #   → resolved gold in step-1 format at interim/locref/articles/test.jsonl (dataset "test", held out whole)
+python scripts/69_run_locref.py --input interim/locref/articles/test.jsonl --test-set --out test --ner   # before the LLM server starts
 python scripts/69_run_locref.py --input interim/locref/articles/test.jsonl --test-set --out test
 python scripts/66_score_locref.py recognition --part test --datasets test \
     --systems frozen:test frozen-llm:test frozen-member:test:stanza --compare frozen:test:frozen-member:test:stanza
@@ -274,8 +272,7 @@ for every article, so the development data cannot show whether a model uses the 
 3. **GeoWebNews file**: Gritta's corrected copy instead of EUPEG's (one line in
    `datasets.SOURCES` to change if you prefer EUPEG's).
 4. **Place-definition mapping** per dataset (`datasets.SCORING`, printed under every table);
-   GeoVirus and TR-News keep all usages and drop adjectival forms until their papers are
-   checked. GANDR is scored as accuracy (share of annotated descriptions recognised).
+   GeoVirus and TR-News: decision 32. GANDR is scored as accuracy (share of annotated descriptions recognised).
 5. **GeoWebNews type mapping**, Harvey2017 levels (C5, C10, C11 = descriptions), NER label
    sets per member, NER-only toponyms default to literal — as before.
 6. **Stacking (D6)**: stacker replaces only the toponym accept decision; features fixed in
@@ -283,6 +280,7 @@ for every article, so the development data cannot show whether a model uses the 
    the rule vote" = 95 % paired-bootstrap interval of ΔF1 (strict) above zero. When several
    stackers win, the simplest is kept (logistic regression, then TabICLv2, then
    TabPFN-3.5); a more complex one replaces it only if it beats it by the same criterion.
+   *Now one choice for all models, at α = 0.01: decision 33.*
 7. **Readout (D7/D8)**: next-token probabilities over option letters, no constrained
    decoding, renormalised over the letters (the mass held is reported); options asked in
    schema order and reversed. Adjudicator gold = a gold span overlaps the cluster (the
@@ -601,9 +599,9 @@ for every article, so the development data cannot show whether a model uses the 
     - *Tried, not used*: a majority of three LLMs (as good as one LLM with the NER members, three times
       the cost), and a trained combiner (logistic regression: 89.8 against 90.4 for 31B; it clearly helps
       only the smallest model; `68 stack` reports it).
-    - *Open*: the adjudicator. It is tested once more for names only the NER members found, names only the
-      LLM found, or both (`68 escalation`, `68 adjudicator`), and used only if it helps all models together
-      (R4.3).
+    - *Adjudicator*: tested once more for names only the NER members found, names only the LLM found, or
+      both (`68 escalation`, `68 adjudicator`), and used only if it helps all models together (R4.3). Result:
+      decision 31.
 
 30. **Two more clean-up rules, from an error analysis (4 Dec 2026; asked for by Kai).** The development
     articles were split at random into two halves (SHA-256 of `errors-2026-12-04|<doc_id>`, even = A).
@@ -635,9 +633,82 @@ for every article, so the development data cannot show whether a model uses the 
       news articles); a confidence threshold; no names in lower case.
     - *Remaining errors*: 100 errors of half A were drawn at random (`random.Random(20261204)`) for a check by
       hand. Claude's verdicts: 50 pipeline mistakes, 22 wrong labels, 28 cases where the dataset follows another
-      rule than our guidelines. Kai's independent verdicts are open. In GeoWebNews, 98 % of the place names used
+      rule than our guidelines. Kai's independent verdicts: decision 31. In GeoWebNews, 98 % of the place names used
       literally (types Literal and Mixed) are found; the weak spots are place names inside names of
       organisations (68 %) and organisations used as places (56 %).
+
+31. **The adjudicator checks names that only the LLM found (4 Dec 2026).** Chosen by the rule fixed before
+    (R4.3, `68 adjudicator`): the best option, if it is significantly better than no adjudicator for the four
+    models together. If no NER member marks the same name and the LLM's calibrated confidence is below
+    τ = 0.9, the same LLM sees the article again and keeps or rejects the name. Then the rule for descriptions
+    is applied again, with the checked names; a description that is still not accepted is checked itself if its
+    confidence is just below τ (0.7 to 0.9). Average score by what is checked:
+
+      | checked | average score | difference [99 %] | p (Holm) | share checked |
+      |---|---|---|---|---|
+      | nothing | 83.6 | | | |
+      | names only NER members found | 83.3 | −0.3 [−0.7, +0.1] | 0.095 | 11.2 % |
+      | **names only the LLM found** | **83.9** | +0.3 [+0.1, +0.6] | 0.006 | 9.5 % |
+      | both | 83.6 | +0.0 [−0.5, +0.5] | 0.945 | 20.7 % |
+
+    - The gain is small and not equal: +1.0 for Gemma 4 E4B, +0.3 for 31B, +0.1 for Qwen3.8-27B, −0.1 for
+      26B-A4B.
+    - `68 steps` now ends with the adjudicator's row.
+    - *Check of 100 remaining errors* (decision 30, so before the adjudicator), by Kai and, independently, by
+      Claude: pipeline wrong 43 / 50, label wrong 39 / 22, different rule 7 / 28, unsure 11 / 0. The
+      verdicts agree in 62 rows (κ = 0.44). Most differences are between "label wrong" and "different rule". For
+      the question whether the pipeline made a mistake, 76 of the 89 rows Kai was sure about agree (κ = 0.71).
+      Of the 28 errors in GeoWebNews that both call a pipeline mistake, 14 are missed or badly cut names that
+      GeoWebNews itself types as associative ("Saudis", "US dollars").
+
+32. **The final test, fixed before it runs (4 Dec 2026).** One command, `screen_all.sh --final`, runs the four
+    tuned models once on every public part that development never read (`evaluation.held_out`), and writes
+    `outputs/locref/final_test.md` and `final_test_models.md`.
+    - *Data*: LGL, GeoVirus, TR-News and HumSet-467 whole, GeoWebNews fold 3, and the test parts of Harvey2017,
+      FGLOCTweet and GANDR. The last three are new: the guide (§4) uses these datasets for development only, but
+      their test parts were never read, and no other public data tests location descriptions. The tweets in
+      FGLOCTweet repeat fixed patterns (traffic reports), so its test part resembles the development part.
+    - *Comparisons* (`66 final`): the Gemma 4 31B pipeline against the same without the adjudicator, the LLM
+      alone and each NER member; as a second family, against the pipelines of the other three models (R4.6).
+      Published scores stand beside the primary pipeline only, never beside the best system on the test data.
+    - *Place definitions*, settled from the papers and not from the data. GeoVirus: buildings, POIs, street names
+      and rivers are not annotated (Gritta et al. 2018, §4.3), so our POIs, roads and addresses do not count, and
+      neither do facilities of the NER members; adjectival forms are not annotated either (Gritta et al. 2020,
+      §4.6). TR-News: adjectival forms are annotated and count (same paper, §2.1); before, they were dropped.
+    - *Corrections to stage 69*, found in the rehearsal: the NER members run before the LLM server starts (both need
+      the GPU) and once for all models; a request without an answer stops a part instead of counting as "no
+      place"; the role parser, which is not tuned yet, runs only on an articles file; a finished part is never
+      run again.
+    - The primary result of the study stays the annotated disaster-news test set (Track B, guide §5).
+    - Kai confirmed the test parts of Harvey2017, FGLOCTweet and GANDR, each with its own task and measure
+      (decision 33).
+
+33. **Open before the freeze: trained combiner and adjudicator prompt; scores are kept apart (4 Dec 2026, asked
+    for by Kai).**
+    - *Trained combiner instead of the vote (D6).* TabPFN, TabICL and logistic regression were compared with the
+      vote in the first tuning (3 Dec), per model and with the older pipeline; the winner differed from model to
+      model. Decision 29 kept the vote, but for the new pipeline only logistic regression had been compared. `68 stack`
+      now decides once for all four models, as for every other component: a combiner replaces the vote only if it is
+      significantly better (α = 0.01, Holm); of several, the simplest stays (logistic regression, TabICLv2,
+      TabPFN-3.5). It learns from all development sets; every article is decided by a combiner trained on other
+      articles. So far: logistic regression is 0.3 points below the vote, which is not significant. It helps only Gemma 4 E4B
+      on GeoWebNews (81.0 → 82.3) and costs that model 6 points on Harvey2017.
+    - *Adjudicator prompt v2.* Version 1 says that several annotators disagreed, although only the LLM marked the name, and
+      gives its place in the text only as character numbers, so with a repeated word the LLM cannot tell which one is
+      meant. Version 2 marks the passage in its sentence and asks for the reason before the decision. Version 3 (asked
+      for by Kai, 7 Dec) also lists the names that only NER members proposed and that overlap the passage, with how many
+      of the three proposed each. Reason: for Gemma 4 31B, 66 of the 225 names checked overlap such a name, and in 31 only
+      that name is right ("Louisiana" in "Louisiana Purchase"); 12 of these 31 have one member vote and are lost unless
+      the adjudicator shortens the passage itself. Risk: in the other 35 the NER name is wrong, and checking names only
+      the NER members found lowered the score (decision 31). Both versions are further options in `68 escalation`, chosen
+      by the same rule (R4.3). Filled examples: `outputs/locref/adjudicator_prompt_v*_example.txt`.
+    - *Scores of different kinds are not mixed.* The tables of the final test and of the development steps show every dataset on
+      its own, and GANDR's accuracy in its own table, without the NER members, which find no descriptions. The
+      mean used to choose settings (R4.2) is called selection score and is no result. The choice of the extractor
+      (R1, R5) averaged GANDR's accuracy with F1 scores; without GANDR the choice is the same (decision 24).
+    - *Published scores on GeoWebNews* (`published_scores.toml`): NCRF++ 88.6 (Gritta et al. 2020), GeoLM 83.9 (Li et
+      al. 2023) and GeoReasoner 85.2 (2024). All three were trained on GeoWebNews, and none was tested on our fold 3
+      alone, so no difference to our score is given.
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
@@ -865,7 +936,7 @@ text), with this rule:
 | 2 | ~~HumSet-467: 7,745 tags in the file vs 8,213 − 205 in the paper~~ (reported, authors not asked: decision 25) | — |
 | 3 | ~~Served model ids, HF repository + revision per candidate, pinned vLLM tag~~ (filled 2 Dec: `config.toml` `[[llm.candidates]]`, vLLM v0.34.0 by digest, needs NVIDIA driver ≥ 580). Muse Glimmer 30B and K2 Horizon 7B excluded (2 Dec): no reasoning-off mode in their templates; Gemma 4 31B added (decision 13); five candidates | — |
 | 4 | Decision models: revisions, a wrapper command per vendor package (protocol in `readout.py`), vendor reference outputs for the phase-1 check, served ids of the base models (Qwen3.8-27B, Gemma 4 31B) | phase 1 / 7 |
-| 5 | `.venv/bin/python -m pip install tabpfn==10.3.0 tabicl==2.2.0` on the server (versions in `[stacking]`); TabPFN-3.5 weights need licence acceptance at ux.priorlabs.ai and `TABPFN_TOKEN` for the first download | phase 6 |
+| 5 | ~~TabPFN and TabICL on the server~~ (installed 3 Dec) | — |
 | 6 | ~~GazPNE2 model zip into `docker/locref/gazpne2/`; nLORE code~~ (GazPNE2 runs; nLORE left out: decision 25) | — |
 | 7 | ~~Few-shot examples (train parts only)~~ (annotated 3 Dec) and review of the extractor's definitions block (it is also the adjudicator's guidelines) | phase 2/5 |
 | 8 | Role-annotated development sample (Q3): hand records go into each gold description's `attrs.roles` (step-7 format) | phase 7 |
@@ -878,5 +949,6 @@ text), with this rule:
 
 Run end to end on the real public datasets with a mock OpenAI-compatible server (also
 answering readout requests), regex stand-ins for the NER members and a stand-in decision
-model, all in a scratch data directory. Not yet run: a real vLLM model, the member images,
-TabPFN-3.5 / TabICLv2, and the vendors' decision-model packages.
+model, all in a scratch data directory. On the server, extraction, the NER members, voting and the
+adjudicator, TabPFN-3.5 and TabICLv2 have run with the real models on the development parts. Not yet run
+with real models: the role parser (65), the frozen run (69) and the vendors' decision-model packages.

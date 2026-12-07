@@ -5,12 +5,12 @@ development parts.
 Subcommands
 -----------
 escalation  one served model as its own adjudicator (R2) for names only the NER members found,
-            names only the LLM found, or both, and without it. Stores the counts.
+            names only the LLM found, or both, with three prompts, and without it. Stores the counts.
 adjudicator one decision for all models from the stored counts: the best of these, if it is
             significantly better than no adjudicator (R4.3, decision 29); kept in config.toml.
 steps       what each step of the pipeline adds, for every model (the paper's table).
-stack       D6: the vote against logistic-regression, TabPFN-3.5 and TabICLv2 stacking, by
-            article-grouped cross-fitting (locref/stacking.py). A report; the pipeline votes.
+stack       D6: one decision for all models between the vote and a trained combiner (logistic
+            regression, TabICLv2, TabPFN-3.5; locref/stacking.py). Needs the GPU, not the server.
 readout     D7/D8: generated answers against the option-probability readout
             of the same model, and the two decision models against the readout
             of their base models (locref/readout.py). Tasks: ``adjudicator``
@@ -25,7 +25,7 @@ Everything is scored on the same development articles; nothing here reads a test
     python scripts/68_tune_locref.py escalation --llm-model <id>
     python scripts/68_tune_locref.py adjudicator
     python scripts/68_tune_locref.py steps
-    python scripts/68_tune_locref.py stack --llm-model <id>
+    python scripts/68_tune_locref.py stack
     python scripts/68_tune_locref.py readout --task adjudicator --llm-model <id>
     python scripts/68_tune_locref.py decision-check --decision-model sieve --reference vendor_examples.jsonl
 """
@@ -46,16 +46,61 @@ from tornado_dataset.locref import datasets as ds, readout as ro, scoring, setti
 from tornado_dataset.locref import stacking, stats as st, tuning                      # noqa: E402
 from tornado_dataset.locref.adjudicate import Adjudicator                            # noqa: E402
 from tornado_dataset.locref.experiments import (DESCRIPTION_SETS, TOPONYM_SETS,  # noqa: E402
-                                                 Layout, development_sets, fmt, fmt_ci, gold_spans,
-                                                 load_part, run_ensemble, slug,
-                                                 system_refs, write_json)
+                                                 Layout, development_sets, fmt, gold_spans, load_part,
+                                                 run_ensemble, slug, system_refs, write_json)
 from tornado_dataset.locref.llm import from_settings                                 # noqa: E402
 from tornado_dataset.locref.pipeline import scored_spans  # noqa: E402
 
 
-# Who found the name: checks what the LLM missed, what only the LLM found, or both.
-TRIGGERS = {"no adjudicator": [], "only NER members": ["ner_only"], "only the LLM": ["llm_only_low_confidence"],
-            "either": ["ner_only", "llm_only_low_confidence"]}
+def _checks(triggers: list[str], prompt: int = 1) -> dict:
+    return {"adjudicator.enabled": bool(triggers), "adjudicator.triggers": triggers,
+            "adjudicator.prompt": f"prompts/adjudicator_v{prompt}.txt",
+            "adjudicator.schema": f"schemas/adjudicator_v{min(prompt, 2)}.json"}      # v3 answers as v2
+
+
+# What the adjudicator checks, by who found the name.
+OPTIONS = {"no adjudicator": _checks([]), "only NER members": _checks(["ner_only"]),
+           "only the LLM": _checks(["llm_only_low_confidence"]),
+           "either": _checks(["ner_only", "llm_only_low_confidence"]),
+           "only the LLM, prompt v2": _checks(["llm_only_low_confidence"], 2),
+           "only the LLM, prompt v3 (with overlapping NER names)": _checks(["llm_only_low_confidence"], 3)}
+
+SELECTION = ("The selection score only chooses settings and is no result: it is the mean of strict F1 on place names "
+             "(GeoWebNews) and strict F1 on references in tweets (Harvey2017 and FGLOCTweet together).")
+
+
+def per_dataset(lay: Layout, s, options: dict[str, dict[str, tuning.Counts]]) -> list[str]:
+    """One table per dataset, because scores of different datasets are not comparable."""
+    models, L = list(next(iter(options.values()))), []
+    for level, names in tuning.LEVELS.items():
+        i = 0
+        for name in development_sets(s, names):          # a level's counts: one dataset after another
+            part = slice(i, i := i + len(load_part(lay, name, "dev")[0]))
+            L += [f"## {name}: strict F1", "", "| | " + " | ".join(m.removeprefix("locref-") for m in models)
+                  + " | average of the models |", "|---|" + "---|" * (len(models) + 1)]
+            for o, c in options.items():
+                x = [tuning.f1(c[m][level][part]) for m in models]
+                L.append(f"| {o} | " + " | ".join(map(fmt, [*x, sum(x) / len(x)])) + " |")
+            L.append("")
+    return L
+
+
+def choice(res: dict) -> list[str]:
+    """The table behind one decision for all models (tuning.joint)."""
+    L = ["## Decision", "", SELECTION, "", "| | selection score, average | difference [99 %] | p (Holm) |", "|---|---|---|---|"]
+    for o, v in res["mean"].items():
+        x = res["test"].get(o)
+        L.append(f"| {o} | {fmt(v)} | " + (f"{100 * x['diff']:+.1f} [{100 * x['lo']:+.1f}, {100 * x['hi']:+.1f}] | "
+                                           f"{x['p_holm']:.4f} |" if x else "– | – |"))
+    return [*L, ""]
+
+
+def report(name: str, L: list[str]) -> int:
+    out = config.OUTPUT_DIR / "locref" / f"{name}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(L) + "\n", encoding="utf-8")
+    print("\n".join(L))
+    return 0
 
 
 def escalation_path(lay: Layout, model: str) -> Path:
@@ -67,12 +112,12 @@ def cmd_escalation(a, s) -> int:
     client = from_settings(s, served, lay.llm_cache(served, "adjudicate"))
     client.check_model()
     out = {}
-    for name, trig in TRIGGERS.items():
-        s2 = s.with_overrides({"adjudicator.triggers": trig, "adjudicator.enabled": bool(trig)})
+    for name, o in OPTIONS.items():
+        s2 = s.with_overrides(o)
         counts, share = tuning.development_counts(s2, a.llm_model, list(s["vote"]["members"]),
-                                                  Adjudicator(s2, client) if trig else None)
+                                                  Adjudicator(s2, client) if s2["adjudicator"]["enabled"] else None)
         out[name] = {"counts": counts, "escalated": share}
-        print(f"{name}: score {fmt(tuning.score(counts))}, {fmt(share)} % escalated", flush=True)
+        print(f"{name}: selection score {fmt(tuning.score(counts))}, {fmt(share)} % checked", flush=True)
     write_json(escalation_path(lay, a.llm_model), {"options": out, "failed_requests": client.stats["failed"],
                                                    "provenance": s.provenance()})
     print(f"wrote {escalation_path(lay, a.llm_model)}")
@@ -82,35 +127,42 @@ def cmd_escalation(a, s) -> int:
 def cmd_adjudicator(a, s) -> int:
     """One decision for all models (decision 29)."""
     lay, models = Layout(s), list(s["llm"]["pipeline_models"])
-    gaps = [m for m in models if not escalation_path(lay, m).exists()]
+    stored = {m: json.loads(p.read_text()) if (p := escalation_path(lay, m)).exists() else {"options": {}}
+              for m in models}
+    gaps = [m for m in models if set(OPTIONS) - set(stored[m]["options"])]
     if gaps:
-        print(f"no decision yet; 68 escalation has not run for {', '.join(gaps)}")
+        print(f"no decision yet; run 68 escalation (again) for {', '.join(gaps)}")
         return 2
-    stored = {m: json.loads(escalation_path(lay, m).read_text()) for m in models}
-    res = tuning.joint({o: {m: stored[m]["options"][o]["counts"] for m in models} for o in TRIGGERS}, s["evaluation"])
-    L = ["# Adjudicator, one decision for all models (D7, R4.3) — development parts", "",
-         "Each model checks its own disputed names again. Score = mean of strict toponym F1 and strict description F1.",
-         "", "| checked by the adjudicator | " + " | ".join(m.removeprefix("locref-") for m in models)
-         + " | average | difference [99 %] | p (Holm) | share checked |", "|---|" + "---|" * (len(models) + 4)]
-    for o in TRIGGERS:
-        t, x = res["test"].get(o), [stored[m]["options"][o] for m in models]
-        L.append(f"| {o} | " + " | ".join(fmt(tuning.score(y["counts"])) for y in x) + f" | {fmt(res['mean'][o])} | "
-                 + (f"{100 * t['diff']:+.1f} [{100 * t['lo']:+.1f}, {100 * t['hi']:+.1f}] | {t['p_holm']:.4f}" if t else "– | –")
-                 + f" | {fmt(sum(y['escalated'] for y in x) / len(x))} % |")
-    use = TRIGGERS[res["chosen"]]
-    L += ["", f"Requests that never got an answer: {sum(v['failed_requests'] for v in stored.values())}.", "",
-          f"**Decision: {res['chosen']}.** In config.toml, [adjudicator]: enabled = {str(bool(use)).lower()}"
-          + (f", triggers = {json.dumps(use)}" if use else "")]
-    out = config.OUTPUT_DIR / "locref" / "adjudicator_decision.md"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(L) + "\n", encoding="utf-8")
-    print("\n".join(L))
-    return 0
+    counts = {o: {m: stored[m]["options"][o]["counts"] for m in models} for o in OPTIONS}
+    res = tuning.joint(counts, s["evaluation"])
+    share = {o: sum(stored[m]["options"][o]["escalated"] for m in models) / len(models) for o in OPTIONS}
+    use = OPTIONS[res["chosen"]]
+    return report("adjudicator_decision", [
+        "# Adjudicator, one decision for all models (D7, R4.3) — development parts", "",
+        "Each model checks its own disputed names again.", "", *per_dataset(lay, s, counts), *choice(res),
+        "Share of the names checked: " + ", ".join(f"{o} {fmt(x)} %" for o, x in share.items() if x) + ". "
+        f"Requests that never got an answer: {sum(v['failed_requests'] for v in stored.values())}.", "",
+        f"**Decision: {res['chosen']}.** In config.toml, [adjudicator]: "
+        + ", ".join(f"{k.partition('.')[2]} = {json.dumps(v)}" for k, v in use.items())])
 
 
 # ── what each step adds ────────────────────────────────────────────────────
 CLEAN_UP = {"names trimmed": "align.trim_names", "no organisations": "align.drop_organisations",
             "repeated names": "align.repeat_names"}
+
+
+def adjudicated(lay: Layout, s, voted: dict[str, tuning.Counts]) -> dict[str, dict[str, tuning.Counts]]:
+    """The last step, from the counts 68 escalation stored; they must belong to the same vote."""
+    if not s["adjudicator"]["enabled"]:
+        return {}
+    option = next(o for o, x in OPTIONS.items() if all(s[k.partition(".")[0]][k.partition(".")[2]] == v for k, v in x.items()))
+    stored = {m: json.loads(p.read_text())["options"] for m in voted if (p := escalation_path(lay, m)).exists()}
+    plain = lambda c: {v: [list(x) for x in c[v]] for v in tuning.LEVELS}
+    old = [m for m in voted if m not in stored or plain(stored[m]["no adjudicator"]["counts"]) != plain(voted[m])]
+    if old:
+        print(f"without the adjudicator's row: run 68 escalation (again) for {', '.join(old)}\n")
+        return {}
+    return {"+ adjudicator": {m: stored[m][option]["counts"] for m in voted}}
 
 
 def cmd_steps(a, s) -> int:
@@ -123,141 +175,86 @@ def cmd_steps(a, s) -> int:
     rows.append(("+ NER members", tuning.FEWSHOT_K, {}, list(s["vote"]["members"])))
     counts = {n: {m: tuning.development_counts(tuning.apply(s.with_overrides(o), f"{m}+k{k}"), f"{m}+k{k}", ner)[0]
                   for m in models} for n, k, o, ner in rows}
-    ev, names = s["evaluation"], [r[0] for r in rows]
+    counts |= adjudicated(Layout(s), s, counts["+ NER members"])
+    ev, names = s["evaluation"], list(counts)
     dist = st.macro_bootstrap({f"{n}|{m}": c for n in names for m, c in counts[n].items()},
                               dict.fromkeys(tuning.LEVELS, "f1"), int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"]))
     diff = {y: sum(dist[f"{y}|{m}"] - dist[f"{x}|{m}"] for m in models) / len(models) for x, y in zip(names, names[1:])}
     holm, q = st.holm({n: st.bootstrap_p(d) for n, d in diff.items()}, float(ev["alpha"])), 50 * float(ev["alpha"])
-    short, mean = [m.removeprefix("locref-") for m in models], lambda n: sum(map(tuning.score, counts[n].values())) / len(models)
-    L = ["# What each step of the pipeline adds — development parts", "",
-         f"Strict F1. Score = mean of toponym F1 and description F1. {short[0]}: toponym F1 and description F1 as well.", "",
-         f"| step | {short[0]}, toponyms | {short[0]}, descriptions | score: " + " | ".join(short)
-         + " | average | difference [99 %] | p (Holm) |", "|---|" + "---|" * (len(models) + 5)]
+    mean = lambda n: sum(map(tuning.score, counts[n].values())) / len(models)
+    L = ["# What each step of the pipeline adds — development parts", "", "Every row has everything above it.", "",
+         *per_dataset(Layout(s), s, counts), "## Is each step a gain?", "", SELECTION, "",
+         "| step | selection score, average | difference [99 %] | p (Holm) |", "|---|---|---|---|"]
     for i, n in enumerate(names):
-        c = counts[n][models[0]]
-        L.append(f"| {n} | " + " | ".join(fmt(x) for x in [*(tuning.f1(c[v]) for v in tuning.LEVELS),
-                                                         *map(tuning.score, counts[n].values()), mean(n)])
+        L.append(f"| {n} | {fmt(mean(n))}"
                  + (f" | {100 * (mean(n) - mean(names[i - 1])):+.1f} [{100 * np.percentile(diff[n], q):+.1f}, "
                     f"{100 * np.percentile(diff[n], 100 - q):+.1f}] | {holm[n]['p_holm']:.4f} |" if i else " | – | – |"))
-    out = config.OUTPUT_DIR / "locref" / "pipeline_steps_dev.md"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(L) + "\n", encoding="utf-8")
-    print("\n".join(L))
-    return 0
+    return report("pipeline_steps_dev", L)
 
 
 # ── D6 stacking ────────────────────────────────────────────────────────────
-def _recheck_descriptions(decs, tau: float) -> None:
-    for d in decs:
-        if d.kind == "description":
-            d.accepted = (any(decs[i].accepted for i in d.nested)
-                          or (d.calibrated is not None and d.calibrated >= tau))
+def stacked(s, model: str, kinds: list[str]) -> dict[str, tuning.Counts]:
+    """Counts of the vote and of each trained combiner, which replaces only the decision on names."""
+    lay, members, cfg, tau = Layout(s), list(s["vote"]["members"]), s["stacking"], float(s["vote"]["tau"])
+    parts = [(level, name, *run_ensemble(lay, s, name, "dev", tuning.version(model), members)[:2])
+             for level, names in tuning.LEVELS.items() for name in development_sets(s, names)]
+    rows, tops, n_gold = [], [], {}
+    for _, name, arts, decs in parts:
+        for x in arts:
+            key, sc = f"{name}|{x['doc_id']}", ds.SCORING[name]
+            gold = {(g["start"], g["end"]) for g in gold_spans(x, sc)}
+            n_gold[key] = len(gold)
+            for d in decs[x["doc_id"]]:
+                if d.kind == "toponym":
+                    part_of_unit = sc.view == "units" and any(i <= d.start and d.end <= j for i, j in gold)
+                    rows.append((key, stacking.features(d, [*members, "llm"]),
+                                 1 if (d.start, d.end) in gold else -1 if part_of_unit else 0))
+                    tops.append(d)
 
+    def counts() -> tuning.Counts:
+        out: tuning.Counts = {level: [] for level in tuning.LEVELS}
+        for level, name, arts, decs in parts:
+            refs, sc = system_refs(decs), ds.SCORING[name]
+            out[level] += [scoring.counts(scored_spans(refs[x["doc_id"]], sc, x["text"]),
+                                          [(g["start"], g["end"]) for g in gold_spans(x, sc)], "strict") for x in arts]
+        return out
 
-def _counts(arts, decs, name, mode="strict"):
-    sc = ds.SCORING[name]
-    refs = system_refs(decs)
-    out = []
-    for x in arts:
-        g = [(q["start"], q["end"]) for q in gold_spans(x, sc)]
-        p = scored_spans(refs.get(x["doc_id"], []), sc, x["text"])
-        out.append(scoring.counts(p, g, mode))
+    out = {"vote": counts()}
+    for kind in kinds:
+        decided = stacking.cross_fit(kind, rows, n_gold, int(cfg["folds"]), int(cfg["seed"]))
+        if decided is None:
+            continue
+        for d, (p, accepted) in zip(tops, decided):
+            d.score, d.accepted = p, accepted
+        for *_, decs in parts:
+            for v in decs.values():
+                for d in v:
+                    if d.kind == "description":          # step 4, with the new names
+                        d.accepted = (any(v[i].accepted for i in d.nested)
+                                      or (d.calibrated is not None and d.calibrated >= tau))
+        out[kind] = counts()
+        print(f"{model}: {kind} done", flush=True)
     return out
 
 
 def cmd_stack(a, s) -> int:
-    lay = Layout(s)
-    members = list(s["vote"]["members"])
-    sources = members + ["llm"]
-    cfg = s["stacking"]
-    k_folds, seed = int(cfg["folds"]), int(cfg["seed"])
-    ev = s["evaluation"]
-    s0 = s.with_overrides({"adjudicator.enabled": False})
-    tau = float(s0["vote"]["tau"])
-    data = {}                                   # name → (arts, decisions)
-    rows, n_gold = [], {}
-    for name in a.toponym_sets:
-        arts, decs, _ = run_ensemble(lay, s0, name, a.part, a.llm_model, members)
-        data[name] = (arts, decs)
-        sc = ds.SCORING[name]
-        for x in arts:
-            key = f"{name}|{x['doc_id']}"
-            gold = {(q["start"], q["end"]) for q in gold_spans(x, sc)}
-            n_gold[key] = len(gold)
-            for d in decs[x["doc_id"]]:
-                if d.kind == "toponym":
-                    rows.append((key, stacking.features(d, sources), int((d.start, d.end) in gold)))
-    if not rows:
-        print("no toponym clusters on the development parts")
-        return 1
-    base = {m: [c for name, (arts, decs) in data.items() for c in _counts(arts, decs, name, m)]
-            for m in ("strict", "relaxed")}
-    res = {"rule": {"counts": base}}
-    for kind in cfg["models"]:
-        acc = stacking.cross_fit(kind, rows, n_gold, k_folds, seed)
-        if acc is None:
-            res[kind] = {"unavailable": f"package for {kind} not installed"}
-            continue
-        cnt = {"strict": [], "relaxed": []}
-        for name, (arts, decs) in data.items():
-            new = {}
-            for x in arts:
-                thr, probs = acc.get(f"{name}|{x['doc_id']}", (0.5, []))
-                probs = iter(probs)
-                dd = [stacking_copy(d) for d in decs[x["doc_id"]]]
-                for d in dd:
-                    if d.kind == "toponym":
-                        d.score = next(probs)
-                        d.accepted = d.score >= thr
-                _recheck_descriptions(dd, tau)
-                new[x["doc_id"]] = dd
-            for m in cnt:
-                cnt[m] += _counts(arts, new, name, m)
-        res[kind] = {"counts": cnt}
-    n_boot, bseed = int(ev["bootstrap_resamples"]), int(ev["bootstrap_seed"])
-    for kind, r in res.items():
-        if "counts" not in r:
-            continue
-        for m in ("strict", "relaxed"):
-            c = r["counts"][m]
-            tp, fp, fn = (sum(x[i] for x in c) for i in range(3))
-            r[m] = dict(zip(("precision", "recall", "f1"), st.prf(tp, fp, fn)))
-            r[m]["f1_ci"] = st.bootstrap(c, n_boot, bseed, "f1")
-            if kind != "rule":
-                r[m]["vs_rule"] = st.paired_bootstrap(c, base[m], n_boot, bseed, "f1")
-    wins = [k for k in ("logreg", "tabpfn", "tabicl")
-            if "strict" in res.get(k, {}) and res[k]["strict"]["vs_rule"]["lo"] > 0]
-    L = [f"# D6 — {a.llm_model}: rule vote against stacking (development parts, cross-fitted)", "",
-         f"{len(rows)} toponym clusters from {len(n_gold)} articles ({', '.join(a.toponym_sets)}); "
-         f"{k_folds} article-grouped folds, seed {seed}; features fixed in advance "
-         "(locref/stacking.py). A stacker beats the rule vote when the 95% paired-bootstrap "
-         "interval of ΔF1 (strict) lies above zero. A report: the pipeline votes (decision 29).", "",
-         "| system | strict P/R/F1 | strict F1 95% CI | ΔF1 vs rule [95% CI] | relaxed F1 |",
-         "|---|---|---|---|---|"]
-    for kind, r in res.items():
-        if "strict" not in r:
-            L.append(f"| {kind} | {r.get('unavailable')} | | | |")
-            continue
-        x = r["strict"]
-        d = x.get("vs_rule")
-        L.append(f"| {kind} | {fmt(x['precision'])}/{fmt(x['recall'])}/{fmt(x['f1'])} | "
-                 f"{fmt_ci(x['f1_ci'])} | " + (f"{100 * d['diff']:+.1f} [{100 * d['lo']:+.1f}, "
-                 f"{100 * d['hi']:+.1f}]" if d else "–") + f" | {fmt(r['relaxed']['f1'])} |")
-    L += ["", f"Better than the vote: {', '.join(wins) or 'none'}."]
-    name = f"stack_{slug(a.llm_model)}_{a.part}"
-    write_json(lay.root / "scores" / f"{name}.json",
-               {k: {m: v for m, v in r.items() if m != "counts"} for k, r in res.items()}
-               | {"better_than_vote": wins, "provenance": s.provenance()})
-    out = config.OUTPUT_DIR / "locref" / f"{name}.md"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(L) + "\n", encoding="utf-8")
-    print("\n".join(L))
-    return 0
-
-
-def stacking_copy(d):
-    from tornado_dataset.locref.vote import Decision
-    return Decision.from_dict(d.as_dict())
+    """One decision for all models; of several combiners that beat the vote, the simplest stays."""
+    models, kinds = list(s["llm"]["pipeline_models"]), list(s["stacking"]["models"])
+    s = s.with_overrides({"adjudicator.enabled": False})
+    res = {m: stacked(tuning.apply(s, m), m, kinds) for m in models}
+    counts = {o: {m: res[m][o] for m in models} for o in ("vote", *kinds) if all(o in x for x in res.values())}
+    test, ev, use = tuning.joint(counts, s["evaluation"]), s["evaluation"], "vote"
+    for k in counts:
+        x = test["test"].get(k)
+        if x and x["diff"] > 0 and x["p_holm"] < float(ev["alpha"]):
+            if use == "vote" or tuning.joint({o: counts[o] for o in (use, k)}, ev)["chosen"] == k:
+                use = k
+    gaps = [k for k in kinds if k not in counts]
+    return report("stack_decision", [
+        "# Vote or trained combiner, one decision for all models (D6) — development parts", "",
+        "Without the adjudicator. Every article is decided by a combiner trained on other articles.", "",
+        *per_dataset(Layout(s), s, counts), *choice(test),
+        f"**No decision yet: not installed: {', '.join(gaps)}.**" if gaps else f"**Decision: {use}.**"])
 
 
 # ── D7/D8 readouts and decision models ─────────────────────────────────────
@@ -422,7 +419,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default=None)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("escalation", "stack", "readout"):
+    for name in ("escalation", "readout"):
         q = sub.add_parser(name)
         q.add_argument("--llm-model", required=True)
         q.add_argument("--part", default="dev")
@@ -437,7 +434,7 @@ def main() -> int:
                            help="keys of [decision_models.*] to add, each with its base model")
             q.add_argument("--role-sets", nargs="+", default=["gandr"],
                            help="datasets with gold descriptions (GANDR, the role-annotated sample)")
-    for name in ("ready", "adjudicator", "steps"):
+    for name in ("ready", "adjudicator", "steps", "stack"):
         sub.add_parser(name).set_defaults(part="dev")
     q = sub.add_parser("decision-check")
     q.add_argument("--decision-model", required=True)

@@ -1732,6 +1732,15 @@ def locref_clean_up_and_vote_follow_decision_29() -> None:
     assert out(s) == ["Joplin", "Joplin", "St. John's", "Moore", "New York City", "near Moore Lake"], out(s)
     assert out(s.with_overrides({"vote.members": []}))[-2:] == ["New York", "near Moore Lake"]
     assert "near Moore Lake" not in out(s.with_overrides({"vote.tau": 0.99}))       # no nested toponym, below τ
+    # prompt v3 shows the NER members' overlapping names beside the LLM's passage
+    from tornado_dataset.locref.adjudicate import Adjudicator
+    from tornado_dataset.locref.pipeline import overlapping
+    dd = combine({"text": t}, llm, ner, s)
+    ny = next(d for d in dd if d.text == "New York")
+    a = Adjudicator(s.with_overrides({"adjudicator.prompt": "prompts/adjudicator_v3.txt"}), None)
+    u = a.prompt({"text": t}, ny, overlapping(dd, ny))[1]
+    assert '[[New York]] City' in u and '- "New York City" (3 of 3 taggers)' in u, u[:400]
+    assert "overlap the marked one" not in a.prompt({"text": t}, ny)[1]
 
 
 def locref_names_follow_the_guidelines() -> None:
@@ -1746,6 +1755,20 @@ def locref_names_follow_the_guidelines() -> None:
     assert org(usage="associative", category="poi") == org(usage="associative", category="other") == "organisation"
     assert org(usage="literal", category="poi") == org(usage="associative", category="admin_unit") == "toponym"
     assert org(usage="associative", category="other", adjectival=True) == "toponym"
+
+
+def locref_final_test_is_scored_by_each_dataset_s_definition() -> None:
+    from tornado_dataset.locref import datasets as ds, settings as ls
+    from tornado_dataset.locref.pipeline import references, scored_spans
+    from tornado_dataset.locref.vote import Decision
+    held_out = ls.load()["evaluation"]["held_out"]
+    assert len(set(held_out)) == len(held_out) and all(ds.SCORING[n].gold_levels for n in held_out)
+    t = "American doctors left Conakry for a hospital, Donka Hospital"
+    d = lambda x, cat, adj=False: Decision("toponym", t.index(x), t.index(x) + len(x), x, True, id=x,   # noqa: E731
+                                           usage="literal", category=cat, adjectival=adj)
+    refs = references([d("American", "admin_unit", True), d("Conakry", "admin_unit"), d("Donka Hospital", "poi")])
+    got = lambda n: [t[a:b] for a, b in scored_spans(refs, ds.SCORING[n], t)]                           # noqa: E731
+    assert got("geovirus") == ["Conakry"] and got("trnews") == got("lgl") == ["American", "Conakry", "Donka Hospital"]
 
 
 def locref_harvey_addresses_are_whole() -> None:
@@ -1855,9 +1878,10 @@ def locref_logreg_stacker_learns_and_cross_fits() -> None:
     assert ((p >= 0.5) == y).mean() > 0.9
     assert 0.1 < best_threshold(np.array([.1, .9]), np.array([0, 1]), 1) <= 0.9
     rows = [(f"d{i // 4}", X[i].tolist(), int(y[i])) for i in range(400)]
-    acc = cross_fit("logreg", rows, {f"d{i}": 0 for i in range(100)}, 5, 1)
-    flat = [p >= acc[d][0] for d in sorted(acc, key=lambda k: int(k[1:])) for p in acc[d][1]]
-    assert len(flat) == 400 and np.mean(np.array(flat) == y) > 0.85
+    out = cross_fit("logreg", rows, {f"d{i}": 0 for i in range(100)}, 5, 1)
+    assert len(out) == 400 and np.mean(np.array([ok for _, ok in out]) == y) > 0.85
+    flipped = [(d, x, -1 if d == "d0" else lab) for d, x, lab in rows]         # decided, not learned from
+    assert len(cross_fit("logreg", flipped, {f"d{i}": 0 for i in range(100)}, 5, 1)) == 400
 
 
 def locref_readout_reorders_and_normalises() -> None:
@@ -1945,6 +1969,8 @@ for name, fn in [
     ("locref: alignment is exact and monotone", locref_alignment_is_exact_and_monotone),
     ("locref: clean-up and vote follow decision 29", locref_clean_up_and_vote_follow_decision_29),
     ("locref: names follow the guidelines", locref_names_follow_the_guidelines),
+    ("locref: the final test follows each dataset's definition",
+     locref_final_test_is_scored_by_each_dataset_s_definition),
     ("locref: Harvey2017 addresses are whole", locref_harvey_addresses_are_whole),
     ("locref: confidence comes from the text tokens", locref_confidence_comes_from_the_text_tokens),
     ("locref: matching is one-to-one", locref_matching_is_one_to_one),

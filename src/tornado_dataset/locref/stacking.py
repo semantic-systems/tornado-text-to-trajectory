@@ -13,8 +13,9 @@ Features (fixed before any stacker is fitted; guide §3, D6)
 
 A cluster is one exact span and the voters that proposed it (decision 29).
 
-Label: the span equals a gold span of the dataset's scoring
-view (strict), so the stacker optimises the same quantity the strict score counts.
+Label: the span equals a gold span of the dataset's scoring view (strict), so the stacker optimises
+the same quantity the strict score counts. A name inside a longer gold span has no label: the dataset
+does not say whether it is right.
 
 Models: logistic regression (L2, Newton's method, implemented here so it adds no
 dependency), TabPFN-3.5 (``tabpfn``) and TabICLv2 (``tabicl``), both through
@@ -23,12 +24,8 @@ are reported as unavailable when their package is missing. Licences (guide §8):
 TabPFN-3.5 weights are for research and internal evaluation only and its outputs
 may not be used commercially; TabICLv2 is BSD 3-Clause.
 
-Evaluation: cross-fitting over articles (``folds`` article-grouped folds, seeded):
-every development article is decided by a stacker fitted on the other folds.
-The decision threshold is the F1-best probability on the training folds. The rule
-vote and every stacker are scored on the same articles, and compared by paired
-bootstrap over articles. The comparison is reported; the pipeline uses the vote
-(decision 29).
+Evaluation: ``cross_fit``, with article-grouped folds; ``scripts/68_tune_locref.py stack`` makes one
+decision for all models (decision 33).
 """
 
 from __future__ import annotations
@@ -132,29 +129,33 @@ def folds_of(doc_ids: Sequence[str], k: int, seed: int) -> dict[str, int]:
     return {d: i % k for i, d in enumerate(docs)}
 
 
-def cross_fit(kind: str, rows: Sequence[tuple[str, list[float], int]], n_gold_by_doc: dict[str, int],
-              k: int, seed: int) -> dict[str, tuple[float, list[float]]] | None:
-    """Out-of-fold probabilities: {doc_id: (threshold, [probability per row in order])}, or None
-    if the model is unavailable. A cluster is accepted from the threshold on. rows: (doc_id,
-    features, label)."""
-    fold = folds_of([r[0] for r in rows], k, seed)
-    X = np.array([r[1] for r in rows], dtype=float)
-    y = np.array([r[2] for r in rows], dtype=int)
+def cross_fit(kind: str, rows: Sequence[tuple[str, list[float], int]], n_gold: dict[str, int],
+              k: int, seed: int) -> list[tuple[float, bool]] | None:
+    """Probability and decision per row, or None if the model's package is missing.
+
+    ``rows``: (article, features, label); ``n_gold``: gold spans per article, of all articles. A row
+    with label -1 is decided but not learned from. Every row is decided by a model that never saw
+    its article, with the threshold that is best for F1 on the articles the model did see; their
+    probabilities are cross-fitted as well, because a model is too sure about its own examples."""
+    try:
+        make(kind, seed)
+    except ImportError:
+        return None
+    fold = folds_of(list(n_gold), k, seed)
+    X, y = np.array([r[1] for r in rows], dtype=float), np.array([r[2] for r in rows], dtype=int)
     f = np.array([fold[r[0]] for r in rows])
-    prob, thr = np.zeros(len(rows)), np.zeros(len(rows))
+
+    def prob(seen: np.ndarray, new: np.ndarray) -> np.ndarray:
+        seen = seen & (y >= 0)
+        return _fit(kind, X[seen], y[seen], seed).predict_proba(X[new])[:, 1] if new.any() else np.zeros(0)
+
+    out: list[tuple[float, bool]] = [(0.0, False)] * len(rows)
     for i in range(k):
-        tr, te = f != i, f == i
-        if not te.any():
-            continue
-        try:
-            m = _fit(kind, X[tr], y[tr], seed)
-        except ImportError:
-            return None
-        p_tr = m.predict_proba(X[tr])[:, 1]
-        docs_tr = {r[0] for r, keep in zip(rows, tr) if keep}
-        thr[te] = best_threshold(p_tr, y[tr], sum(n_gold_by_doc.get(d, 0) for d in docs_tr))
-        prob[te] = m.predict_proba(X[te])[:, 1]
-    out: dict[str, tuple[float, list[float]]] = {}
-    for r, t, p in zip(rows, thr, prob):
-        out.setdefault(r[0], (float(t), []))[1].append(float(p))
+        inner = np.zeros(len(rows))
+        for j in set(range(k)) - {i}:
+            inner[f == j] = prob((f != i) & (f != j), f == j)
+        seen = (f != i) & (y >= 0)
+        thr = best_threshold(inner[seen], y[seen], sum(n for d, n in n_gold.items() if fold[d] != i))
+        for row, p in zip(np.flatnonzero(f == i), prob(f != i, f == i)):
+            out[row] = (float(p), bool(p >= thr))
     return out

@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "properties": {
+    "reason": {"type": "string"},
+    "decision": {"type": "string", "enum": ["accept", "reject"]},
+    "text": {"type": "string"},
+    "level": {"type": "string", "enum": ["toponym", "description"]},
+    "usage": {"type": "string", "enum": ["literal", "associative", "not_applicable"]}
+  },
+  "required": ["reason", "decision", "text", "level", "usage"],
+  "additionalProperties": false
+}

@@ -121,7 +121,7 @@ python scripts/65_parse_roles.py --source gold --datasets gandr --model <id>    
 python scripts/66_score_locref.py recognition --systems ... --datasets ...         # scores, tests
 python scripts/67_select_members.py                   # NER members and vote rule, one choice for all models
 python scripts/68_tune_locref.py escalation --llm-model <id>   # adjudicator (also: adjudicator, stack, readout)
-python scripts/69_run_locref.py --input ... --out ...      # frozen end-to-end run
+python scripts/69_run_locref.py --check                    # frozen end-to-end run: what is missing
 
 # tool
 python scripts/viewer.py               # browse the corpus at localhost:8799

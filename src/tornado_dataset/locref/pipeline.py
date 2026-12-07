@@ -32,7 +32,8 @@ def adjudicate(decisions: dict[str, list[Decision]], articles: dict[str, dict[st
     band = float(settings["vote"]["desc_dispute_band"])
     tops = [(articles[k], d) for k, v in decisions.items() for d in v
             if d.kind == "toponym" and d.disputed]
-    st1 = adjudicator.run(tops) if tops else {}
+    others = {id(d): overlapping(v, d) for v in decisions.values() for d in v if d.kind == "toponym" and d.disputed}
+    st1 = adjudicator.run(tops, others=others) if tops else {}
     for v in decisions.values():
         for d in v:
             if d.kind != "description" or d.decided_by != "vote":
@@ -47,6 +48,12 @@ def adjudicate(decisions: dict[str, list[Decision]], articles: dict[str, dict[st
              if d.kind == "description" and d.disputed]
     st2 = adjudicator.run(descs) if descs else {}
     return {"toponyms": st1, "descriptions": st2}
+
+
+def overlapping(decisions: list[Decision], d: Decision) -> list[Decision]:
+    """The names that only NER members proposed and that overlap ``d``, accepted or not."""
+    return [e for e in decisions if e is not d and e.kind == "toponym" and "llm" not in e.voters
+            and e.start < d.end and d.start < e.end]
 
 
 def references(decisions: list[Decision]) -> list[Decision]:
@@ -122,6 +129,7 @@ _POSTAL = re.compile(r"[\s,]+\d{5}\b")
 
 def scored_spans(refs: list[Decision], sc, text: str) -> list[tuple[int, int]]:
     """The spans of one article as dataset mapping ``sc`` (datasets.Scoring) counts them."""
+    refs = [d for d in refs if d.category not in sc.drop_categories]
     spans = view(refs, sc.view, sc.usage, sc.adjectival, sc.whole_categories, sc.whole_if_single,
                  sc.outside_words)
     if sc.whole_addresses:

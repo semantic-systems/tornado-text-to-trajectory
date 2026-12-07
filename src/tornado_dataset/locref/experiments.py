@@ -293,7 +293,8 @@ def member_as_refs(arts: list[dict[str, Any]], spans: dict[str, dict[str, list[d
     out = {}
     for a in arts:
         ds_ = [Decision("toponym", s["start"], s["end"], s["text"], True, voters={member: 1.0},
-                        usage="literal", usage_source="default_literal")
+                        usage="literal", usage_source="default_literal",
+                        category="poi" if s.get("label") == "FAC" else None)
                for s in spans.get(a["doc_id"], {}).get(member, [])]
         out[a["doc_id"]] = references(ds_)
     return out

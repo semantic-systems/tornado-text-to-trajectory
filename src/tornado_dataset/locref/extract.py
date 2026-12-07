@@ -37,7 +37,7 @@ def load_prompt(path: Path) -> tuple[str, str]:
 # FIXED (2 Dec 2026, LOCREF.md decision 19): a prompt line that holds only a label and one of
 # these fields ("Title: {title}") is left out when the field is empty, in every prompt (extractor,
 # adjudicator, roles, readouts). Most development datasets have no title or date (61b).
-OMIT_WHEN_EMPTY = ("title", "date")
+OMIT_WHEN_EMPTY = ("title", "date", "alternatives")
 
 
 def fill(template: str, **fields: str) -> str:

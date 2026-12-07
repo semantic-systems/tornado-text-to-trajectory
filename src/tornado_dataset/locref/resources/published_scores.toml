@@ -53,6 +53,39 @@ match = "eupeg"
 evaluated_on = "whole dataset"
 source = "https://doi.org/10.1145/3356991.3365470, Table 7"
 
+# ── GeoWebNews: models trained on GeoWebNews itself ──────────────────────────
+# None is tested on our test part alone (fold 3, 40 articles), and all learned from the other
+# articles of GeoWebNews, which our pipeline does not.
+[[score]]
+dataset = "geowebnews"
+paper = "Gritta et al. 2020"
+system = "NCRF++, trained on GeoWebNews"
+metric = "f1"
+value = 0.886
+match = "not stated"
+evaluated_on = "all 200 articles, five-fold cross-validation"
+source = "https://arxiv.org/abs/1810.12368, Table 3 (label 'Location' only; standard deviation over folds 1.2-1.3)"
+
+[[score]]
+dataset = "geowebnews"
+paper = "Li et al. 2023"
+system = "GeoLM, trained on GeoWebNews"
+metric = "f1"
+value = 0.8389
+match = "strict"
+evaluated_on = "20 % of the articles, only names with coordinates"
+source = "https://arxiv.org/abs/2310.14478, Table 1 (entity level)"
+
+[[score]]
+dataset = "geowebnews"
+paper = "GeoReasoner (CIKM 2024)"
+system = "GeoReasoner, trained on GeoWebNews"
+metric = "f1"
+value = 0.8517
+match = "strict"
+evaluated_on = "split not stated, only names with coordinates"
+source = "https://arxiv.org/abs/2408.11366, Table 1 (entity level)"
+
 # ── Hu et al. (2023) survey: per-dataset F1 of the 27 approaches ─────────────
 # The paper prints only pooled scores (Figs. 6–8); per-dataset values are in the
 # results workbook its footnote 56 links to (downloaded 1 Dec 2026). Counting rule

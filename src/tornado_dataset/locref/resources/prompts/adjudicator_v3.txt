@@ -1,0 +1,25 @@
+### SYSTEM
+You check possible location references in English news text, following the annotation guidelines exactly. You copy text exactly as it appears in the article and you return only JSON that follows the given schema.
+
+### USER
+In a first reading of the article below, one text passage was marked as a possible {kind}, but it is not certain. The passage stands between [[ and ]] in this excerpt:
+
+{context}
+
+{alternatives}
+Check the marked passage with these guidelines.
+
+{definitions}
+
+Answer with:
+- "reason": one sentence that says what the passage refers to here and which guideline decides the case.
+- "decision": "accept" if the marked passage is a location reference under the guidelines, or if a location reference overlaps it; otherwise "reject".
+- "text": the location reference exactly as it appears in the article, without the brackets and with the boundaries the guidelines require. It must overlap the marked passage. When rejecting, repeat the marked passage.
+- "level": "toponym" or "description".
+- "usage": "literal" or "associative" for a toponym; "not_applicable" for a description.
+
+Article
+Title: {title}
+Date: {date}
+Text:
+{text}

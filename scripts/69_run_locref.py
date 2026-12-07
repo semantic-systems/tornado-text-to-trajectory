@@ -1,19 +1,26 @@
 #!/usr/bin/env python
-"""Stage 69 — the frozen pipeline, end to end (steps 1–8; guide phase 10).
+"""Stage 69 — the frozen pipeline, end to end (guide phase 10).
 
-Runs every step on one articles file — the annotated test set, a held-out
-public part, or the whole corpus — with the configuration as committed, and
-writes one JSONL record per location reference (D9), validated against
-``schemas/output_v1.json``, plus a manifest with every checksum.
+**Final test** on the public parts that development never read (``evaluation.held_out`` in
+config.toml). ``docker/locref/screen_all.sh --final`` runs all of it:
 
-Before anything runs it checks that the release is frozen: no placeholder in
-the settings the run needs, a clean working tree, and (for a test run) a git
-tag at HEAD. ``--allow-unfrozen`` lifts these checks for a development smoke
-run; its outputs are marked ``"frozen": false`` and must never be reported.
+    python scripts/69_run_locref.py --check                 what is still missing
+    python scripts/69_run_locref.py --ner                   the NER members (before the LLM server
+                                                            starts: both need the GPU)
+    python scripts/69_run_locref.py --model <id>            the pipeline with one served model
 
-    python scripts/69_run_locref.py --dataset lgl --part test --out lgl_test
-    python scripts/69_run_locref.py --input interim/locref/test_sample/test_articles.jsonl --test-set --out test
-    python scripts/69_run_locref.py --input interim/locref/corpus/lexisnexis.jsonl --out corpus_ln
+``--part dev`` does the same on the development parts. That is a rehearsal: it needs no release
+tag, and its outputs are marked ``"frozen": false``.
+
+**One articles file**, the annotated disaster-news test set or the corpus, also with step 7 (roles):
+
+    python scripts/69_run_locref.py --input interim/locref/articles/test.jsonl --test-set --out test [--ner]
+    python scripts/69_run_locref.py --input interim/locref/corpus/lexisnexis.jsonl --out corpus_ln [--ner]
+
+A test run needs a frozen release: no placeholder in the settings it uses, no uncommitted change,
+a git tag at HEAD, and no development-time use of held-out data in the access log. Every part runs
+once: a finished frozen run is never repeated. If the server fails to answer a request, nothing is
+written for that part; run the same command again (the answers already there are kept).
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ import argparse
 import json
 import subprocess
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,10 +41,10 @@ from tornado_dataset.locref import (calibration, datasets as ds, settings, split
                                     tuning)
 from tornado_dataset.locref.adjudicate import Adjudicator                          # noqa: E402
 from tornado_dataset.locref.experiments import (Layout, load_part,  # noqa: E402
-                                                 read_access_log,
-                                                 slug, write_json)
+                                                 read_access_log, slug, split_version,
+                                                 write_decisions, write_json)
 from tornado_dataset.locref.extract import Extractor                               # noqa: E402
-from tornado_dataset.locref.llm import from_settings                               # noqa: E402
+from tornado_dataset.locref.llm import LLMError, from_settings                               # noqa: E402
 from tornado_dataset.locref.pipeline import adjudicate, combine, records, references  # noqa: E402
 from tornado_dataset.locref.roles import RoleParser                                # noqa: E402
 from tornado_dataset.locref.runner import read_spans, run_member                   # noqa: E402
@@ -90,88 +98,86 @@ def held_out_violations(s) -> list[str]:
     return out
 
 
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--config", default=None)
-    p.add_argument("--dataset", default=None)
-    p.add_argument("--part", default="test")
-    p.add_argument("--input", type=Path, default=None, help="articles JSONL (step 1 format)")
-    p.add_argument("--out", required=True, help="output name under processed/locref/")
-    p.add_argument("--model", default=None,
-                   help="extractor and adjudicator (default: llm.extractor_model, the primary system); "
-                        "with the few-shot examples unless the name ends in +k0")
-    p.add_argument("--test-set", action="store_true",
-                   help="the --input file is the annotated disaster-news test set")
-    p.add_argument("--allow-unfrozen", action="store_true")
-    p.add_argument("--no-gpu", action="store_true")
-    a = p.parse_args()
-    s = settings.load(a.config)
-    model = tuning.version(a.model or s.require("llm.extractor_model"))
-    s = tuning.apply(s, model)
-    lay = Layout(s)
-    state = frozen_state(s)
-    if not lay.calibration().exists():
-        state["problems"].append(f"{model} is not calibrated (scripts/64 calibrate)")
-    is_test = a.test_set or (bool(a.dataset) and a.part in ("test", "all"))
-    if is_test and not state["tag"]:
-        state["problems"].append("a test run needs a release tag at HEAD (guide phase 9)")
-    if state["problems"] and not a.allow_unfrozen:
-        print("not frozen:\n  " + "\n  ".join(state["problems"]))
-        return 2
-    frozen = not state["problems"]
+def missing(s, models: list[str], part: str) -> list[str]:
+    """What a run still needs, found without reading any article."""
+    out = [f"{m} is not calibrated (64 calibrate --llm-model {m}+k{tuning.FEWSHOT_K})" for m in models
+           if not Layout(tuning.apply(s, m)).calibration().exists()]
+    out += [f"{n} has no articles file (scripts/61)" for n in parts(s, part) if not Layout(s).articles(n).exists()]
+    for m in s.member_names():
+        image = s.get(f"members.{m}.image")
+        if image and subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode:
+            out.append(f"the Docker image {image} is missing ({m})")
+    return out
 
-    if a.input:
-        arts = ds.read_jsonl(a.input)
-        label = a.input.stem
-    elif a.dataset:
-        arts, _ = load_part(lay, a.dataset, a.part)
-        label = f"{a.dataset}_{a.part}"
-    else:
-        print("give --dataset/--part or --input")
-        return 2
-    out_dir = s.dir("processed") / a.out
+
+def parts(s, part: str) -> list[str]:
+    return [n for n in s["evaluation"]["held_out"]
+            if part == "test" or splits.mode_of(s["splits"], n) != "whole_test"]
+
+
+def run_ner(s, arts: list[dict], folder: Path, gpu: bool) -> dict:
+    """Every member, once per articles file: the pipelines of all models use the same output."""
+    folder.mkdir(parents=True, exist_ok=True)
+    inp, meta = folder / "articles_input.jsonl", {}
+    text = "".join(json.dumps({"doc_id": r["doc_id"], "text": r["text"]}, ensure_ascii=False) + "\n" for r in arts)
+    if not inp.exists() or inp.read_text(encoding="utf-8") != text:
+        for f in folder.glob("member_*.meta.json"):
+            f.unlink()                                       # made from other articles
+        inp.write_text(text, encoding="utf-8")
+    for m in s.member_names():                               # those that do not vote are baselines
+        path = folder / f"member_{m}.jsonl"
+        done = Path(f"{path}.meta.json")
+        meta[m] = json.loads(done.read_text()) if done.exists() else run_member(s, m, inp, path, gpu=gpu)
+        if meta[m] and meta[m].get("spans") == 0 and len(arts) >= 20:
+            done.unlink(missing_ok=True)
+            raise Unfinished(f"{m} found no place at all in {len(arts)} articles: it is broken")
+    return meta
+
+
+class Unfinished(RuntimeError):
+    """Nothing is written for this part; the same command continues from the stored answers."""
+
+
+def answered(client, what: str, error: str | None = None) -> None:
+    if client.stats["failed"]:
+        raise Unfinished(f"{client.stats['failed']} {what} requests got no answer" + (f" ({error})" if error else ""))
+
+
+def run_pipeline(s, arts: list[dict], ner_dir: Path, out_dir: Path, roles: bool, info: dict) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
-    inp = out_dir / "articles_input.jsonl"
-    ds.write_jsonl(inp, ({"doc_id": r["doc_id"], "text": r["text"]} for r in arts))
-
-    # step 2b
-    members = s.member_names()                     # all: those that do not vote are baselines
     spans: dict[str, dict] = {}
-    member_meta = {}
-    for m in members:
-        path = out_dir / f"member_{m}.jsonl"
-        member_meta[m] = run_member(s, m, inp, path, gpu=not a.no_gpu)
-        for doc, sp in read_spans(path).items():
+    for m in s.member_names():
+        for doc, sp in read_spans(ner_dir / f"member_{m}.jsonl").items():
             spans.setdefault(doc, {})[m] = sp
     # step 2a
-    ext_model = s.require("llm.extractor_model") if frozen else (s.get("llm.extractor_model"))
-    ext_client = from_settings(s, ext_model, out_dir / f"cache_extract_{slug(ext_model)}.jsonl")
+    model = s.require("llm.extractor_model")
+    ext_client = from_settings(s, model, out_dir / f"cache_extract_{slug(model)}.jsonl")
     ext_client.check_model()
     llm = {r["doc_id"]: r for r in Extractor(s, ext_client).run(arts)}
+    answered(ext_client, "extraction", next((r["error"] for r in llm.values() if r["status"] == "failed"), None))
     ds.write_jsonl(out_dir / "llm_extract.jsonl", llm.values())
     # steps 3–6
-    cal = calibration.load(lay.calibration())
-    decisions = {x["doc_id"]: combine(x, llm.get(x["doc_id"]), spans.get(x["doc_id"], {}), s, cal)
-                 for x in arts}
-    by_id = {x["doc_id"]: x for x in arts}
-    adj_model = s.get("llm.adjudicator_model")
+    cal, by_id = calibration.load(Layout(s).calibration()), {x["doc_id"]: x for x in arts}
+    decisions = {k: combine(x, llm[k], spans.get(k, {}), s, cal) for k, x in by_id.items()}
+    write_decisions(out_dir / "decisions_vote.jsonl", decisions, {})       # without the adjudicator
     adj_stats = None
     if s["adjudicator"]["enabled"]:
-        adj_client = from_settings(s, adj_model, out_dir / f"cache_adjudicate_{slug(adj_model)}.jsonl")
-        adj_client.check_model()
+        adj_client = from_settings(s, model, out_dir / f"cache_adjudicate_{slug(model)}.jsonl")
         adj_stats = adjudicate(decisions, by_id, Adjudicator(s, adj_client), s)
-    # step 7
+        answered(adj_client, "adjudicator")
     refs = {k: references(v) for k, v in decisions.items()}
-    role_items = []
-    for k, rs in refs.items():
-        tops = [{"id": d.id, "start": d.start, "end": d.end, "usage": d.usage} for d in rs if d.kind == "toponym"]
-        role_items += [(by_id[k], {"id": d.id, "start": d.start, "end": d.end, "text": d.text}, tops)
-                       for d in rs if d.kind == "description"]
-    role_client = from_settings(s, ext_model, out_dir / f"cache_roles_{slug(ext_model)}.jsonl")
-    role_recs = RoleParser(s, role_client).run(role_items) if role_items else []
-    roles_by = {}
-    for r in role_recs:
-        roles_by.setdefault(r["doc_id"], {})[r["description_id"]] = r
+    # step 7
+    roles_by: dict[str, dict] = {}
+    if roles:
+        items = []
+        for k, rs in refs.items():
+            tops = [{"id": d.id, "start": d.start, "end": d.end, "usage": d.usage} for d in rs if d.kind == "toponym"]
+            items += [(by_id[k], {"id": d.id, "start": d.start, "end": d.end, "text": d.text}, tops)
+                      for d in rs if d.kind == "description"]
+        role_client = from_settings(s, model, out_dir / f"cache_roles_{slug(model)}.jsonl")
+        for r in RoleParser(s, role_client).run(items) if items else []:
+            roles_by.setdefault(r["doc_id"], {})[r["description_id"]] = r
+        answered(role_client, "role")
     # step 8
     schema = json.loads(s.resource(s["output"]["schema"]).read_text())
     n, invalid = 0, 0
@@ -184,20 +190,79 @@ def main() -> int:
                     invalid += 1
                 fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
                 n += 1
-    ds.write_jsonl(out_dir / "decisions.jsonl", ({"doc_id": k, "decisions": [d.as_dict() for d in v]}
-                                                 for k, v in decisions.items()))
-    n_dec = sum(len(v) for v in decisions.values())
+    write_decisions(out_dir / "decisions.jsonl", decisions, {})
     write_json(out_dir / "manifest.json", {
-        "written": datetime.now(timezone.utc).isoformat(), "input": label, "articles": len(arts),
-        "references": n, "schema_invalid": invalid, "frozen": frozen, "release": state,
-        "provenance": s.provenance(), "members": member_meta, "extractor_model": ext_model,
-        "adjudicator_model": adj_model, "llm_client": ext_client.stats, "adjudication": adj_stats,
-        "escalation_rate": sum(d.disputed for v in decisions.values() for d in v) / max(n_dec, 1),
-        "descriptions_parsed": len(role_recs)})
-    print(f"{n} references from {len(arts)} articles → {out_dir}"
+        "written": datetime.now(timezone.utc).isoformat(), **info, "articles": len(arts), "references": n,
+        "schema_invalid": invalid, "provenance": s.provenance(), "model": model,
+        "answers": Counter(r["status"] for r in llm.values()), "llm_client": ext_client.stats,
+        "adjudication": adj_stats, "escalation_rate": sum(d.disputed for v in decisions.values() for d in v)
+        / max(sum(map(len, decisions.values())), 1)})
+    unusable = sum(r["status"] != "ok" for r in llm.values())
+    print(f"{info['input']}: {n} references from {len(arts)} articles → {out_dir}"
+          + (f"; {unusable} answers were cut off or invalid and count as empty" if unusable else "")
           + (f"; {invalid} records fail the output schema" if invalid else "")
-          + ("" if frozen else " — NOT FROZEN, do not report"))
-    return 1 if invalid else 0
+          + ("" if info["frozen"] else " — NOT FROZEN, do not report"), flush=True)
+    return invalid
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--config", default=None)
+    p.add_argument("--check", action="store_true", help="only list what is missing")
+    p.add_argument("--ner", action="store_true", help="only run the NER members")
+    p.add_argument("--part", choices=("test", "dev"), default="test", help="dev: a rehearsal")
+    p.add_argument("--model", default=None,
+                   help="extractor and adjudicator (default: llm.extractor_model, the primary system); "
+                        "with the few-shot examples unless the name ends in +k0")
+    p.add_argument("--input", type=Path, default=None, help="articles JSONL (step 1 format) instead of the held-out parts")
+    p.add_argument("--out", default=None, help="output name under processed/locref/ (with --input)")
+    p.add_argument("--test-set", action="store_true",
+                   help="the --input file is the annotated disaster-news test set")
+    p.add_argument("--allow-unfrozen", action="store_true", help="a smoke run; never report its outputs")
+    p.add_argument("--no-gpu", action="store_true")
+    a = p.parse_args()
+    if bool(a.input) != bool(a.out):
+        p.error("--input and --out belong together")
+    base = settings.load(a.config)
+    model = tuning.version(a.model or base.require("llm.extractor_model"))
+    s = tuning.apply(base, model)
+    lay, state = Layout(s), frozen_state(s)
+    state["problems"] += missing(s, list(s["llm"]["pipeline_models"]) if a.check or a.ner else [model], a.part)
+    if not state["tag"] and (a.test_set or not a.input):
+        state["problems"].append("the test needs a release tag at HEAD (guide phase 9)")
+    rehearsal = a.part == "dev" and not a.input
+    if a.check:
+        print("ready" if not state["problems"] else "missing:\n  " + "\n  ".join(state["problems"]))
+        return 2 if state["problems"] else 0
+    if state["problems"] and not (a.allow_unfrozen or rehearsal):
+        print("not frozen:\n  " + "\n  ".join(state["problems"]))
+        return 2
+    frozen = not state["problems"] and not rehearsal
+
+    root = s.dir("processed")
+    if a.input:
+        jobs = [(a.input.stem, lambda: ds.read_jsonl(a.input), root / a.out, root / a.out)]
+    else:
+        final = root / f"final_{a.part}"
+        jobs = [(n, lambda n=n: load_part(lay, n, a.part)[0], final / "ner" / n,
+                 final / slug(split_version(model)[0]) / n) for n in parts(s, a.part)]
+    bad = 0
+    for label, load, ner_dir, out_dir in jobs:
+        done = out_dir / "manifest.json"
+        if not a.ner and done.exists() and json.loads(done.read_text())["frozen"]:
+            print(f"{label}: this test has run already, skipped")
+            continue
+        try:
+            arts = load()
+            members = run_ner(s, arts, ner_dir, not a.no_gpu)
+            if not a.ner:
+                bad += bool(run_pipeline(s, arts, ner_dir, out_dir, bool(a.input),
+                                         {"input": label, "part": a.part, "frozen": frozen, "release": state,
+                                          "members": members}))
+        except (Unfinished, LLMError, subprocess.CalledProcessError) as exc:
+            bad += 1
+            print(f"{label}: NOT FINISHED — {exc}; run the same command again", flush=True)
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

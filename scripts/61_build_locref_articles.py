@@ -118,11 +118,11 @@ def write_report(rows, problems, s) -> None:
         if st.dropped_examples:
             L.append(f"- **{name}** dropped / notes: `{json.dumps(st.dropped_examples[:8], ensure_ascii=False)}`")
     L += ["", "## Scoring map (place definition per dataset)", "",
-          "| dataset | predictions compared | usage kept | adjectival kept | gold levels | to verify |",
+          "| dataset | predictions compared | usage kept | adjectival kept | gold levels | source |",
           "|---|---|---|---|---|---|"]
     for name, sc in ds.SCORING.items():
         L.append(f"| {name} | {sc.view} | {sc.usage} | {sc.adjectival} | {', '.join(sc.gold_levels)} "
-                 f"| {sc.verify or '–'} |")
+                 f"| {sc.source or '–'} |")
     L += ["", f"Gold spans failing the final check: **{len(problems)}**."]
     if problems:
         L += ["", "```", *problems[:50], "```"]

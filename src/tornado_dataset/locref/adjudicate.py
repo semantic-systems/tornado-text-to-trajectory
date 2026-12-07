@@ -45,19 +45,29 @@ class Adjudicator:
         self.defs = definitions(settings)
         self.max_tokens = int(settings["llm"]["max_tokens_adjudicate"])
 
-    def prompt(self, article: dict[str, Any], d: Decision) -> tuple[str, str]:
+    def prompt(self, article: dict[str, Any], d: Decision, others: list[Decision] = ()) -> tuple[str, str]:
+        """``others``: overlapping names only the NER members proposed (prompt v3 shows them)."""
         lines = []
         for c in d.candidates:
             lines.append(f"- {c['source']}: \"{c['text']}\" (characters {c['start']}–{c['end']})")
-        return self.system, fill(self.user, definitions=self.defs, kind=d.kind,
+        text, n = article["text"], int(self.s["adjudicator"]["context_chars"]) // 2
+        lo, hi = text.rfind(" ", 0, max(0, d.start - n)) + 1, text.find(" ", d.end + n)      # whole words
+        context = f"{text[lo:d.start]}[[{text[d.start:d.end]}]]{text[d.end:hi if hi >= 0 else len(text)]}"
+        n = len(self.s["vote"]["members"])
+        alternatives = "".join(f'- "{e.text}" ({len(e.voters)} of {n} taggers)\n' for e in others)
+        if alternatives:
+            alternatives = "Automatic name taggers proposed these passages, which overlap the marked one:\n" + alternatives
+        return self.system, fill(self.user, definitions=self.defs, kind=d.kind, context=" ".join(context.split()),
+                                 alternatives=alternatives,
                                  candidates="\n".join(lines), triggers=", ".join(d.triggers),
                                  title=article.get("title") or "", date=article.get("date") or "",
                                  text=article["text"])
 
-    def run(self, items: list[tuple[dict[str, Any], Decision]], progress=None) -> dict[str, int]:
+    def run(self, items: list[tuple[dict[str, Any], Decision]], progress=None,
+            others: dict[int, list[Decision]] | None = None) -> dict[str, int]:
         stats = {"escalated": len(items), "accepted": 0, "rejected": 0, "changed": 0,
                  "boundary_fixed": 0, "boundary_unplaced": 0, "fallback": 0}
-        jobs = [self.prompt(a, d) for a, d in items]
+        jobs = [self.prompt(a, d, (others or {}).get(id(d), [])) for a, d in items]
         answers = self.client.complete_many(jobs, self.schema, self.max_tokens, progress)
         for (article, d), ans in zip(items, answers):
             rule = d.accepted

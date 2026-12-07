@@ -159,8 +159,8 @@ class Scoring:
     outside_words: relation words a dataset leaves outside its spans ("on US-60").
     whole_addresses: an address is one span with the city, state and postal code after it.
     ignore_final_stop: a full stop at the end of a span does not count.
-    verify:    a mapping decision taken from the dataset paper that must be
-               confirmed against its annotation guide before phase 3 ends.
+    drop_categories: categories the dataset does not annotate.
+    source:    where the mapping comes from; printed under every table.
     """
 
     view: str
@@ -169,7 +169,8 @@ class Scoring:
     gold_levels: tuple[str, ...] = ("toponym",)
     gold_usage: str = "all"
     partial_gold: bool = False
-    verify: str = ""
+    source: str = ""
+    drop_categories: tuple[str, ...] = ()
     whole_categories: tuple[str, ...] = ()
     whole_if_single: tuple[str, ...] = ()
     outside_words: tuple[str, ...] = ()
@@ -183,28 +184,32 @@ class Scoring:
 
 SCORING: dict[str, Scoring] = {
     "lgl": Scoring("toponyms", "all", adjectival=True,
-                   verify="LGL counts adjectival forms ('American') and does not label usage."),
+                   source="Gritta et al. 2020, §2.1: LGL has some adjectival forms and demonyms as "
+                          "ordinary toponyms and does not distinguish usage; guide §4."),
     "geovirus": Scoring("toponyms", "all", adjectival=False,
-                        verify="GeoVirus: confirm whether metonymic uses and demonyms are excluded "
-                               "(Gritta et al. 2018); if so, set usage='literal'."),
-    "trnews": Scoring("toponyms", "all", adjectival=False,
-                      verify="TR-News: confirm treatment of adjectival and metonymic forms "
-                             "(Kamalloo & Rafiei 2018)."),
+                        drop_categories=("poi", "traffic_way", "address", "postal_code", "highway_exit"),
+                        source="Gritta et al. 2018, §4.3: buildings, POIs, street names and rivers are not "
+                               "annotated (rivers stay: our category holds other natural features too); "
+                               "Gritta et al. 2020, §4.6: no adjectival toponyms."),
+    "trnews": Scoring("toponyms", "all", adjectival=True,
+                      source="Gritta et al. 2020, §2.1: adjectival toponyms, facilities and place names "
+                             "inside other names are annotated, and usage is not distinguished; demonyms "
+                             "and languages are not, but our output has one flag for all of them."),
     "geowebnews": Scoring("toponyms", "all", adjectival=True,
-                          verify="GWN type → literal/associative mapping after Gritta et al. 2020 "
+                          source="GWN type → literal/associative mapping after Gritta et al. 2020 "
                                  "(GWN_TYPES)."),
     "harvey2017": Scoring("units", "all", adjectival=False,
                           gold_levels=("toponym", "description"),
                           whole_categories=("intersection", "multiple_areas", "road_segment"),
                           whole_addresses=True, ignore_final_stop=True,
-                          verify="Hu et al. 2023, Table 1 (LOCREF.md decision 29): an address is one unit "
+                          source="Hu et al. 2023, Table 1 (LOCREF.md decision 29): an address is one unit "
                                  "with its city, state and postal code (C1); intersections (C5), multiple "
                                  "areas (C10) and road segments (C11) are kept whole; everything else is a "
                                  "name without 'near', 'downtown' or 'area'. Final full stops are annotated "
                                  "inconsistently and do not count."),
     "humset467": Scoring("outermost", "literal", adjectival=False,
                          gold_levels=("reference",),
-                         verify="HumSet-467 spans include modifiers and lists ('central Mali'); "
+                         source="HumSet-467 spans include modifiers and lists ('central Mali'); "
                                 "scored against outermost literal references."),
     "gandr": Scoring("descriptions", "all", adjectival=False, gold_levels=("description",),
                      partial_gold=True),
@@ -217,7 +222,7 @@ SCORING: dict[str, Scoring] = {
                           whole_if_single=("path", "part_of"),
                           outside_words=("along", "on", "up", "down", "near", "at", "in",
                                          "between", "by", "via", "through", "across"),
-                          verify="FGLOCTweet's unit (Fernández-Martínez 2022, §3 and Fig. 1): one "
+                          source="FGLOCTweet's unit (Fernández-Martínez 2022, §3 and Fig. 1): one "
                                  "proper-noun reference with an optional distance, direction, "
                                  "movement or time marker ('16 KM ESE of Shimoda', 'south of "
                                  "Madrid'); lists, hierarchies and intersections are separate "
