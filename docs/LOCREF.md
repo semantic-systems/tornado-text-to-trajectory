@@ -1154,6 +1154,6 @@ text), with this rule:
 Run end to end on the real public datasets with a mock OpenAI-compatible server (also
 answering readout requests), regex stand-ins for the NER members and a stand-in decision
 model, all in a scratch data directory. On the server, extraction, the NER members, voting and the
-adjudicator, TabPFN-3.5 and TabICLv2 have run with the real models on the development parts. Not yet run
-with real models: the role parser (65), the frozen run (69) and the vendors' decision-model packages. Role labelling
+adjudicator, TabPFN-3.5 and TabICLv2 have run with the real models on the development parts. The frozen run (69) ran the final test
+(decision 37). Not yet run with real models: the role parser (65) and the vendors' decision-model packages. Role labelling
 and the readouts are a later stage: not tuned, not examined (decision 34).

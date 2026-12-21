@@ -429,6 +429,53 @@ Cafferata et al.\ 2026: arXiv:2602.08872, Table 1.\par\smallskip
 """
 
 
+# ── table 6: run time and tokens (descriptive, decision 39) ────────────────
+def tab_cost(path: Path) -> str:
+    """From outputs/locref/final_test_cost.md (scripts/66c_cost_locref.py)."""
+    secs = {sec: (head, rows) for sec, _, head, rows in md_tables(path.read_text(encoding="utf-8"))}
+    head, rows = next(v for k, v in secs.items() if k and k.startswith("LLM steps"))
+    col = {h: i for i, h in enumerate(head)}
+    num = lambda r, h: float(r[col[h]].replace(",", ""))                          # noqa: E731
+    body = [r"Model & Examples & Hours & s / 1{,}000 words & GPU hours & Input tokens & Output tokens \\",
+            r" & & & & & \multicolumn{2}{c}{per 1{,}000 words} \\", r"\midrule",
+            r"\multicolumn{7}{l}{\emph{LLM steps: extraction and adjudication, vLLM on two L40S}} \\[1pt]"]
+    scaled = False
+    for m in MODELS:
+        if any(r[0].rstrip("†") == m for r in rows) and body[-1].endswith(r"\\"):
+            body.append(r"\addlinespace[2pt]")
+        for r in rows:
+            run = r[0].rstrip("†")
+            if run not in (m, f"{m}, no examples"):
+                continue
+            scaled |= r[0].endswith("†")
+            k0 = run.endswith("no examples")
+            tin = num(r, "extraction input tokens per 1,000 words") + num(r, "adjudication input tokens per 1,000 words")
+            tout = num(r, "extraction output tokens per 1,000 words") + num(r, "adjudication output tokens per 1,000 words")
+            hours = num(r, "extraction h") + num(r, "adjudication h")
+            body.append(("" if k0 else MODEL_NAME[m]) + " & " + ("none, LLM alone" if k0 else "three, pipeline")
+                        + ("\\textsuperscript{\\textdaggerdbl}" if r[0].endswith("†") else "")
+                        + f" & {hours:.1f} & {num(r, 's per 1,000 words'):.1f} & {num(r, 'GPU hours'):.1f} & "
+                        + f"{tin:,.0f} & {tout:,.0f}".replace(",", "{,}") + r" \\")
+    head, rows = next(v for k, v in secs.items() if k and k.startswith("NER members"))
+    col = {h: i for i, h in enumerate(head)}
+    body += [r"\midrule", r"\multicolumn{7}{l}{\emph{NER models: once per dataset, shared by all pipelines}} \\[1pt]"]
+    for r in rows:
+        gpu = "cuda" in r[col["device"]]
+        h = float(r[col["hours"]].replace(",", ""))
+        spw = float(r[col["s per 1,000 words"]].replace(",", ""))
+        body.append(f"{MEMBER_NAME.get(r[0], r[0])} & {'GPU' if gpu else 'CPU'} & {h:.1f} & {spw:.1f} & "
+                    f"{f'{h:.1f}' if gpu else '--'} & & \\\\")
+    notes = [r"Descriptive, measured in the final test (all eight test parts); not tested. Hours: wall clock on a "
+             r"shared server, so an upper bound. GPU hours: hours $\times$ GPUs used (two L40S for the LLM, one for "
+             r"an NER model). Tokens per 1{,}000 words of input text, extraction and adjudication together; with "
+             r"them the cost of a hosted model can be priced. The NER models' time adds to the pipeline's once, "
+             r"whatever the LLM."]
+    if scaled:
+        notes.append(r"\textsuperscript{\textdaggerdbl}\,Continued after an interruption: the extraction time is "
+                     r"scaled from the answers asked in the timed pass.")
+    return table("Final test: run time and tokens.", "tab:cost", "llrrrrr", body, notes)
+
+
 # ── tidy tables for the figure page ─────────────────────────────────────────
 SYS_KIND = {PIPE: ("Pipeline (Gemma 4 31B)", "pipeline"), "LLM alone (with examples)": ("LLM alone, three examples", "llm"),
             **{m: (MEMBER_NAME[m], "ner") for m in MEMBERS}}
@@ -517,6 +564,8 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     tabs = {"tab_baselines": tab_baselines(main_, steps), "tab_published": tab_published(main_),
             "tab_models": tab_models(models), "tab_steps": tab_steps(steps), "tab_members": tab_members(members)}
+    if (SRC / "final_test_cost.md").exists():
+        tabs["tab_cost"] = tab_cost(SRC / "final_test_cost.md")
     for k, v in tabs.items():
         (OUT / f"{k}.tex").write_text(v, encoding="utf-8")
     prov = header_line(SRC / "final_test.md").replace("`", "")
