@@ -271,11 +271,13 @@ def write_text_shards(tag: str, tracks: list[dict], episode_uids: list[str],
     ``SHARD_KINDS``, title, time, office, url, body, lat, lon, LSR source),
     ``hazards`` and ``episodes`` (uid → its ``textref_uid``s). A hazard belongs to
     the year of its convective day, an episode to that of its first hazard; the
-    page loads every year an episode's hazards fall in. Returns the number of
-    distinct texts per kind label, or ``None`` if there are no text tables.
+    page loads every year an episode's hazards fall in. Only texts of drawn hazards
+    and their episodes go into the files. Returns the number of distinct texts per
+    kind label over all links, plus ``"off map"``, the texts linked only to hazards
+    that are not drawn; ``None`` if there are no text tables.
     """
-    linked = official.links(tag, episodes=True)
-    if linked is None:
+    every = official.links(tag, episodes=True)
+    if every is None:
         return None
     year_of = {t["u"]: t["d"][:4] for t in tracks if t["d"]}
     first_day = {}
@@ -284,12 +286,12 @@ def write_text_shards(tag: str, tracks: list[dict], episode_uids: list[str],
             uid = episode_uids[t["ep"]]
             first_day[uid] = min(first_day.get(uid, t["d"]), t["d"])
     year_of.update({uid: day[:4] for uid, day in first_day.items()})
-    linked = linked[linked.target_uid.isin(year_of)].copy()
+    linked = every[every.target_uid.isin(year_of)].copy()
     linked["year"] = linked.target_uid.map(year_of)
     kind_index = {k: i for i, k in enumerate(SHARD_KINDS)}
     # An episode-level event narrative keeps the kind "narrative": the page tells it
     # apart by where it is linked.
-    kind_of = (linked.assign(i=linked.kind.map(kind_index))
+    kind_of = (every.assign(i=every.kind.map(kind_index))
                .drop_duplicates("textref_uid").set_index("textref_uid").i)
     body = official.texts(tag, kind_of.index)
 
@@ -310,9 +312,13 @@ def write_text_shards(tag: str, tracks: list[dict], episode_uids: list[str],
             shard[key] = part.groupby("target_uid").textref_uid.agg(list).to_dict()
         (folder / f"{year}.json").write_text(json.dumps(shard, separators=(",", ":")),
                                              encoding="utf-8")
-    shown = linked[linked.textref_uid.isin(body.index)].drop_duplicates("textref_uid")
-    return {SHARD_KINDS[k]: int(n) for k, n in shown.kind.value_counts()
-            .reindex(list(SHARD_KINDS), fill_value=0).items()}
+    # Totals count every linked text, also those of hazards that are not drawn
+    # (no usable geometry or no convective day); those are reported apart.
+    known = every[every.textref_uid.isin(body.index)].drop_duplicates("textref_uid")
+    totals = {SHARD_KINDS[k]: int(n) for k, n in known.kind.value_counts()
+              .reindex(list(SHARD_KINDS), fill_value=0).items()}
+    totals["off map"] = int((~known.textref_uid.isin(linked.textref_uid)).sum())
+    return totals
 
 
 HTML_TEMPLATE = r"""<!doctype html>
@@ -678,8 +684,10 @@ function textOk(t) {
 function selectedTracks() {
   const i = +slider.value, mode = modeSel.value;
   return DATA.tracks.filter(t => {
-    if (hidden.has(t.e) || hiddenSources.has(t.src) || !textOk(t)) return false;
+    // An open episode shows all its hazards, whatever the filters, so the map
+    // and the panel list the same set.
     if (focus !== null) return focus.members.has(t);
+    if (hidden.has(t.e) || hiddenSources.has(t.src) || !textOk(t)) return false;
     if (step === 'month') {
       if (mode === 'this') return t.m === i;
       if (mode === 'span') return Math.floor(t.m / 12) === Math.floor(i / 12) && t.m <= i;
@@ -1212,8 +1220,10 @@ new MutationObserver(themeChanged).observe(document.documentElement,
   { attributes: true, attributeFilter: ['data-theme'] });
 
 if (DATA.textTotals) {
-  $('text-totals').textContent = 'Official texts linked: ' + Object.entries(DATA.textTotals)
+  const { 'off map': offMap, ...byKind } = DATA.textTotals;
+  $('text-totals').textContent = 'Official texts linked: ' + Object.entries(byKind)
     .filter(([, n]) => n).map(([kind, n]) => n.toLocaleString() + ' × ' + kind).join(' · ')
+    + (offMap ? ' (' + offMap.toLocaleString() + ' of them only to hazards not drawn)' : '')
     + '. Open an episode to read them.';
 }
 sizeCanvas();
