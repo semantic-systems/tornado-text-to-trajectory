@@ -53,6 +53,23 @@ _TZ_OFFSET = {"EST": -5, "CST": -6, "MST": -7, "PST": -8, "AKST": -9, "HST": -10
 # A TOR_OTHER_* pointer names a county, not a row; the continuation row is the
 # one in that office and county whose time is within this of the pointing row.
 CONTINUATION_GAP_S = 1_800.0
+# Among several such rows (a county can hold more than one tornado that half
+# hour), the continuation is the one nearest in space *and* time to where and
+# when this row ends: sqrt(km² + (minutes · CONTINUATION_KM_PER_MIN)²), a
+# minute weighing as the distance a tornado typically moves in it. Storm Events
+# rows of 3 min or more (2010–2025) move a median 0.93 km/min (half between 0.59
+# and 1.29). Any value from 0.5 to 3 km/min gives the same chains; each row's own
+# speed or heading is noisier (1–2 min segments, times to the minute) and no better.
+# Distance alone chained Henryville 2012's Washington County EF4 (ends 20:08 UTC)
+# to a Clark County EF1 0.9 km away beginning 20:30, over its own Clark County
+# segment 1.6 km away beginning 20:09.
+CONTINUATION_KM_PER_MIN = 1.0
+# A pointer names the county the tornado went *into*, but on some last segments
+# the county it came from. The backward reading must be this much nearer to win,
+# so a tornado zigzagging along a county line — whose previous segment there
+# ends exactly where this one begins — still chains forward. Any value from 1 to
+# 10 km gives the same chains on 2010–2025.
+CONTINUATION_BACKWARD_KM = 5.0
 
 # Matching a Storm Events row to a DAT hazard. Both are surveys of the same
 # tornado by the same office, so a correct pair is usually metres apart and
@@ -165,12 +182,42 @@ def _county_key(wfo, state, fips) -> str | None:
     return f"{str(wfo).upper()}|{str(state).upper()}|{int(fips)}"
 
 
+def _km(lat1, lon1, lat2, lon2) -> float:
+    """Distance in km, on a plane with longitude shrunk by cos(latitude)."""
+    return 111.2 * float(np.hypot(lat2 - lat1, (lon2 - lon1) * np.cos(np.radians(lat1))))
+
+
+def _space_time(t: pd.DataFrame, a: int, b: int, km_per_min: float) -> float:
+    """From where and when row ``a`` ends to where and when ``b`` begins, in km
+    of space-time; a row without coordinates is judged on time alone."""
+    minutes = abs((t.begin_utc.iat[b] - t.end_utc.iat[a]) / pd.Timedelta(minutes=1))
+    km = _km(t.END_LAT.iat[a], t.END_LON.iat[a], t.BEGIN_LAT.iat[b], t.BEGIN_LON.iat[b])
+    return float(np.hypot(0.0 if np.isnan(km) else km, minutes * km_per_min))
+
+
+def continuation_cost(t: pd.DataFrame, i: int, j: int,
+                      km_per_min: float = CONTINUATION_KM_PER_MIN,
+                      backward_km: float = CONTINUATION_BACKWARD_KM) -> float:
+    """How far row ``j`` is from continuing row ``i``, in km of space-time.
+
+    Read forward — ``j`` begins where and when ``i`` ends — or, at
+    ``backward_km`` more, backward: ``i`` begins where and when ``j`` ends
+    (a last segment pointing to the county it came from, as 1277258 does in
+    the 2025 Enderlin outbreak). Without the handicap, a tornado zigzagging
+    along a county line (LZK, 30 April 2010) chains back to the segment it
+    came from — 0 km away — instead of on to the next one.
+    """
+    return min(_space_time(t, i, j, km_per_min),
+               _space_time(t, j, i, km_per_min) + backward_km)
+
+
 def chain_segments(t: pd.DataFrame, max_gap_s: float = CONTINUATION_GAP_S) -> pd.Series:
     """Whole-tornado key per row, by following ``TOR_OTHER_*`` pointers.
 
     A pointer gives the office, state and county the tornado continued into.
-    The continuation is the row there whose begin or end lies within
-    ``max_gap_s`` of this row's interval, closest to where this row ends.
+    The candidates are the rows there whose begin or end lies within
+    ``max_gap_s`` of this row's interval; the continuation is the candidate
+    nearest in space and time (:func:`continuation_cost`).
     Unresolved pointers (no such row — usually a timing or coding difference)
     leave the row as its own tornado. The key is the smallest ``EVENT_ID`` of
     the chain, so it is stable across reruns on the same file.
@@ -191,7 +238,7 @@ def chain_segments(t: pd.DataFrame, max_gap_s: float = CONTINUATION_GAP_S) -> pd
     for i in np.nonzero(t.TOR_OTHER_WFO.notna().to_numpy())[0]:
         target = _county_key(t.TOR_OTHER_WFO.iat[i], t.TOR_OTHER_CZ_STATE.iat[i],
                              t.TOR_OTHER_CZ_FIPS.iat[i])
-        best, best_d = None, None
+        best, best_cost = None, None
         for j in rows_at.get(target, []):
             if j == i:
                 continue
@@ -200,10 +247,9 @@ def chain_segments(t: pd.DataFrame, max_gap_s: float = CONTINUATION_GAP_S) -> pd
                       abs((b[j] - b[i]) / np.timedelta64(1, "s")))
             if gap > max_gap_s:
                 continue
-            d = np.hypot(t.BEGIN_LAT.iat[j] - t.END_LAT.iat[i],
-                         t.BEGIN_LON.iat[j] - t.END_LON.iat[i])
-            if best is None or d < best_d:
-                best, best_d = j, d
+            cost = continuation_cost(t, i, j)
+            if best is None or cost < best_cost:
+                best, best_cost = j, cost
         if best is not None:
             uf.union(i, best, "tor_other")
     root = pd.Series([uf.find(i) for i in range(len(t))])
