@@ -654,6 +654,21 @@ footprints** appear from zoom 11, where a polygon is more than a smudge; at stre
 zoom a track can be checked against the roads and towns it crossed. A footprint
 smaller than the simplification tolerance becomes a dot rather than vanishing.
 
+Beside the episode, a panel shows **the official texts linked to it**
+(`official.links`): per tornado its survey statement (PNS section), Storm Events
+narrative, DAT comments and LSRs (each LSR at its best-matching hazard, as
+counted above), and, for the episode as a whole, its Storm Events episode
+narratives and the event narratives whose record matched no hazard. A kind can be
+hidden; clicking a tornado on the map or in the panel highlights it in both. The
+LSRs are drawn where they were reported (filled: survey team; open: spotters,
+public, emergency managers and others), and clicking one opens its text. PNS
+sections that only mention a hazard are not shown. The texts (~45 MB, all public
+domain: NWS and NCEI) are too many for one page, so they go into
+`outputs/hazard_map_texts/<year>.json` next to it, which the page loads when an
+episode is opened; share the folder with the page, and serve both (below). A
+hazard belongs to the year of its convective day, an episode to that of its first
+hazard.
+
 Leaflet 1.9.4 is embedded from the viewer's vendored copy, so the page needs no
 CDN; only the tiles come over the network, from `tile.openstreetmap.org` with the
 required attribution. The tiles are shown in greyscale (inverted in dark mode) so

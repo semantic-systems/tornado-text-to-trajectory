@@ -964,12 +964,16 @@ def official_texts_are_counted_per_hazard() -> None:
                           "link_relation": ["narrative_of", "comment_of", "narrative_of"]}).to_csv(
                 Path(tmp) / "textlinks_records_t.csv")
             table = official.counts("t")
+            linked = official.links("t", episodes=True)
         finally:
             config.PROCESSED_DIR = saved
     assert list(table.columns) == list(official.KINDS)
     assert table.loc["h1"].tolist() == [1, 0, 1, 0, 1], table.loc["h1"].tolist()
     assert table.loc["h2"].tolist() == [0, 1, 0, 1, 0], "an LSR counts for its best match"
     assert "ep" not in table.index, "episode-level narratives are not a hazard's"
+    assert linked.query("target_uid == 'ep'").kind.tolist() == ["narrative"], \
+        "with episodes, a narrative linked only to its episode is kept"
+    assert len(linked) == 6, "one row per text and target"
 
 
 def map_coordinates_match_leaflet() -> None:
