@@ -1,0 +1,1 @@
+{"title": "Change per step, mean of four LLMs", "description": "Mean strict F1 per step and its change to the step before, 99 % paired bootstrap interval, Holm-corrected p.", "fixed": true, "source": {"kind": "file", "url": "/_blob/1793105cbc5613d692e8c06dcafd187a", "name": "fig_step_tests.csv", "format": "csv"}, "updated": {"at": "2026-12-21T11:44:08Z", "by": "Claude"}}

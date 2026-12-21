@@ -1,0 +1,27 @@
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{threeparttable}
+\caption{Final test: what each NER model adds to the vote.}
+\label{tab:members}
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & \multicolumn{4}{c}{News articles: toponyms} & \multicolumn{3}{c}{Reports and tweets: references} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-8}
+ & LGL & GeoVirus & TR-News & GeoWebNews & HumSet-467 & Harvey2017\textsuperscript{\textdagger} & FGLOCTweet\textsuperscript{\textdagger} \\
+\midrule
+Stanza & $-$0.3 & \textbf{$-$0.7} & $-$0.3 & +0.8 & \textbf{$-$0.8} & $-$0.0 & +1.0 \\
+ & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.5, +0.0} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.3, $-$0.2} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.0, +0.2} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.6, +2.9} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.0, $-$0.5} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.7, +1.7} & \multicolumn{1}{r}{\scriptsize\color{ci}+0.1, +2.0} \\[1pt]
+Flair (CoNLL) & +0.3 & +0.3 & +0.4 & \textbf{+2.3} & \textbf{$-$0.9} & $-$0.6 & \textbf{+1.9} \\
+ & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.0, +0.6} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.1, +0.7} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.3, +1.2} & \multicolumn{1}{r}{\scriptsize\color{ci}+0.8, +4.0} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.1, $-$0.6} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$2.1, +0.7} & \multicolumn{1}{r}{\scriptsize\color{ci}+0.9, +3.0} \\[1pt]
+GazPNE2 & $-$0.1 & \textbf{$-$0.7} & +0.1 & $-$1.2 & \textbf{$-$0.7} & +0.9 & \textbf{+1.4} \\
+ & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.4, +0.2} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.3, $-$0.2} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.4, +0.6} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$3.4, +0.6} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$1.0, $-$0.5} & \multicolumn{1}{r}{\scriptsize\color{ci}$-$0.8, +2.7} & \multicolumn{1}{r}{\scriptsize\color{ci}+0.4, +2.5} \\[1pt]
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\scriptsize
+\item[] Contribution of each NER model to the vote: strict F1 of the full vote minus the vote without it (Gemma 4 31B, without the adjudicator), with 95\,\% interval. Positive: the model helps. Bold: significant (McNemar, Holm-corrected within this family, $\alpha = 0.01$). Flair (OntoNotes) is not a member of the vote. GANDR is left out: no NER model changes it.
+\item[] \textsuperscript{\textdagger}\,Our own seeded split.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+\vspace{14pt}

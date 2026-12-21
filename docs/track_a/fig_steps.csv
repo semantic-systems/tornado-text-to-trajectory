@@ -1,0 +1,225 @@
+key,dataset,dataset_name,step_no,step,model,f1
+lgl|0|gemma-4-31b,lgl,LGL,0,no examples,Gemma 4 31B,77.5
+lgl|0|qwen3.8-27b,lgl,LGL,0,no examples,Qwen3.8-27B,79.2
+lgl|0|gemma-4-26b-a4b,lgl,LGL,0,no examples,Gemma 4 26B-A4B,71.8
+lgl|0|gemma-4-e4b,lgl,LGL,0,no examples,Gemma 4 E4B,59.0
+lgl|1|gemma-4-31b,lgl,LGL,1,+ examples,Gemma 4 31B,80.6
+lgl|1|qwen3.8-27b,lgl,LGL,1,+ examples,Qwen3.8-27B,79.0
+lgl|1|gemma-4-26b-a4b,lgl,LGL,1,+ examples,Gemma 4 26B-A4B,76.1
+lgl|1|gemma-4-e4b,lgl,LGL,1,+ examples,Gemma 4 E4B,61.5
+lgl|2|gemma-4-31b,lgl,LGL,2,+ trim,Gemma 4 31B,81.8
+lgl|2|qwen3.8-27b,lgl,LGL,2,+ trim,Qwen3.8-27B,79.7
+lgl|2|gemma-4-26b-a4b,lgl,LGL,2,+ trim,Gemma 4 26B-A4B,76.8
+lgl|2|gemma-4-e4b,lgl,LGL,2,+ trim,Gemma 4 E4B,62.3
+lgl|3|gemma-4-31b,lgl,LGL,3,+ no org.,Gemma 4 31B,82.2
+lgl|3|qwen3.8-27b,lgl,LGL,3,+ no org.,Qwen3.8-27B,81.6
+lgl|3|gemma-4-26b-a4b,lgl,LGL,3,+ no org.,Gemma 4 26B-A4B,79.8
+lgl|3|gemma-4-e4b,lgl,LGL,3,+ no org.,Gemma 4 E4B,64.1
+lgl|4|gemma-4-31b,lgl,LGL,4,+ repeats,Gemma 4 31B,82.2
+lgl|4|qwen3.8-27b,lgl,LGL,4,+ repeats,Qwen3.8-27B,81.8
+lgl|4|gemma-4-26b-a4b,lgl,LGL,4,+ repeats,Gemma 4 26B-A4B,81.9
+lgl|4|gemma-4-e4b,lgl,LGL,4,+ repeats,Gemma 4 E4B,71.2
+lgl|5|gemma-4-31b,lgl,LGL,5,+ vote,Gemma 4 31B,81.4
+lgl|5|qwen3.8-27b,lgl,LGL,5,+ vote,Qwen3.8-27B,81.2
+lgl|5|gemma-4-26b-a4b,lgl,LGL,5,+ vote,Gemma 4 26B-A4B,81.4
+lgl|5|gemma-4-e4b,lgl,LGL,5,+ vote,Gemma 4 E4B,73.7
+lgl|6|gemma-4-31b,lgl,LGL,6,+ adjudicator,Gemma 4 31B,82.0
+lgl|6|qwen3.8-27b,lgl,LGL,6,+ adjudicator,Qwen3.8-27B,82.2
+lgl|6|gemma-4-26b-a4b,lgl,LGL,6,+ adjudicator,Gemma 4 26B-A4B,81.8
+lgl|6|gemma-4-e4b,lgl,LGL,6,+ adjudicator,Gemma 4 E4B,75.2
+geovirus|0|gemma-4-31b,geovirus,GeoVirus,0,no examples,Gemma 4 31B,90.5
+geovirus|0|qwen3.8-27b,geovirus,GeoVirus,0,no examples,Qwen3.8-27B,88.9
+geovirus|0|gemma-4-26b-a4b,geovirus,GeoVirus,0,no examples,Gemma 4 26B-A4B,88.7
+geovirus|0|gemma-4-e4b,geovirus,GeoVirus,0,no examples,Gemma 4 E4B,75.2
+geovirus|1|gemma-4-31b,geovirus,GeoVirus,1,+ examples,Gemma 4 31B,92.4
+geovirus|1|qwen3.8-27b,geovirus,GeoVirus,1,+ examples,Qwen3.8-27B,89.1
+geovirus|1|gemma-4-26b-a4b,geovirus,GeoVirus,1,+ examples,Gemma 4 26B-A4B,90.1
+geovirus|1|gemma-4-e4b,geovirus,GeoVirus,1,+ examples,Gemma 4 E4B,81.6
+geovirus|2|gemma-4-31b,geovirus,GeoVirus,2,+ trim,Gemma 4 31B,93.6
+geovirus|2|qwen3.8-27b,geovirus,GeoVirus,2,+ trim,Qwen3.8-27B,90.8
+geovirus|2|gemma-4-26b-a4b,geovirus,GeoVirus,2,+ trim,Gemma 4 26B-A4B,91.0
+geovirus|2|gemma-4-e4b,geovirus,GeoVirus,2,+ trim,Gemma 4 E4B,81.8
+geovirus|3|gemma-4-31b,geovirus,GeoVirus,3,+ no org.,Gemma 4 31B,93.6
+geovirus|3|qwen3.8-27b,geovirus,GeoVirus,3,+ no org.,Qwen3.8-27B,90.9
+geovirus|3|gemma-4-26b-a4b,geovirus,GeoVirus,3,+ no org.,Gemma 4 26B-A4B,92.3
+geovirus|3|gemma-4-e4b,geovirus,GeoVirus,3,+ no org.,Gemma 4 E4B,82.5
+geovirus|4|gemma-4-31b,geovirus,GeoVirus,4,+ repeats,Gemma 4 31B,93.2
+geovirus|4|qwen3.8-27b,geovirus,GeoVirus,4,+ repeats,Qwen3.8-27B,90.7
+geovirus|4|gemma-4-26b-a4b,geovirus,GeoVirus,4,+ repeats,Gemma 4 26B-A4B,92.1
+geovirus|4|gemma-4-e4b,geovirus,GeoVirus,4,+ repeats,Gemma 4 E4B,87.0
+geovirus|5|gemma-4-31b,geovirus,GeoVirus,5,+ vote,Gemma 4 31B,92.5
+geovirus|5|qwen3.8-27b,geovirus,GeoVirus,5,+ vote,Qwen3.8-27B,90.1
+geovirus|5|gemma-4-26b-a4b,geovirus,GeoVirus,5,+ vote,Gemma 4 26B-A4B,91.8
+geovirus|5|gemma-4-e4b,geovirus,GeoVirus,5,+ vote,Gemma 4 E4B,88.8
+geovirus|6|gemma-4-31b,geovirus,GeoVirus,6,+ adjudicator,Gemma 4 31B,92.6
+geovirus|6|qwen3.8-27b,geovirus,GeoVirus,6,+ adjudicator,Qwen3.8-27B,90.4
+geovirus|6|gemma-4-26b-a4b,geovirus,GeoVirus,6,+ adjudicator,Gemma 4 26B-A4B,92.1
+geovirus|6|gemma-4-e4b,geovirus,GeoVirus,6,+ adjudicator,Gemma 4 E4B,89.4
+trnews|0|gemma-4-31b,trnews,TR-News,0,no examples,Gemma 4 31B,86.5
+trnews|0|qwen3.8-27b,trnews,TR-News,0,no examples,Qwen3.8-27B,85.8
+trnews|0|gemma-4-26b-a4b,trnews,TR-News,0,no examples,Gemma 4 26B-A4B,81.0
+trnews|0|gemma-4-e4b,trnews,TR-News,0,no examples,Gemma 4 E4B,66.4
+trnews|1|gemma-4-31b,trnews,TR-News,1,+ examples,Gemma 4 31B,88.6
+trnews|1|qwen3.8-27b,trnews,TR-News,1,+ examples,Qwen3.8-27B,86.4
+trnews|1|gemma-4-26b-a4b,trnews,TR-News,1,+ examples,Gemma 4 26B-A4B,84.0
+trnews|1|gemma-4-e4b,trnews,TR-News,1,+ examples,Gemma 4 E4B,67.6
+trnews|2|gemma-4-31b,trnews,TR-News,2,+ trim,Gemma 4 31B,90.4
+trnews|2|qwen3.8-27b,trnews,TR-News,2,+ trim,Qwen3.8-27B,87.5
+trnews|2|gemma-4-26b-a4b,trnews,TR-News,2,+ trim,Gemma 4 26B-A4B,85.2
+trnews|2|gemma-4-e4b,trnews,TR-News,2,+ trim,Gemma 4 E4B,69.2
+trnews|3|gemma-4-31b,trnews,TR-News,3,+ no org.,Gemma 4 31B,90.5
+trnews|3|qwen3.8-27b,trnews,TR-News,3,+ no org.,Qwen3.8-27B,89.7
+trnews|3|gemma-4-26b-a4b,trnews,TR-News,3,+ no org.,Gemma 4 26B-A4B,87.2
+trnews|3|gemma-4-e4b,trnews,TR-News,3,+ no org.,Gemma 4 E4B,71.2
+trnews|4|gemma-4-31b,trnews,TR-News,4,+ repeats,Gemma 4 31B,90.9
+trnews|4|qwen3.8-27b,trnews,TR-News,4,+ repeats,Qwen3.8-27B,90.2
+trnews|4|gemma-4-26b-a4b,trnews,TR-News,4,+ repeats,Gemma 4 26B-A4B,89.5
+trnews|4|gemma-4-e4b,trnews,TR-News,4,+ repeats,Gemma 4 E4B,79.1
+trnews|5|gemma-4-31b,trnews,TR-News,5,+ vote,Gemma 4 31B,90.5
+trnews|5|qwen3.8-27b,trnews,TR-News,5,+ vote,Qwen3.8-27B,89.8
+trnews|5|gemma-4-26b-a4b,trnews,TR-News,5,+ vote,Gemma 4 26B-A4B,89.5
+trnews|5|gemma-4-e4b,trnews,TR-News,5,+ vote,Gemma 4 E4B,83.2
+trnews|6|gemma-4-31b,trnews,TR-News,6,+ adjudicator,Gemma 4 31B,91.0
+trnews|6|qwen3.8-27b,trnews,TR-News,6,+ adjudicator,Qwen3.8-27B,90.4
+trnews|6|gemma-4-26b-a4b,trnews,TR-News,6,+ adjudicator,Gemma 4 26B-A4B,90.1
+trnews|6|gemma-4-e4b,trnews,TR-News,6,+ adjudicator,Gemma 4 E4B,84.8
+geowebnews|0|gemma-4-31b,geowebnews,GeoWebNews,0,no examples,Gemma 4 31B,86.5
+geowebnews|0|qwen3.8-27b,geowebnews,GeoWebNews,0,no examples,Qwen3.8-27B,85.2
+geowebnews|0|gemma-4-26b-a4b,geowebnews,GeoWebNews,0,no examples,Gemma 4 26B-A4B,81.3
+geowebnews|0|gemma-4-e4b,geowebnews,GeoWebNews,0,no examples,Gemma 4 E4B,66.4
+geowebnews|1|gemma-4-31b,geowebnews,GeoWebNews,1,+ examples,Gemma 4 31B,87.5
+geowebnews|1|qwen3.8-27b,geowebnews,GeoWebNews,1,+ examples,Qwen3.8-27B,88.6
+geowebnews|1|gemma-4-26b-a4b,geowebnews,GeoWebNews,1,+ examples,Gemma 4 26B-A4B,83.7
+geowebnews|1|gemma-4-e4b,geowebnews,GeoWebNews,1,+ examples,Gemma 4 E4B,67.3
+geowebnews|2|gemma-4-31b,geowebnews,GeoWebNews,2,+ trim,Gemma 4 31B,89.8
+geowebnews|2|qwen3.8-27b,geowebnews,GeoWebNews,2,+ trim,Qwen3.8-27B,88.8
+geowebnews|2|gemma-4-26b-a4b,geowebnews,GeoWebNews,2,+ trim,Gemma 4 26B-A4B,84.1
+geowebnews|2|gemma-4-e4b,geowebnews,GeoWebNews,2,+ trim,Gemma 4 E4B,67.5
+geowebnews|3|gemma-4-31b,geowebnews,GeoWebNews,3,+ no org.,Gemma 4 31B,90.3
+geowebnews|3|qwen3.8-27b,geowebnews,GeoWebNews,3,+ no org.,Qwen3.8-27B,90.4
+geowebnews|3|gemma-4-26b-a4b,geowebnews,GeoWebNews,3,+ no org.,Gemma 4 26B-A4B,85.6
+geowebnews|3|gemma-4-e4b,geowebnews,GeoWebNews,3,+ no org.,Gemma 4 E4B,69.7
+geowebnews|4|gemma-4-31b,geowebnews,GeoWebNews,4,+ repeats,Gemma 4 31B,90.5
+geowebnews|4|qwen3.8-27b,geowebnews,GeoWebNews,4,+ repeats,Qwen3.8-27B,90.8
+geowebnews|4|gemma-4-26b-a4b,geowebnews,GeoWebNews,4,+ repeats,Gemma 4 26B-A4B,88.1
+geowebnews|4|gemma-4-e4b,geowebnews,GeoWebNews,4,+ repeats,Gemma 4 E4B,76.8
+geowebnews|5|gemma-4-31b,geowebnews,GeoWebNews,5,+ vote,Gemma 4 31B,90.5
+geowebnews|5|qwen3.8-27b,geowebnews,GeoWebNews,5,+ vote,Qwen3.8-27B,90.8
+geowebnews|5|gemma-4-26b-a4b,geowebnews,GeoWebNews,5,+ vote,Gemma 4 26B-A4B,88.5
+geowebnews|5|gemma-4-e4b,geowebnews,GeoWebNews,5,+ vote,Gemma 4 E4B,79.5
+geowebnews|6|gemma-4-31b,geowebnews,GeoWebNews,6,+ adjudicator,Gemma 4 31B,90.9
+geowebnews|6|qwen3.8-27b,geowebnews,GeoWebNews,6,+ adjudicator,Qwen3.8-27B,91.7
+geowebnews|6|gemma-4-26b-a4b,geowebnews,GeoWebNews,6,+ adjudicator,Gemma 4 26B-A4B,88.7
+geowebnews|6|gemma-4-e4b,geowebnews,GeoWebNews,6,+ adjudicator,Gemma 4 E4B,82.6
+humset467|0|gemma-4-31b,humset467,HumSet-467,0,no examples,Gemma 4 31B,50.3
+humset467|0|qwen3.8-27b,humset467,HumSet-467,0,no examples,Qwen3.8-27B,46.4
+humset467|0|gemma-4-26b-a4b,humset467,HumSet-467,0,no examples,Gemma 4 26B-A4B,51.2
+humset467|0|gemma-4-e4b,humset467,HumSet-467,0,no examples,Gemma 4 E4B,43.7
+humset467|1|gemma-4-31b,humset467,HumSet-467,1,+ examples,Gemma 4 31B,50.4
+humset467|1|qwen3.8-27b,humset467,HumSet-467,1,+ examples,Qwen3.8-27B,47.2
+humset467|1|gemma-4-26b-a4b,humset467,HumSet-467,1,+ examples,Gemma 4 26B-A4B,49.5
+humset467|1|gemma-4-e4b,humset467,HumSet-467,1,+ examples,Gemma 4 E4B,44.2
+humset467|2|gemma-4-31b,humset467,HumSet-467,2,+ trim,Gemma 4 31B,50.5
+humset467|2|qwen3.8-27b,humset467,HumSet-467,2,+ trim,Qwen3.8-27B,47.2
+humset467|2|gemma-4-26b-a4b,humset467,HumSet-467,2,+ trim,Gemma 4 26B-A4B,49.5
+humset467|2|gemma-4-e4b,humset467,HumSet-467,2,+ trim,Gemma 4 E4B,44.2
+humset467|3|gemma-4-31b,humset467,HumSet-467,3,+ no org.,Gemma 4 31B,50.5
+humset467|3|qwen3.8-27b,humset467,HumSet-467,3,+ no org.,Qwen3.8-27B,47.2
+humset467|3|gemma-4-26b-a4b,humset467,HumSet-467,3,+ no org.,Gemma 4 26B-A4B,49.4
+humset467|3|gemma-4-e4b,humset467,HumSet-467,3,+ no org.,Gemma 4 E4B,44.2
+humset467|4|gemma-4-31b,humset467,HumSet-467,4,+ repeats,Gemma 4 31B,50.6
+humset467|4|qwen3.8-27b,humset467,HumSet-467,4,+ repeats,Qwen3.8-27B,47.4
+humset467|4|gemma-4-26b-a4b,humset467,HumSet-467,4,+ repeats,Gemma 4 26B-A4B,50.1
+humset467|4|gemma-4-e4b,humset467,HumSet-467,4,+ repeats,Gemma 4 E4B,49.7
+humset467|5|gemma-4-31b,humset467,HumSet-467,5,+ vote,Gemma 4 31B,49.9
+humset467|5|qwen3.8-27b,humset467,HumSet-467,5,+ vote,Qwen3.8-27B,47.4
+humset467|5|gemma-4-26b-a4b,humset467,HumSet-467,5,+ vote,Gemma 4 26B-A4B,49.2
+humset467|5|gemma-4-e4b,humset467,HumSet-467,5,+ vote,Gemma 4 E4B,49.2
+humset467|6|gemma-4-31b,humset467,HumSet-467,6,+ adjudicator,Gemma 4 31B,49.9
+humset467|6|qwen3.8-27b,humset467,HumSet-467,6,+ adjudicator,Qwen3.8-27B,47.4
+humset467|6|gemma-4-26b-a4b,humset467,HumSet-467,6,+ adjudicator,Gemma 4 26B-A4B,49.1
+humset467|6|gemma-4-e4b,humset467,HumSet-467,6,+ adjudicator,Gemma 4 E4B,49.5
+harvey2017|0|gemma-4-31b,harvey2017,Harvey2017,0,no examples,Gemma 4 31B,81.9
+harvey2017|0|qwen3.8-27b,harvey2017,Harvey2017,0,no examples,Qwen3.8-27B,80.1
+harvey2017|0|gemma-4-26b-a4b,harvey2017,Harvey2017,0,no examples,Gemma 4 26B-A4B,80.1
+harvey2017|0|gemma-4-e4b,harvey2017,Harvey2017,0,no examples,Gemma 4 E4B,65.4
+harvey2017|1|gemma-4-31b,harvey2017,Harvey2017,1,+ examples,Gemma 4 31B,84.6
+harvey2017|1|qwen3.8-27b,harvey2017,Harvey2017,1,+ examples,Qwen3.8-27B,81.5
+harvey2017|1|gemma-4-26b-a4b,harvey2017,Harvey2017,1,+ examples,Gemma 4 26B-A4B,83.7
+harvey2017|1|gemma-4-e4b,harvey2017,Harvey2017,1,+ examples,Gemma 4 E4B,67.5
+harvey2017|2|gemma-4-31b,harvey2017,Harvey2017,2,+ trim,Gemma 4 31B,84.9
+harvey2017|2|qwen3.8-27b,harvey2017,Harvey2017,2,+ trim,Qwen3.8-27B,81.5
+harvey2017|2|gemma-4-26b-a4b,harvey2017,Harvey2017,2,+ trim,Gemma 4 26B-A4B,84.0
+harvey2017|2|gemma-4-e4b,harvey2017,Harvey2017,2,+ trim,Gemma 4 E4B,67.5
+harvey2017|3|gemma-4-31b,harvey2017,Harvey2017,3,+ no org.,Gemma 4 31B,84.9
+harvey2017|3|qwen3.8-27b,harvey2017,Harvey2017,3,+ no org.,Qwen3.8-27B,82.6
+harvey2017|3|gemma-4-26b-a4b,harvey2017,Harvey2017,3,+ no org.,Gemma 4 26B-A4B,84.8
+harvey2017|3|gemma-4-e4b,harvey2017,Harvey2017,3,+ no org.,Gemma 4 E4B,67.9
+harvey2017|4|gemma-4-31b,harvey2017,Harvey2017,4,+ repeats,Gemma 4 31B,84.9
+harvey2017|4|qwen3.8-27b,harvey2017,Harvey2017,4,+ repeats,Qwen3.8-27B,82.5
+harvey2017|4|gemma-4-26b-a4b,harvey2017,Harvey2017,4,+ repeats,Gemma 4 26B-A4B,84.9
+harvey2017|4|gemma-4-e4b,harvey2017,Harvey2017,4,+ repeats,Gemma 4 E4B,67.6
+harvey2017|5|gemma-4-31b,harvey2017,Harvey2017,5,+ vote,Gemma 4 31B,84.0
+harvey2017|5|qwen3.8-27b,harvey2017,Harvey2017,5,+ vote,Qwen3.8-27B,82.0
+harvey2017|5|gemma-4-26b-a4b,harvey2017,Harvey2017,5,+ vote,Gemma 4 26B-A4B,84.0
+harvey2017|5|gemma-4-e4b,harvey2017,Harvey2017,5,+ vote,Gemma 4 E4B,68.0
+harvey2017|6|gemma-4-31b,harvey2017,Harvey2017,6,+ adjudicator,Gemma 4 31B,83.9
+harvey2017|6|qwen3.8-27b,harvey2017,Harvey2017,6,+ adjudicator,Qwen3.8-27B,82.6
+harvey2017|6|gemma-4-26b-a4b,harvey2017,Harvey2017,6,+ adjudicator,Gemma 4 26B-A4B,83.6
+harvey2017|6|gemma-4-e4b,harvey2017,Harvey2017,6,+ adjudicator,Gemma 4 E4B,68.6
+fgloctweet|0|gemma-4-31b,fgloctweet,FGLOCTweet,0,no examples,Gemma 4 31B,79.2
+fgloctweet|0|qwen3.8-27b,fgloctweet,FGLOCTweet,0,no examples,Qwen3.8-27B,76.4
+fgloctweet|0|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,0,no examples,Gemma 4 26B-A4B,77.1
+fgloctweet|0|gemma-4-e4b,fgloctweet,FGLOCTweet,0,no examples,Gemma 4 E4B,69.7
+fgloctweet|1|gemma-4-31b,fgloctweet,FGLOCTweet,1,+ examples,Gemma 4 31B,81.3
+fgloctweet|1|qwen3.8-27b,fgloctweet,FGLOCTweet,1,+ examples,Qwen3.8-27B,77.4
+fgloctweet|1|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,1,+ examples,Gemma 4 26B-A4B,80.8
+fgloctweet|1|gemma-4-e4b,fgloctweet,FGLOCTweet,1,+ examples,Gemma 4 E4B,68.4
+fgloctweet|2|gemma-4-31b,fgloctweet,FGLOCTweet,2,+ trim,Gemma 4 31B,81.3
+fgloctweet|2|qwen3.8-27b,fgloctweet,FGLOCTweet,2,+ trim,Qwen3.8-27B,77.4
+fgloctweet|2|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,2,+ trim,Gemma 4 26B-A4B,80.8
+fgloctweet|2|gemma-4-e4b,fgloctweet,FGLOCTweet,2,+ trim,Gemma 4 E4B,68.4
+fgloctweet|3|gemma-4-31b,fgloctweet,FGLOCTweet,3,+ no org.,Gemma 4 31B,81.2
+fgloctweet|3|qwen3.8-27b,fgloctweet,FGLOCTweet,3,+ no org.,Qwen3.8-27B,78.2
+fgloctweet|3|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,3,+ no org.,Gemma 4 26B-A4B,81.4
+fgloctweet|3|gemma-4-e4b,fgloctweet,FGLOCTweet,3,+ no org.,Gemma 4 E4B,68.9
+fgloctweet|4|gemma-4-31b,fgloctweet,FGLOCTweet,4,+ repeats,Gemma 4 31B,81.3
+fgloctweet|4|qwen3.8-27b,fgloctweet,FGLOCTweet,4,+ repeats,Qwen3.8-27B,78.2
+fgloctweet|4|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,4,+ repeats,Gemma 4 26B-A4B,81.5
+fgloctweet|4|gemma-4-e4b,fgloctweet,FGLOCTweet,4,+ repeats,Gemma 4 E4B,70.1
+fgloctweet|5|gemma-4-31b,fgloctweet,FGLOCTweet,5,+ vote,Gemma 4 31B,83.1
+fgloctweet|5|qwen3.8-27b,fgloctweet,FGLOCTweet,5,+ vote,Qwen3.8-27B,80.6
+fgloctweet|5|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,5,+ vote,Gemma 4 26B-A4B,82.3
+fgloctweet|5|gemma-4-e4b,fgloctweet,FGLOCTweet,5,+ vote,Gemma 4 E4B,74.2
+fgloctweet|6|gemma-4-31b,fgloctweet,FGLOCTweet,6,+ adjudicator,Gemma 4 31B,83.6
+fgloctweet|6|qwen3.8-27b,fgloctweet,FGLOCTweet,6,+ adjudicator,Qwen3.8-27B,81.1
+fgloctweet|6|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,6,+ adjudicator,Gemma 4 26B-A4B,82.2
+fgloctweet|6|gemma-4-e4b,fgloctweet,FGLOCTweet,6,+ adjudicator,Gemma 4 E4B,74.4
+gandr|0|gemma-4-31b,gandr,GANDR,0,no examples,Gemma 4 31B,97.7
+gandr|0|qwen3.8-27b,gandr,GANDR,0,no examples,Qwen3.8-27B,91.0
+gandr|0|gemma-4-26b-a4b,gandr,GANDR,0,no examples,Gemma 4 26B-A4B,96.2
+gandr|0|gemma-4-e4b,gandr,GANDR,0,no examples,Gemma 4 E4B,59.8
+gandr|1|gemma-4-31b,gandr,GANDR,1,+ examples,Gemma 4 31B,98.5
+gandr|1|qwen3.8-27b,gandr,GANDR,1,+ examples,Qwen3.8-27B,93.0
+gandr|1|gemma-4-26b-a4b,gandr,GANDR,1,+ examples,Gemma 4 26B-A4B,96.2
+gandr|1|gemma-4-e4b,gandr,GANDR,1,+ examples,Gemma 4 E4B,65.3
+gandr|2|gemma-4-31b,gandr,GANDR,2,+ trim,Gemma 4 31B,98.5
+gandr|2|qwen3.8-27b,gandr,GANDR,2,+ trim,Qwen3.8-27B,93.0
+gandr|2|gemma-4-26b-a4b,gandr,GANDR,2,+ trim,Gemma 4 26B-A4B,96.2
+gandr|2|gemma-4-e4b,gandr,GANDR,2,+ trim,Gemma 4 E4B,65.3
+gandr|3|gemma-4-31b,gandr,GANDR,3,+ no org.,Gemma 4 31B,98.5
+gandr|3|qwen3.8-27b,gandr,GANDR,3,+ no org.,Qwen3.8-27B,93.0
+gandr|3|gemma-4-26b-a4b,gandr,GANDR,3,+ no org.,Gemma 4 26B-A4B,96.2
+gandr|3|gemma-4-e4b,gandr,GANDR,3,+ no org.,Gemma 4 E4B,65.3
+gandr|4|gemma-4-31b,gandr,GANDR,4,+ repeats,Gemma 4 31B,98.5
+gandr|4|qwen3.8-27b,gandr,GANDR,4,+ repeats,Qwen3.8-27B,93.0
+gandr|4|gemma-4-26b-a4b,gandr,GANDR,4,+ repeats,Gemma 4 26B-A4B,96.2
+gandr|4|gemma-4-e4b,gandr,GANDR,4,+ repeats,Gemma 4 E4B,65.3
+gandr|5|gemma-4-31b,gandr,GANDR,5,+ vote,Gemma 4 31B,98.5
+gandr|5|qwen3.8-27b,gandr,GANDR,5,+ vote,Qwen3.8-27B,93.0
+gandr|5|gemma-4-26b-a4b,gandr,GANDR,5,+ vote,Gemma 4 26B-A4B,96.2
+gandr|5|gemma-4-e4b,gandr,GANDR,5,+ vote,Gemma 4 E4B,65.3
+gandr|6|gemma-4-31b,gandr,GANDR,6,+ adjudicator,Gemma 4 31B,98.5
+gandr|6|qwen3.8-27b,gandr,GANDR,6,+ adjudicator,Qwen3.8-27B,93.0
+gandr|6|gemma-4-26b-a4b,gandr,GANDR,6,+ adjudicator,Gemma 4 26B-A4B,96.2
+gandr|6|gemma-4-e4b,gandr,GANDR,6,+ adjudicator,Gemma 4 E4B,65.3

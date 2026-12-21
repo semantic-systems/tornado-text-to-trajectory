@@ -1,0 +1,171 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="freeform">
+<style>
+.ta { font-family: var(--font-anthropic-sans); color: var(--color-fg); max-width: 1120px; }
+.ta-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cds-gap-md); }
+.ta-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+.ta-sub { margin: var(--cds-gap-xs) 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.ta-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; }
+.ta-seg button { font: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); background-color: transparent; border: 0; padding: 6px 12px; cursor: pointer; }
+.ta-seg button + button { border-left: 1px solid var(--color-border-line); }
+.ta-seg button[aria-pressed="true"] { color: var(--color-bg); background-color: var(--color-fg); }
+.ta-seg button:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -3px; }
+.ta-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); margin-top: var(--cds-gap-lg); }
+.ta-card h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-sm); }
+.ta-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-lg); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0 0 var(--cds-gap-md); padding: 0; list-style: none; }
+.ta-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ta-sw { width: 9px; height: 9px; border-radius: 50%; display: inline-block; box-sizing: border-box; }
+.ta-sw-h { border: 1.5px solid var(--color-fg-muted); background: transparent; }
+.ta-sw-fg { background: var(--color-fg); }
+.ta-sw-line { width: 16px; height: 2px; border-radius: 1px; display: inline-block; }
+.ta-steps-key { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: calc(-1 * var(--cds-gap-sm)) 0 var(--cds-gap-md); }
+.ta-chart { position: relative; min-height: 260px; }
+.ta-chart svg { display: block; overflow: visible; font-family: var(--font-anthropic-sans); }
+.ta-chart text { font-size: var(--cds-font-size-caption); }
+.ta-chart .ta-name { fill: var(--color-fg); }
+.ta-chart .ta-lbl, .ta-chart .ta-axis text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+.ta-chart .ta-group { fill: var(--cds-text-secondary); font-weight: var(--cds-font-weight-medium); }
+.ta-chart .ta-val { fill: var(--color-fg); font-variant-numeric: tabular-nums; }
+.ta-chart .ta-grid { stroke: var(--cds-chart-grid); stroke-width: 1; }
+.ta-chart .ta-zero { stroke: var(--cds-chart-axis); stroke-width: 1; }
+.ta-chart .ta-dot { stroke: var(--color-panel); stroke-width: 2; }
+.ta-chart .ta-dot-h { fill: var(--color-panel); stroke-width: 1.5; }
+.ta-chart .ta-link { stroke: var(--cds-chart-muted); stroke-width: 1.5; }
+.ta-chart .ta-ci { stroke: var(--color-fg); stroke-width: 1.5; stroke-linecap: round; opacity: 0.45; }
+.ta-chart .ta-sig { fill: var(--color-fg); stroke: var(--color-panel); stroke-width: 2; }
+.ta-chart .ta-nsig { fill: var(--color-panel); stroke: var(--color-fg); stroke-width: 1.5; }
+.ta-chart .ta-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ta-chart .ta-cross { stroke: var(--cds-chart-reference); stroke-width: 1; }
+.ta-chart .ta-band { fill: var(--color-fg); fill-opacity: 0; outline: none; }
+.ta-chart .ta-band:hover, .ta-chart .ta-band:focus-visible { fill-opacity: 0.045; }
+.ta-tip { position: absolute; z-index: 2; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 9px; font-size: var(--cds-font-size-caption); color: var(--color-fg); white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.45; }
+.ta-tip .ta-tip-h { font-weight: var(--cds-font-weight-medium); }
+.ta-tip .ta-tip-m { color: var(--cds-text-secondary); }
+.ta-fail { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.ta-numbers { margin-top: var(--cds-gap-md); }
+.ta-numbers summary { cursor: pointer; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.ta-scroll { overflow-x: auto; margin-top: var(--cds-gap-sm); }
+.ta-numbers table { border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.ta-numbers th { text-align: left; font-weight: var(--cds-font-weight-medium); border-bottom: 1px solid var(--color-border-line); padding: 3px 14px 3px 0; white-space: nowrap; }
+.ta-numbers td { padding: 2px 14px 2px 0; white-space: nowrap; }
+.ta-numbers .num { text-align: right; }
+.ta-foot { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-lg); line-height: 1.5; }
+@media print { .ta-card { break-inside: avoid; } .ta-seg { display: none; } }
+</style>
+
+<div class="ta">
+  <header class="ta-head">
+    <div>
+      <h1 class="ta-title">Location reference recognition: final test</h1>
+      <p class="ta-sub">Test parts of eight benchmarks · release recog-v1.1 · each dataset scored under its own place definition</p>
+    </div>
+    <div class="ta-seg" role="group" aria-label="Span matching for the first and third figure">
+      <button type="button" data-measure="strict" aria-pressed="true">Strict F1 · identical span</button>
+      <button type="button" data-measure="relaxed" aria-pressed="false">Relaxed F1 · any overlap</button>
+    </div>
+  </header>
+
+  <section class="ta-card" id="baselines-card" data-embeddable>
+    <h2 id="baselines-h">Pipeline, LLM alone and re-run NER models</h2>
+    <ul class="ta-legend">
+      <li><span class="ta-sw" data-swatch="0"></span>Pipeline (Gemma 4 31B), line = 95 % interval</li>
+      <li><span class="ta-sw" data-swatch="1"></span>LLM alone, three examples</li>
+      <li><span class="ta-sw ta-sw-h"></span>NER models: Stanza, Flair (OntoNotes), Flair (CoNLL), GazPNE2</li>
+    </ul>
+    <div class="ta-chart dash-skeleton" data-draw="baselines" data-source="baselines"></div>
+    <details class="ta-numbers">
+      <summary>Numbers</summary>
+      <div class="ta-scroll">
+        <table data-source="baselines" data-row-key="key">
+          <thead><tr><th data-field="dataset_name">Dataset</th><th data-field="measure">Measure</th><th data-field="system">System</th><th data-field="f1" class="num">F1</th><th data-field="lo" class="num">95 % low</th><th data-field="hi" class="num">95 % high</th><th data-field="vs_pipeline">Difference to pipeline</th></tr></thead>
+          <tbody data-draw="tbl-baselines"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="ta-card" id="published-card" data-embeddable>
+    <h2 id="published-h">Against published results, each under the paper's own counting rule</h2>
+    <ul class="ta-legend">
+      <li><span class="ta-sw ta-sw-h" style="border-color: var(--color-fg)"></span>Published</li>
+      <li><span class="ta-sw" data-swatch="0"></span>Ours, same articles</li>
+      <li><span class="ta-sw ta-sw-h" data-swatch-h="0"></span>Ours, other test articles</li>
+      <li>Right: difference, same articles only</li>
+    </ul>
+    <div class="ta-chart dash-skeleton" data-draw="published" data-source="published"></div>
+    <details class="ta-numbers">
+      <summary>Numbers</summary>
+      <div class="ta-scroll">
+        <table data-source="published" data-row-key="key">
+          <thead><tr><th data-field="dataset_name">Dataset</th><th data-field="source">Source</th><th data-field="system">System</th><th data-field="rule">Counting rule</th><th data-field="same_articles">Same articles</th><th data-field="published" class="num">Published</th><th data-field="ours" class="num">Ours</th><th data-field="diff" class="num">Difference</th></tr></thead>
+          <tbody data-draw="tbl-published"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="ta-card" id="models-card" data-embeddable>
+    <h2 id="models-h">Four LLMs in the same pipeline</h2>
+    <ul class="ta-legend">
+      <li><span class="ta-sw" data-swatch="0"></span>Gemma 4 31B</li>
+      <li><span class="ta-sw" data-swatch="1"></span>Qwen3.8-27B</li>
+      <li><span class="ta-sw" data-swatch="2"></span>Gemma 4 26B-A4B</li>
+      <li><span class="ta-sw" data-swatch="muted"></span>Gemma 4 E4B</li>
+    </ul>
+    <div class="ta-chart dash-skeleton" data-draw="models" data-source="models"></div>
+    <details class="ta-numbers">
+      <summary>Numbers</summary>
+      <div class="ta-scroll">
+        <table data-source="models" data-row-key="key">
+          <thead><tr><th data-field="dataset_name">Dataset</th><th data-field="measure">Measure</th><th data-field="model">LLM</th><th data-field="f1" class="num">F1</th><th data-field="lo" class="num">95 % low</th><th data-field="hi" class="num">95 % high</th><th data-field="vs_gemma_31b">Difference to Gemma 4 31B</th></tr></thead>
+          <tbody data-draw="tbl-models"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="ta-card" id="steps-card" data-embeddable>
+    <h2 id="steps-h">What each step adds</h2>
+    <ul class="ta-legend">
+      <li><span class="ta-sw-line" data-swatch="0"></span>Gemma 4 31B</li>
+      <li><span class="ta-sw-line" data-swatch="1"></span>Qwen3.8-27B</li>
+      <li><span class="ta-sw-line" data-swatch="2"></span>Gemma 4 26B-A4B</li>
+      <li><span class="ta-sw-line" data-swatch="muted"></span>Gemma 4 E4B</li>
+      <li><span class="ta-sw ta-sw-fg"></span>step significant, mean of four LLMs</li>
+      <li><span class="ta-sw ta-sw-h" style="border-color: var(--color-fg)"></span>not significant</li>
+    </ul>
+    <p class="ta-steps-key">0 LLM alone, no examples · 1 + three examples · 2 + names trimmed · 3 + organisations dropped · 4 + repeated names · 5 + vote with NER models · 6 + adjudicator</p>
+    <div class="ta-chart dash-skeleton" data-draw="steps" data-source="steps step_tests" style="min-height: 380px"></div>
+    <details class="ta-numbers">
+      <summary>Numbers</summary>
+      <div class="ta-scroll">
+        <table data-source="step_tests" data-row-key="key">
+          <thead><tr><th data-field="dataset_name">Dataset</th><th data-field="step">Step</th><th data-field="mean_f1" class="num">Mean F1</th><th data-field="diff" class="num">Change</th><th data-field="lo" class="num">99 % low</th><th data-field="hi" class="num">99 % high</th><th data-field="p_holm" class="num">p (Holm)</th><th data-field="significant">Significant</th></tr></thead>
+          <tbody data-draw="tbl-steps"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <section class="ta-card" id="members-card" data-embeddable>
+    <h2 id="members-h">What each NER model adds to the vote</h2>
+    <ul class="ta-legend">
+      <li><span class="ta-sw ta-sw-fg"></span>significant</li>
+      <li><span class="ta-sw ta-sw-h" style="border-color: var(--color-fg)"></span>not significant</li>
+      <li>Line: 95 % interval · Gemma 4 31B, before the adjudicator</li>
+    </ul>
+    <div class="ta-chart dash-skeleton" data-draw="members" data-source="members"></div>
+    <details class="ta-numbers">
+      <summary>Numbers</summary>
+      <div class="ta-scroll">
+        <table data-source="members" data-row-key="key">
+          <thead><tr><th data-field="dataset_name">Dataset</th><th data-field="member">NER model</th><th data-field="diff" class="num">Change</th><th data-field="lo" class="num">95 % low</th><th data-field="hi" class="num">95 % high</th><th data-field="significant">Significant</th></tr></thead>
+          <tbody data-draw="tbl-members"></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <p class="ta-foot">Intervals: bootstrap over articles. Significance: McNemar on mention-level decisions (steps: paired bootstrap), Holm-corrected, α = 0.01. GANDR: share of the one annotated description found. † Our own seeded split; GANDR was generated by Gemma 3 27B. Published scores are shown, not tested. Source: final-test tables of 66_score_locref.py, 21 Dec 2026, git 9d1eed2.</p>
+</div>
+<script src="ta.js"></script>

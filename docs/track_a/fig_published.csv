@@ -1,0 +1,15 @@
+key,dataset,dataset_name,source,system,rule,same_articles,published,ours,diff
+p00,lgl,LGL,Wang & Hu 2019,DBpedia Spotlight,EUPEG,yes,71.3,82.0,10.7
+p01,lgl,LGL,Hu et al. 2023a,"Flair (OntoNotes), best of 27",survey,yes,75.5,85.3,9.8
+p02,geovirus,GeoVirus,Hu et al. 2023a,"Flair (CoNLL), best of 27",survey,yes,93.1,93.2,0.1
+p03,trnews,TR-News,Wang & Hu 2019,TopoCluster,EUPEG,yes,79.0,91.0,12.0
+p04,trnews,TR-News,Hu et al. 2023a,"Flair (OntoNotes), best of 27",survey,yes,82.3,92.6,10.3
+p05,geowebnews,GeoWebNews,Wang & Hu 2019,Stanford NER,EUPEG,no,73.9,90.9,
+p06,geowebnews,GeoWebNews,Gritta et al. 2020,"NCRF++, trained on it",not stated,no,88.6,,
+p07,geowebnews,GeoWebNews,Li et al. 2023,"GeoLM, trained on it",strict,no,83.9,90.9,
+p08,geowebnews,GeoWebNews,GeoReasoner 2024,"GeoReasoner, trained on it",strict,no,85.2,90.9,
+p09,humset467,HumSet-467,Cafferata et al. 2026,GPT-4o,exact,yes,84.0,77.2,-6.8
+p10,humset467,HumSet-467,Cafferata et al. 2026,GPT-4o,partial,yes,88.0,92.3,4.3
+p11,humset467,HumSet-467,Cafferata et al. 2026,"spaCy trf, fine-tuned",exact,yes,84.0,77.2,-6.8
+p12,humset467,HumSet-467,Cafferata et al. 2026,"spaCy trf, fine-tuned",partial,yes,94.0,92.3,-1.7
+p13,harvey2017,Harvey2017,Hu et al. 2023b,"Geo-GPT-4, 22 examples",strict,no,69.5,83.9,

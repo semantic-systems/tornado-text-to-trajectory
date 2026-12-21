@@ -884,6 +884,34 @@ for every article, so the development data cannot show whether a model uses the 
       manifests hold the times), and a re-run of a newer published LLM method. Any of these is reported as an
       analysis after the test (decision 35).
 
+38. **Error analysis of HumSet-467, after the test (21 Dec 2026, asked for by Kai).** Descriptive; it changes no
+    score and tests nothing. `scripts/66e_error_analysis.py` reads the stored outputs of the final-test run
+    (Gemma 4 31B) and reproduces the test scores (strict 49.9, Cafferata exact 77.2). Report
+    `outputs/locref/errors_humset467.md`; a seeded sample of 200 errors (100 extra, 60 incomplete, 40 missed) was
+    coded by Claude alone, not by a person (`errors_humset467_codes.md`; Kai decided a human coding is kept for the
+    tornado news, Track B). Shares from the sample are rough (±10 points).
+    - *Strict F1 on HumSet measures mostly lists.* 1,680 of the 7,745 gold spans (22 %) are lists the gold keeps as
+      one span ("Mali, Niger and Burkina Faso"); we return each name, 5,269 pieces. Cafferata et al.'s rule merges
+      adjacent predictions first, so it is the fairer reading for this dataset.
+    - *The gap to Cafferata et al. (77.2 vs 84.0) is mostly span boundaries.* Under their exact rule: 6,159 right
+      tags, 1,211 incomplete (counted as a false positive and a false negative), 906 extra, 320 missed. F1 if one
+      kind were gone: incomplete 92.3, extra 81.8, the found-but-labelled-associative misses 79.3. In the sample of
+      incomplete tags, the gold adds a type word in 25 of 60 ("Yobe state", "city of Goma"), our span is longer in
+      16 ("Al Hudaydah hub area", "40 km south of Misrata"), the gold keeps a list or a wider phrase in 14. HumSet
+      is not consistent here: it keeps "state" and "district" but leaves out "area", "hub" and "zone".
+    - *Extra tags* (sample of 100): 46 are literal places the gold leaves out (16 of them vague: "the north",
+      "northern governorates"), 26 are report titles, headers, URLs or citations, 16 are parts of organisation or
+      event names or no place, 12 are countries as donors or governments. For 29 % of all extra tags the same name
+      is gold elsewhere in the article.
+    - *Missed gold*: 289 of 320 were found and accepted but labelled associative. In the sample of 40, our label
+      is wrong in 14 ("cases in Bangladesh"), defensible in 20 (country headings, report titles, fund names), and
+      only 3 are places the vote rejected.
+    - *NER members*: names accepted with no LLM vote are mostly wrong (462 strict predictions, 12 % right; under
+      Cafferata's rule 298 tags, 19 % right; LLM and NER together 75 %). Under Cafferata's rule the LLM alone
+      scores 78.7, above the pipeline's 77.2 (not tested).
+    - *For the paper*: HumSet's place definition differs from ours in span extent (type words, lists) and in usage
+      (titles and headings count as literal); most of the gap is this definition, not missed places.
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result

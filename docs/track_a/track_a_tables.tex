@@ -1,0 +1,30 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=20mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{libertinus}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf,skip=4pt,justification=raggedright,singlelinecheck=false]{caption}
+\definecolor{ci}{gray}{0.40}
+\setlength{\tabcolsep}{4pt}
+\pagestyle{empty}
+\begin{document}
+\input{tab_baselines}
+\input{tab_published}
+\input{tab_models}
+\input{tab_steps}
+\input{tab_members}
+\vfill
+\noindent\begin{minipage}{\linewidth}\scriptsize\raggedright
+\textbf{Sources.} Wang \& Hu 2019: EUPEG, doi:10.1145/3356991.3365470.
+Hu et al.\ 2023a: location reference recognition survey, doi:10.1145/3625819; per-dataset scores from its results workbook (footnote 56).
+Hu et al.\ 2023b: Geo-GPT, doi:10.1080/13658816.2023.2266495, Table 3.
+Gritta et al.\ 2020: arXiv:1810.12368, Table 3.
+Li et al.\ 2023: GeoLM, arXiv:2310.14478, Table 1.
+GeoReasoner 2024: arXiv:2408.11366, Table 1.
+Cafferata et al.\ 2026: arXiv:2602.08872, Table 1.\par\smallskip
+\textbf{Our numbers.} Final test of release recog-v1.1, tables of scripts/66\_score\_locref.py final; written 2026-12-21 11:25 UTC · configuration sha256 1391f155be11 · recog-v1.1 · git 9d1eed2c62e6.
+\end{minipage}
+\end{document}

@@ -1,0 +1,9 @@
+dataset,name,group,provisional,articles,gold
+lgl,LGL,news,0,588,5088
+geovirus,GeoVirus,news,0,229,2170
+trnews,TR-News,news,0,118,1317
+geowebnews,GeoWebNews,news,0,40,485
+humset467,HumSet-467,refs,0,467,7745
+harvey2017,Harvey2017,refs,1,200,350
+fgloctweet,FGLOCTweet,refs,1,1868,1175
+gandr,GANDR,desc,1,400,398

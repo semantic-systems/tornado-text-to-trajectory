@@ -1,0 +1,3795 @@
+{
+ "provenance": "Written 2026-12-21 11:25 UTC · configuration sha256 1391f155be11 · recog-v1.1 · git 9d1eed2c62e6",
+ "datasets": [
+  {
+   "id": "lgl",
+   "name": "LGL",
+   "group": "news",
+   "provisional": false,
+   "articles": 588,
+   "gold": 5088
+  },
+  {
+   "id": "geovirus",
+   "name": "GeoVirus",
+   "group": "news",
+   "provisional": false,
+   "articles": 229,
+   "gold": 2170
+  },
+  {
+   "id": "trnews",
+   "name": "TR-News",
+   "group": "news",
+   "provisional": false,
+   "articles": 118,
+   "gold": 1317
+  },
+  {
+   "id": "geowebnews",
+   "name": "GeoWebNews",
+   "group": "news",
+   "provisional": false,
+   "articles": 40,
+   "gold": 485
+  },
+  {
+   "id": "humset467",
+   "name": "HumSet-467",
+   "group": "refs",
+   "provisional": false,
+   "articles": 467,
+   "gold": 7745
+  },
+  {
+   "id": "harvey2017",
+   "name": "Harvey2017",
+   "group": "refs",
+   "provisional": true,
+   "articles": 200,
+   "gold": 350
+  },
+  {
+   "id": "fgloctweet",
+   "name": "FGLOCTweet",
+   "group": "refs",
+   "provisional": true,
+   "articles": 1868,
+   "gold": 1175
+  },
+  {
+   "id": "gandr",
+   "name": "GANDR",
+   "group": "desc",
+   "provisional": true,
+   "articles": 400,
+   "gold": 398
+  }
+ ],
+ "baselines": {
+  "strict": {
+   "lgl": {
+    "pipeline (gemma-4-31b)": {
+     "v": 82.0,
+     "lo": 80.3,
+     "hi": 83.6
+    },
+    "LLM alone (with examples)": {
+     "v": 80.6,
+     "lo": 79.0,
+     "hi": 82.1
+    },
+    "stanza": {
+     "v": 67.6,
+     "lo": 65.9,
+     "hi": 69.3
+    },
+    "flair_ontonotes": {
+     "v": 71.3,
+     "lo": 69.6,
+     "hi": 72.9
+    },
+    "flair_conll": {
+     "v": 74.2,
+     "lo": 72.6,
+     "hi": 75.8
+    },
+    "gazpne2": {
+     "v": 63.8,
+     "lo": 62.0,
+     "hi": 65.5
+    }
+   },
+   "geovirus": {
+    "pipeline (gemma-4-31b)": {
+     "v": 92.6,
+     "lo": 91.2,
+     "hi": 94.0
+    },
+    "LLM alone (with examples)": {
+     "v": 92.4,
+     "lo": 91.3,
+     "hi": 93.5
+    },
+    "stanza": {
+     "v": 84.5,
+     "lo": 82.8,
+     "hi": 86.2
+    },
+    "flair_ontonotes": {
+     "v": 89.4,
+     "lo": 88.1,
+     "hi": 90.7
+    },
+    "flair_conll": {
+     "v": 94.6,
+     "lo": 93.5,
+     "hi": 95.5
+    },
+    "gazpne2": {
+     "v": 78.5,
+     "lo": 75.9,
+     "hi": 81.0
+    }
+   },
+   "trnews": {
+    "pipeline (gemma-4-31b)": {
+     "v": 91.0,
+     "lo": 89.0,
+     "hi": 92.7
+    },
+    "LLM alone (with examples)": {
+     "v": 88.6,
+     "lo": 86.3,
+     "hi": 90.6
+    },
+    "stanza": {
+     "v": 75.6,
+     "lo": 72.5,
+     "hi": 78.5
+    },
+    "flair_ontonotes": {
+     "v": 80.7,
+     "lo": 78.0,
+     "hi": 83.1
+    },
+    "flair_conll": {
+     "v": 82.5,
+     "lo": 80.0,
+     "hi": 84.9
+    },
+    "gazpne2": {
+     "v": 71.7,
+     "lo": 68.5,
+     "hi": 74.8
+    }
+   },
+   "geowebnews": {
+    "pipeline (gemma-4-31b)": {
+     "v": 90.9,
+     "lo": 86.5,
+     "hi": 94.5
+    },
+    "LLM alone (with examples)": {
+     "v": 87.5,
+     "lo": 83.2,
+     "hi": 91.5
+    },
+    "stanza": {
+     "v": 69.6,
+     "lo": 63.4,
+     "hi": 75.6
+    },
+    "flair_ontonotes": {
+     "v": 76.4,
+     "lo": 71.4,
+     "hi": 81.1
+    },
+    "flair_conll": {
+     "v": 78.9,
+     "lo": 72.9,
+     "hi": 84.0
+    },
+    "gazpne2": {
+     "v": 67.3,
+     "lo": 61.4,
+     "hi": 73.2
+    }
+   },
+   "humset467": {
+    "pipeline (gemma-4-31b)": {
+     "v": 49.9,
+     "lo": 48.1,
+     "hi": 51.8
+    },
+    "LLM alone (with examples)": {
+     "v": 50.0,
+     "lo": 48.2,
+     "hi": 51.8
+    },
+    "stanza": {
+     "v": 46.0,
+     "lo": 44.2,
+     "hi": 47.7
+    },
+    "flair_ontonotes": {
+     "v": 46.4,
+     "lo": 44.4,
+     "hi": 48.4
+    },
+    "flair_conll": {
+     "v": 43.5,
+     "lo": 41.6,
+     "hi": 45.5
+    },
+    "gazpne2": {
+     "v": 41.8,
+     "lo": 40.2,
+     "hi": 43.5
+    }
+   },
+   "harvey2017": {
+    "pipeline (gemma-4-31b)": {
+     "v": 83.9,
+     "lo": 80.1,
+     "hi": 87.4
+    },
+    "LLM alone (with examples)": {
+     "v": 84.6,
+     "lo": 80.8,
+     "hi": 88.1
+    },
+    "stanza": {
+     "v": 57.7,
+     "lo": 51.8,
+     "hi": 63.3
+    },
+    "flair_ontonotes": {
+     "v": 53.5,
+     "lo": 47.7,
+     "hi": 58.9
+    },
+    "flair_conll": {
+     "v": 54.2,
+     "lo": 48.5,
+     "hi": 59.7
+    },
+    "gazpne2": {
+     "v": 59.8,
+     "lo": 54.2,
+     "hi": 65.3
+    }
+   },
+   "fgloctweet": {
+    "pipeline (gemma-4-31b)": {
+     "v": 83.6,
+     "lo": 81.5,
+     "hi": 85.6
+    },
+    "LLM alone (with examples)": {
+     "v": 81.3,
+     "lo": 78.9,
+     "hi": 83.5
+    },
+    "stanza": {
+     "v": 60.6,
+     "lo": 57.4,
+     "hi": 63.8
+    },
+    "flair_ontonotes": {
+     "v": 68.9,
+     "lo": 66.0,
+     "hi": 71.8
+    },
+    "flair_conll": {
+     "v": 70.6,
+     "lo": 67.8,
+     "hi": 73.3
+    },
+    "gazpne2": {
+     "v": 69.9,
+     "lo": 67.2,
+     "hi": 72.5
+    }
+   },
+   "gandr": {
+    "pipeline (gemma-4-31b)": {
+     "v": 98.5,
+     "lo": 97.2,
+     "hi": 99.5
+    },
+    "LLM alone (with examples)": {
+     "v": 98.5,
+     "lo": 97.2,
+     "hi": 99.5
+    }
+   }
+  },
+  "relaxed": {
+   "lgl": {
+    "pipeline (gemma-4-31b)": {
+     "v": 89.8,
+     "lo": 88.6,
+     "hi": 91.0
+    },
+    "LLM alone (with examples)": {
+     "v": 89.8,
+     "lo": 88.7,
+     "hi": 90.9
+    },
+    "stanza": {
+     "v": 78.1,
+     "lo": 76.6,
+     "hi": 79.5
+    },
+    "flair_ontonotes": {
+     "v": 80.5,
+     "lo": 79.1,
+     "hi": 81.9
+    },
+    "flair_conll": {
+     "v": 81.1,
+     "lo": 79.7,
+     "hi": 82.5
+    },
+    "gazpne2": {
+     "v": 80.5,
+     "lo": 79.1,
+     "hi": 81.9
+    }
+   },
+   "geovirus": {
+    "pipeline (gemma-4-31b)": {
+     "v": 93.9,
+     "lo": 92.6,
+     "hi": 95.0
+    },
+    "LLM alone (with examples)": {
+     "v": 95.1,
+     "lo": 94.1,
+     "hi": 95.9
+    },
+    "stanza": {
+     "v": 92.4,
+     "lo": 91.0,
+     "hi": 93.6
+    },
+    "flair_ontonotes": {
+     "v": 95.9,
+     "lo": 95.0,
+     "hi": 96.8
+    },
+    "flair_conll": {
+     "v": 95.6,
+     "lo": 94.7,
+     "hi": 96.3
+    },
+    "gazpne2": {
+     "v": 87.0,
+     "lo": 85.2,
+     "hi": 88.6
+    }
+   },
+   "trnews": {
+    "pipeline (gemma-4-31b)": {
+     "v": 94.6,
+     "lo": 93.2,
+     "hi": 95.7
+    },
+    "LLM alone (with examples)": {
+     "v": 94.4,
+     "lo": 93.0,
+     "hi": 95.5
+    },
+    "stanza": {
+     "v": 83.4,
+     "lo": 80.7,
+     "hi": 85.9
+    },
+    "flair_ontonotes": {
+     "v": 86.9,
+     "lo": 84.7,
+     "hi": 89.0
+    },
+    "flair_conll": {
+     "v": 86.9,
+     "lo": 84.6,
+     "hi": 89.1
+    },
+    "gazpne2": {
+     "v": 83.3,
+     "lo": 80.1,
+     "hi": 86.3
+    }
+   },
+   "geowebnews": {
+    "pipeline (gemma-4-31b)": {
+     "v": 94.2,
+     "lo": 90.4,
+     "hi": 97.1
+    },
+    "LLM alone (with examples)": {
+     "v": 94.2,
+     "lo": 91.6,
+     "hi": 96.5
+    },
+    "stanza": {
+     "v": 77.6,
+     "lo": 72.3,
+     "hi": 82.6
+    },
+    "flair_ontonotes": {
+     "v": 81.9,
+     "lo": 77.1,
+     "hi": 86.1
+    },
+    "flair_conll": {
+     "v": 80.1,
+     "lo": 74.0,
+     "hi": 85.2
+    },
+    "gazpne2": {
+     "v": 76.8,
+     "lo": 71.8,
+     "hi": 81.5
+    }
+   },
+   "humset467": {
+    "pipeline (gemma-4-31b)": {
+     "v": 74.8,
+     "lo": 73.5,
+     "hi": 76.1
+    },
+    "LLM alone (with examples)": {
+     "v": 74.3,
+     "lo": 73.0,
+     "hi": 75.6
+    },
+    "stanza": {
+     "v": 73.5,
+     "lo": 72.2,
+     "hi": 74.8
+    },
+    "flair_ontonotes": {
+     "v": 74.6,
+     "lo": 73.4,
+     "hi": 75.9
+    },
+    "flair_conll": {
+     "v": 74.1,
+     "lo": 72.8,
+     "hi": 75.4
+    },
+    "gazpne2": {
+     "v": 68.3,
+     "lo": 67.1,
+     "hi": 69.5
+    }
+   },
+   "harvey2017": {
+    "pipeline (gemma-4-31b)": {
+     "v": 90.5,
+     "lo": 88.1,
+     "hi": 92.7
+    },
+    "LLM alone (with examples)": {
+     "v": 91.0,
+     "lo": 88.6,
+     "hi": 93.2
+    },
+    "stanza": {
+     "v": 81.2,
+     "lo": 78.0,
+     "hi": 84.3
+    },
+    "flair_ontonotes": {
+     "v": 78.8,
+     "lo": 75.7,
+     "hi": 81.8
+    },
+    "flair_conll": {
+     "v": 79.6,
+     "lo": 76.3,
+     "hi": 82.8
+    },
+    "gazpne2": {
+     "v": 82.5,
+     "lo": 79.6,
+     "hi": 85.2
+    }
+   },
+   "fgloctweet": {
+    "pipeline (gemma-4-31b)": {
+     "v": 92.5,
+     "lo": 91.3,
+     "hi": 93.6
+    },
+    "LLM alone (with examples)": {
+     "v": 92.6,
+     "lo": 91.4,
+     "hi": 93.7
+    },
+    "stanza": {
+     "v": 75.1,
+     "lo": 72.6,
+     "hi": 77.6
+    },
+    "flair_ontonotes": {
+     "v": 83.6,
+     "lo": 81.7,
+     "hi": 85.5
+    },
+    "flair_conll": {
+     "v": 84.4,
+     "lo": 82.5,
+     "hi": 86.2
+    },
+    "gazpne2": {
+     "v": 84.4,
+     "lo": 82.7,
+     "hi": 86.1
+    }
+   },
+   "gandr": {
+    "pipeline (gemma-4-31b)": {
+     "v": 99.7,
+     "lo": 99.2,
+     "hi": 100.0
+    },
+    "LLM alone (with examples)": {
+     "v": 99.7,
+     "lo": 99.2,
+     "hi": 100.0
+    }
+   }
+  }
+ },
+ "baseline_tests": [
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.5,
+   "lo": 0.3,
+   "hi": 0.8,
+   "p_holm": 2e-09,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.2,
+   "lo": 0.1,
+   "hi": 0.3,
+   "p_holm": 0.00092,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 1.4,
+   "lo": 0.7,
+   "hi": 2.1,
+   "p_holm": 3e-06,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 0.0,
+   "lo": -0.4,
+   "hi": 0.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 14.3,
+   "lo": 12.4,
+   "hi": 16.3,
+   "p_holm": 8.6e-75,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 11.8,
+   "lo": 10.2,
+   "hi": 13.4,
+   "p_holm": 1.4e-59,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 10.7,
+   "lo": 8.8,
+   "hi": 12.5,
+   "p_holm": 7.1e-38,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 9.4,
+   "lo": 7.8,
+   "hi": 10.9,
+   "p_holm": 5.6e-26,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 7.7,
+   "lo": 6.0,
+   "hi": 9.5,
+   "p_holm": 1.2e-18,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 8.7,
+   "lo": 7.2,
+   "hi": 10.3,
+   "p_holm": 4.6e-26,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 18.2,
+   "lo": 16.5,
+   "hi": 19.9,
+   "p_holm": 7.5e-215,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 9.4,
+   "lo": 8.1,
+   "hi": 10.7,
+   "p_holm": 1e-91,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.1,
+   "lo": 0.0,
+   "hi": 0.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.1,
+   "lo": 0.0,
+   "hi": 0.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 0.2,
+   "lo": -1.1,
+   "hi": 1.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": -1.2,
+   "lo": -2.1,
+   "hi": -0.5,
+   "p_holm": 7.1e-08,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 8.1,
+   "lo": 6.3,
+   "hi": 9.9,
+   "p_holm": 9.6e-34,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 1.5,
+   "lo": 0.4,
+   "hi": 2.6,
+   "p_holm": 0.27,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 3.2,
+   "lo": 1.5,
+   "hi": 4.8,
+   "p_holm": 4.7e-06,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": -2.1,
+   "lo": -3.1,
+   "hi": -1.1,
+   "p_holm": 1e-07,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": -2.0,
+   "lo": -3.2,
+   "hi": -0.8,
+   "p_holm": 7.9e-05,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": -1.7,
+   "lo": -2.8,
+   "hi": -0.6,
+   "p_holm": 0.0012,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 14.1,
+   "lo": 12.3,
+   "hi": 16.0,
+   "p_holm": 8.3e-116,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 6.9,
+   "lo": 5.8,
+   "hi": 8.1,
+   "p_holm": 2.2e-52,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.5,
+   "lo": 0.1,
+   "hi": 1.0,
+   "p_holm": 0.1,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.2,
+   "lo": 0.0,
+   "hi": 0.5,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 2.4,
+   "lo": 1.2,
+   "hi": 3.6,
+   "p_holm": 2.6e-06,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 0.2,
+   "lo": -0.2,
+   "hi": 0.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 15.4,
+   "lo": 11.9,
+   "hi": 18.6,
+   "p_holm": 8.4e-38,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 11.2,
+   "lo": 8.3,
+   "hi": 14.0,
+   "p_holm": 1.1e-22,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 10.3,
+   "lo": 7.5,
+   "hi": 12.9,
+   "p_holm": 2.7e-19,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 7.7,
+   "lo": 5.2,
+   "hi": 10.0,
+   "p_holm": 4.8e-11,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 8.4,
+   "lo": 5.7,
+   "hi": 11.0,
+   "p_holm": 6.1e-15,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 7.7,
+   "lo": 5.2,
+   "hi": 10.1,
+   "p_holm": 1.7e-13,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 19.2,
+   "lo": 16.0,
+   "hi": 22.6,
+   "p_holm": 1.4e-66,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 11.3,
+   "lo": 8.3,
+   "hi": 14.4,
+   "p_holm": 3.3e-37,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.4,
+   "lo": 0.0,
+   "hi": 0.9,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.2,
+   "lo": 0.0,
+   "hi": 0.5,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 3.4,
+   "lo": -1.2,
+   "hi": 7.1,
+   "p_holm": 0.022,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": -0.1,
+   "lo": -3.8,
+   "hi": 2.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 21.2,
+   "lo": 16.1,
+   "hi": 26.7,
+   "p_holm": 4.4e-25,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 16.5,
+   "lo": 11.7,
+   "hi": 21.9,
+   "p_holm": 2e-16,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 14.5,
+   "lo": 9.5,
+   "hi": 19.6,
+   "p_holm": 4.4e-12,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 12.3,
+   "lo": 6.9,
+   "hi": 17.8,
+   "p_holm": 3.5e-08,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 11.9,
+   "lo": 5.9,
+   "hi": 18.6,
+   "p_holm": 1e-09,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 14.0,
+   "lo": 8.1,
+   "hi": 20.6,
+   "p_holm": 2.3e-13,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 23.6,
+   "lo": 19.0,
+   "hi": 28.0,
+   "p_holm": 1.5e-35,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 17.3,
+   "lo": 12.5,
+   "hi": 22.3,
+   "p_holm": 1.5e-24,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.1,
+   "lo": -0.1,
+   "hi": 0.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.0,
+   "lo": -0.1,
+   "hi": 0.1,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": -0.1,
+   "lo": -0.4,
+   "hi": 0.3,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 0.5,
+   "lo": 0.3,
+   "hi": 0.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 4.0,
+   "lo": 2.6,
+   "hi": 5.3,
+   "p_holm": 1e-07,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 1.3,
+   "lo": 0.4,
+   "hi": 2.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 3.5,
+   "lo": 2.3,
+   "hi": 4.8,
+   "p_holm": 1.1e-23,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 0.2,
+   "lo": -0.5,
+   "hi": 0.8,
+   "p_holm": 0.25,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 6.4,
+   "lo": 5.1,
+   "hi": 7.7,
+   "p_holm": 2.9e-77,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 0.7,
+   "lo": -0.1,
+   "hi": 1.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 8.1,
+   "lo": 6.7,
+   "hi": 9.4,
+   "p_holm": 1.6e-101,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 6.5,
+   "lo": 5.5,
+   "hi": 7.6,
+   "p_holm": 2.8e-62,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": -0.1,
+   "lo": -0.9,
+   "hi": 0.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.1,
+   "lo": -0.4,
+   "hi": 0.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": -0.7,
+   "lo": -2.4,
+   "hi": 0.8,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": -0.5,
+   "lo": -1.3,
+   "hi": 0.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 26.1,
+   "lo": 20.5,
+   "hi": 32.1,
+   "p_holm": 4.4e-19,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 9.3,
+   "lo": 5.8,
+   "hi": 12.9,
+   "p_holm": 0.053,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 30.4,
+   "lo": 24.5,
+   "hi": 36.4,
+   "p_holm": 4.8e-34,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 11.7,
+   "lo": 8.3,
+   "hi": 15.1,
+   "p_holm": 0.8,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 29.7,
+   "lo": 23.7,
+   "hi": 35.7,
+   "p_holm": 4.8e-34,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 10.8,
+   "lo": 7.5,
+   "hi": 14.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 24.0,
+   "lo": 18.6,
+   "hi": 29.5,
+   "p_holm": 1.1e-24,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 8.0,
+   "lo": 4.9,
+   "hi": 11.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.5,
+   "lo": 0.2,
+   "hi": 1.0,
+   "p_holm": 0.022,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.1,
+   "lo": -0.1,
+   "hi": 0.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 2.4,
+   "lo": 1.1,
+   "hi": 3.7,
+   "p_holm": 1e-05,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": -0.1,
+   "lo": -0.6,
+   "hi": 0.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 23.0,
+   "lo": 20.0,
+   "hi": 25.9,
+   "p_holm": 4.2e-47,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "stanza",
+   "diff": 17.3,
+   "lo": 14.9,
+   "hi": 19.8,
+   "p_holm": 4.2e-27,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 14.7,
+   "lo": 12.1,
+   "hi": 17.3,
+   "p_holm": 6.5e-28,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_ontonotes",
+   "diff": 8.8,
+   "lo": 7.0,
+   "hi": 10.8,
+   "p_holm": 1e-12,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 13.1,
+   "lo": 10.5,
+   "hi": 15.5,
+   "p_holm": 6.6e-26,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "flair_conll",
+   "diff": 8.1,
+   "lo": 6.3,
+   "hi": 9.9,
+   "p_holm": 3e-13,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 13.7,
+   "lo": 11.2,
+   "hi": 16.2,
+   "p_holm": 3.4e-28,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "gazpne2",
+   "diff": 8.0,
+   "lo": 6.4,
+   "hi": 9.7,
+   "p_holm": 6.6e-15,
+   "sig": true
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "without the adjudicator",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "LLM alone (with examples)",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  }
+ ],
+ "published": [
+  {
+   "dataset": "lgl",
+   "paper": "Wang & Hu 2019 (EUPEG)",
+   "system": "DBpedia Spotlight",
+   "rule": "eupeg",
+   "evaluated_on": "whole dataset",
+   "published": 71.3,
+   "ours": 82.0,
+   "diff": 10.7,
+   "same_articles": true
+  },
+  {
+   "dataset": "lgl",
+   "paper": "Hu et al. 2023 (survey)",
+   "system": "Flair NER (Ont) (best of 27 approaches)",
+   "rule": "survey",
+   "evaluated_on": "whole dataset",
+   "published": 75.5,
+   "ours": 85.3,
+   "diff": 9.8,
+   "same_articles": true
+  },
+  {
+   "dataset": "geovirus",
+   "paper": "Hu et al. 2023 (survey)",
+   "system": "Flair NER (best of 27 approaches)",
+   "rule": "survey",
+   "evaluated_on": "whole dataset",
+   "published": 93.1,
+   "ours": 93.2,
+   "diff": 0.1,
+   "same_articles": true
+  },
+  {
+   "dataset": "trnews",
+   "paper": "Wang & Hu 2019 (EUPEG)",
+   "system": "TopoCluster",
+   "rule": "eupeg",
+   "evaluated_on": "whole dataset",
+   "published": 79.0,
+   "ours": 91.0,
+   "diff": 12.0,
+   "same_articles": true
+  },
+  {
+   "dataset": "trnews",
+   "paper": "Hu et al. 2023 (survey)",
+   "system": "Flair NER (Ont) (best of 27 approaches)",
+   "rule": "survey",
+   "evaluated_on": "whole dataset",
+   "published": 82.3,
+   "ours": 92.6,
+   "diff": 10.3,
+   "same_articles": true
+  },
+  {
+   "dataset": "geowebnews",
+   "paper": "Wang & Hu 2019 (EUPEG)",
+   "system": "StanfordNER",
+   "rule": "eupeg",
+   "evaluated_on": "whole dataset",
+   "published": 73.9,
+   "ours": 90.9,
+   "diff": null,
+   "same_articles": false
+  },
+  {
+   "dataset": "geowebnews",
+   "paper": "Gritta et al. 2020",
+   "system": "NCRF++, trained on GeoWebNews",
+   "rule": "not stated",
+   "evaluated_on": "all 200 articles, five-fold cross-validation",
+   "published": 88.6,
+   "ours": null,
+   "diff": null,
+   "same_articles": false
+  },
+  {
+   "dataset": "geowebnews",
+   "paper": "Li et al. 2023",
+   "system": "GeoLM, trained on GeoWebNews",
+   "rule": "strict",
+   "evaluated_on": "20 % of the articles, only names with coordinates",
+   "published": 83.9,
+   "ours": 90.9,
+   "diff": null,
+   "same_articles": false
+  },
+  {
+   "dataset": "geowebnews",
+   "paper": "GeoReasoner (CIKM 2024)",
+   "system": "GeoReasoner, trained on GeoWebNews",
+   "rule": "strict",
+   "evaluated_on": "split not stated, only names with coordinates",
+   "published": 85.2,
+   "ours": 90.9,
+   "diff": null,
+   "same_articles": false
+  },
+  {
+   "dataset": "humset467",
+   "paper": "Cafferata et al. 2026",
+   "system": "GPT 4o JSON",
+   "rule": "cafferata_exact",
+   "evaluated_on": "whole dataset",
+   "published": 84.0,
+   "ours": 77.2,
+   "diff": -6.8,
+   "same_articles": true
+  },
+  {
+   "dataset": "humset467",
+   "paper": "Cafferata et al. 2026",
+   "system": "GPT 4o JSON",
+   "rule": "cafferata_partial",
+   "evaluated_on": "whole dataset",
+   "published": 88.0,
+   "ours": 92.3,
+   "diff": 4.3,
+   "same_articles": true
+  },
+  {
+   "dataset": "humset467",
+   "paper": "Cafferata et al. 2026",
+   "system": "SpaCy TRF tuned",
+   "rule": "cafferata_exact",
+   "evaluated_on": "whole dataset",
+   "published": 84.0,
+   "ours": 77.2,
+   "diff": -6.8,
+   "same_articles": true
+  },
+  {
+   "dataset": "humset467",
+   "paper": "Cafferata et al. 2026",
+   "system": "SpaCy TRF tuned",
+   "rule": "cafferata_partial",
+   "evaluated_on": "whole dataset",
+   "published": 94.0,
+   "ours": 92.3,
+   "diff": -1.7,
+   "same_articles": true
+  },
+  {
+   "dataset": "harvey2017",
+   "paper": "Hu et al. 2023 (Geo-GPT)",
+   "system": "Geo-GPT-4, 22 examples",
+   "rule": "strict",
+   "evaluated_on": "978 of the 1,000 tweets (all but the 22 prompt examples)",
+   "published": 69.5,
+   "ours": 83.9,
+   "diff": null,
+   "same_articles": false
+  }
+ ],
+ "models": {
+  "strict": {
+   "lgl": {
+    "gemma-4-31b": {
+     "v": 82.0,
+     "lo": 80.3,
+     "hi": 83.6
+    },
+    "qwen3.8-27b": {
+     "v": 82.2,
+     "lo": 80.6,
+     "hi": 83.7
+    },
+    "gemma-4-26b-a4b": {
+     "v": 81.8,
+     "lo": 80.2,
+     "hi": 83.4
+    },
+    "gemma-4-e4b": {
+     "v": 75.2,
+     "lo": 73.4,
+     "hi": 76.9
+    }
+   },
+   "geovirus": {
+    "gemma-4-31b": {
+     "v": 92.6,
+     "lo": 91.2,
+     "hi": 94.0
+    },
+    "qwen3.8-27b": {
+     "v": 90.4,
+     "lo": 88.7,
+     "hi": 92.0
+    },
+    "gemma-4-26b-a4b": {
+     "v": 92.1,
+     "lo": 90.6,
+     "hi": 93.6
+    },
+    "gemma-4-e4b": {
+     "v": 89.4,
+     "lo": 87.5,
+     "hi": 91.2
+    }
+   },
+   "trnews": {
+    "gemma-4-31b": {
+     "v": 91.0,
+     "lo": 89.0,
+     "hi": 92.7
+    },
+    "qwen3.8-27b": {
+     "v": 90.4,
+     "lo": 88.3,
+     "hi": 92.3
+    },
+    "gemma-4-26b-a4b": {
+     "v": 90.1,
+     "lo": 88.0,
+     "hi": 92.0
+    },
+    "gemma-4-e4b": {
+     "v": 84.8,
+     "lo": 82.1,
+     "hi": 87.4
+    }
+   },
+   "geowebnews": {
+    "gemma-4-31b": {
+     "v": 90.9,
+     "lo": 86.5,
+     "hi": 94.5
+    },
+    "qwen3.8-27b": {
+     "v": 91.7,
+     "lo": 87.7,
+     "hi": 95.1
+    },
+    "gemma-4-26b-a4b": {
+     "v": 88.7,
+     "lo": 84.2,
+     "hi": 92.4
+    },
+    "gemma-4-e4b": {
+     "v": 82.6,
+     "lo": 77.3,
+     "hi": 87.7
+    }
+   },
+   "humset467": {
+    "gemma-4-31b": {
+     "v": 49.9,
+     "lo": 48.1,
+     "hi": 51.8
+    },
+    "qwen3.8-27b": {
+     "v": 47.4,
+     "lo": 45.4,
+     "hi": 49.5
+    },
+    "gemma-4-26b-a4b": {
+     "v": 49.1,
+     "lo": 47.2,
+     "hi": 50.9
+    },
+    "gemma-4-e4b": {
+     "v": 49.5,
+     "lo": 47.7,
+     "hi": 51.3
+    }
+   },
+   "harvey2017": {
+    "gemma-4-31b": {
+     "v": 83.9,
+     "lo": 80.1,
+     "hi": 87.4
+    },
+    "qwen3.8-27b": {
+     "v": 82.6,
+     "lo": 78.4,
+     "hi": 86.3
+    },
+    "gemma-4-26b-a4b": {
+     "v": 83.6,
+     "lo": 79.8,
+     "hi": 87.1
+    },
+    "gemma-4-e4b": {
+     "v": 68.6,
+     "lo": 63.4,
+     "hi": 73.7
+    }
+   },
+   "fgloctweet": {
+    "gemma-4-31b": {
+     "v": 83.6,
+     "lo": 81.5,
+     "hi": 85.6
+    },
+    "qwen3.8-27b": {
+     "v": 81.1,
+     "lo": 78.8,
+     "hi": 83.2
+    },
+    "gemma-4-26b-a4b": {
+     "v": 82.2,
+     "lo": 79.9,
+     "hi": 84.3
+    },
+    "gemma-4-e4b": {
+     "v": 74.4,
+     "lo": 71.7,
+     "hi": 77.1
+    }
+   },
+   "gandr": {
+    "gemma-4-31b": {
+     "v": 98.5,
+     "lo": 97.2,
+     "hi": 99.5
+    },
+    "qwen3.8-27b": {
+     "v": 93.0,
+     "lo": 90.2,
+     "hi": 95.4
+    },
+    "gemma-4-26b-a4b": {
+     "v": 96.2,
+     "lo": 94.2,
+     "hi": 98.0
+    },
+    "gemma-4-e4b": {
+     "v": 65.3,
+     "lo": 60.6,
+     "hi": 69.8
+    }
+   }
+  },
+  "relaxed": {
+   "lgl": {
+    "gemma-4-31b": {
+     "v": 89.8,
+     "lo": 88.6,
+     "hi": 91.0
+    },
+    "qwen3.8-27b": {
+     "v": 88.8,
+     "lo": 87.5,
+     "hi": 89.9
+    },
+    "gemma-4-26b-a4b": {
+     "v": 89.3,
+     "lo": 88.1,
+     "hi": 90.4
+    },
+    "gemma-4-e4b": {
+     "v": 86.5,
+     "lo": 85.2,
+     "hi": 87.8
+    }
+   },
+   "geovirus": {
+    "gemma-4-31b": {
+     "v": 93.9,
+     "lo": 92.6,
+     "hi": 95.0
+    },
+    "qwen3.8-27b": {
+     "v": 92.0,
+     "lo": 90.6,
+     "hi": 93.4
+    },
+    "gemma-4-26b-a4b": {
+     "v": 94.0,
+     "lo": 92.7,
+     "hi": 95.1
+    },
+    "gemma-4-e4b": {
+     "v": 91.8,
+     "lo": 90.4,
+     "hi": 93.2
+    }
+   },
+   "trnews": {
+    "gemma-4-31b": {
+     "v": 94.6,
+     "lo": 93.2,
+     "hi": 95.7
+    },
+    "qwen3.8-27b": {
+     "v": 94.1,
+     "lo": 92.6,
+     "hi": 95.4
+    },
+    "gemma-4-26b-a4b": {
+     "v": 94.2,
+     "lo": 93.0,
+     "hi": 95.2
+    },
+    "gemma-4-e4b": {
+     "v": 91.3,
+     "lo": 89.4,
+     "hi": 93.0
+    }
+   },
+   "geowebnews": {
+    "gemma-4-31b": {
+     "v": 94.2,
+     "lo": 90.4,
+     "hi": 97.1
+    },
+    "qwen3.8-27b": {
+     "v": 95.2,
+     "lo": 92.3,
+     "hi": 97.5
+    },
+    "gemma-4-26b-a4b": {
+     "v": 92.3,
+     "lo": 88.4,
+     "hi": 95.3
+    },
+    "gemma-4-e4b": {
+     "v": 87.3,
+     "lo": 83.3,
+     "hi": 91.4
+    }
+   },
+   "humset467": {
+    "gemma-4-31b": {
+     "v": 74.8,
+     "lo": 73.5,
+     "hi": 76.1
+    },
+    "qwen3.8-27b": {
+     "v": 75.2,
+     "lo": 73.9,
+     "hi": 76.5
+    },
+    "gemma-4-26b-a4b": {
+     "v": 74.3,
+     "lo": 73.0,
+     "hi": 75.6
+    },
+    "gemma-4-e4b": {
+     "v": 73.9,
+     "lo": 72.6,
+     "hi": 75.1
+    }
+   },
+   "harvey2017": {
+    "gemma-4-31b": {
+     "v": 90.5,
+     "lo": 88.1,
+     "hi": 92.7
+    },
+    "qwen3.8-27b": {
+     "v": 91.0,
+     "lo": 88.6,
+     "hi": 93.1
+    },
+    "gemma-4-26b-a4b": {
+     "v": 90.8,
+     "lo": 88.5,
+     "hi": 92.9
+    },
+    "gemma-4-e4b": {
+     "v": 82.2,
+     "lo": 79.1,
+     "hi": 85.3
+    }
+   },
+   "fgloctweet": {
+    "gemma-4-31b": {
+     "v": 92.5,
+     "lo": 91.3,
+     "hi": 93.6
+    },
+    "qwen3.8-27b": {
+     "v": 91.5,
+     "lo": 90.1,
+     "hi": 92.7
+    },
+    "gemma-4-26b-a4b": {
+     "v": 91.2,
+     "lo": 89.9,
+     "hi": 92.4
+    },
+    "gemma-4-e4b": {
+     "v": 85.2,
+     "lo": 83.4,
+     "hi": 87.0
+    }
+   },
+   "gandr": {
+    "gemma-4-31b": {
+     "v": 99.7,
+     "lo": 99.2,
+     "hi": 100.0
+    },
+    "qwen3.8-27b": {
+     "v": 98.5,
+     "lo": 97.2,
+     "hi": 99.5
+    },
+    "gemma-4-26b-a4b": {
+     "v": 99.7,
+     "lo": 99.2,
+     "hi": 100.0
+    },
+    "gemma-4-e4b": {
+     "v": 75.9,
+     "lo": 71.7,
+     "hi": 79.9
+    }
+   }
+  }
+ },
+ "model_tests": [
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": -0.2,
+   "lo": -1.1,
+   "hi": 0.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 1.1,
+   "lo": 0.5,
+   "hi": 1.8,
+   "p_holm": 0.00018,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.1,
+   "lo": -0.7,
+   "hi": 0.9,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.6,
+   "lo": -0.0,
+   "hi": 1.1,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 6.8,
+   "lo": 5.7,
+   "hi": 7.9,
+   "p_holm": 1e-69,
+   "sig": true
+  },
+  {
+   "dataset": "lgl",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 3.3,
+   "lo": 2.5,
+   "hi": 4.2,
+   "p_holm": 3.1e-28,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 2.2,
+   "lo": 1.3,
+   "hi": 3.3,
+   "p_holm": 3.8e-07,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 1.8,
+   "lo": 1.1,
+   "hi": 2.7,
+   "p_holm": 3e-06,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.5,
+   "lo": -0.2,
+   "hi": 1.3,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": -0.1,
+   "lo": -0.8,
+   "hi": 0.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 3.2,
+   "lo": 1.9,
+   "hi": 4.6,
+   "p_holm": 9.6e-13,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 2.0,
+   "lo": 0.9,
+   "hi": 3.2,
+   "p_holm": 4.4e-06,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 0.5,
+   "lo": -0.5,
+   "hi": 1.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 0.5,
+   "lo": -0.2,
+   "hi": 1.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.8,
+   "lo": -0.4,
+   "hi": 2.1,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.4,
+   "lo": -0.5,
+   "hi": 1.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 6.1,
+   "lo": 4.2,
+   "hi": 8.3,
+   "p_holm": 7.1e-20,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 3.3,
+   "lo": 1.9,
+   "hi": 4.8,
+   "p_holm": 1.2e-09,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": -0.8,
+   "lo": -2.4,
+   "hi": 0.5,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": -1.0,
+   "lo": -2.4,
+   "hi": 0.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 2.2,
+   "lo": -0.4,
+   "hi": 5.2,
+   "p_holm": 0.26,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 1.9,
+   "lo": -0.3,
+   "hi": 4.6,
+   "p_holm": 0.071,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 8.3,
+   "lo": 4.1,
+   "hi": 12.5,
+   "p_holm": 7.6e-09,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 6.8,
+   "lo": 3.5,
+   "hi": 10.3,
+   "p_holm": 1.4e-07,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 2.5,
+   "lo": 1.5,
+   "hi": 3.5,
+   "p_holm": 1.9e-15,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": -0.4,
+   "lo": -1.0,
+   "hi": 0.2,
+   "p_holm": 2e-05,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.9,
+   "lo": 0.1,
+   "hi": 1.6,
+   "p_holm": 3.3e-12,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.5,
+   "lo": -0.2,
+   "hi": 1.1,
+   "p_holm": 6.6e-13,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 0.4,
+   "lo": -0.4,
+   "hi": 1.3,
+   "p_holm": 6.8e-13,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 0.9,
+   "lo": 0.2,
+   "hi": 1.6,
+   "p_holm": 5.4e-13,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 1.3,
+   "lo": -1.8,
+   "hi": 4.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": -0.5,
+   "lo": -2.2,
+   "hi": 1.3,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.3,
+   "lo": -2.8,
+   "hi": 3.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": -0.3,
+   "lo": -2.0,
+   "hi": 1.4,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 15.2,
+   "lo": 10.4,
+   "hi": 20.3,
+   "p_holm": 1.1e-14,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 8.2,
+   "lo": 5.4,
+   "hi": 11.1,
+   "p_holm": 0.0055,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 2.5,
+   "lo": 0.9,
+   "hi": 4.3,
+   "p_holm": 0.02,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 1.0,
+   "lo": 0.1,
+   "hi": 2.0,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 1.4,
+   "lo": -0.2,
+   "hi": 3.1,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 1.3,
+   "lo": 0.2,
+   "hi": 2.3,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 9.2,
+   "lo": 6.9,
+   "hi": 11.4,
+   "p_holm": 9.5e-15,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 7.2,
+   "lo": 5.7,
+   "hi": 8.8,
+   "p_holm": 2.7e-13,
+   "sig": true
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 5.5,
+   "lo": 3.0,
+   "hi": 8.1,
+   "p_holm": 0.0019,
+   "sig": true
+  },
+  {
+   "dataset": "gandr",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (qwen3.8-27b)",
+   "diff": 1.3,
+   "lo": 0.0,
+   "hi": 2.5,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 2.3,
+   "lo": 0.5,
+   "hi": 4.3,
+   "p_holm": 0.74,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-26b-a4b)",
+   "diff": 0.0,
+   "lo": -0.8,
+   "hi": 0.8,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 33.2,
+   "lo": 28.6,
+   "hi": 37.9,
+   "p_holm": 5e-28,
+   "sig": true
+  },
+  {
+   "dataset": "gandr",
+   "measure": "relaxed",
+   "a": "pipeline (gemma-4-31b)",
+   "b": "pipeline (gemma-4-e4b)",
+   "diff": 23.9,
+   "lo": 19.7,
+   "hi": 28.1,
+   "p_holm": 6.2e-20,
+   "sig": true
+  }
+ ],
+ "steps": {
+  "lgl": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 77.5,
+     "qwen3.8-27b": 79.2,
+     "gemma-4-26b-a4b": 71.8,
+     "gemma-4-e4b": 59.0
+    },
+    "mean": 71.9,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 80.6,
+     "qwen3.8-27b": 79.0,
+     "gemma-4-26b-a4b": 76.1,
+     "gemma-4-e4b": 61.5
+    },
+    "mean": 74.3,
+    "diff": {
+     "v": 2.4,
+     "lo": 1.7,
+     "hi": 3.2
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 81.8,
+     "qwen3.8-27b": 79.7,
+     "gemma-4-26b-a4b": 76.8,
+     "gemma-4-e4b": 62.3
+    },
+    "mean": 75.1,
+    "diff": {
+     "v": 0.8,
+     "lo": 0.5,
+     "hi": 1.1
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 82.2,
+     "qwen3.8-27b": 81.6,
+     "gemma-4-26b-a4b": 79.8,
+     "gemma-4-e4b": 64.1
+    },
+    "mean": 76.9,
+    "diff": {
+     "v": 1.8,
+     "lo": 1.5,
+     "hi": 2.1
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 82.2,
+     "qwen3.8-27b": 81.8,
+     "gemma-4-26b-a4b": 81.9,
+     "gemma-4-e4b": 71.2
+    },
+    "mean": 79.3,
+    "diff": {
+     "v": 2.4,
+     "lo": 1.7,
+     "hi": 3.1
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 81.4,
+     "qwen3.8-27b": 81.2,
+     "gemma-4-26b-a4b": 81.4,
+     "gemma-4-e4b": 73.7
+    },
+    "mean": 79.4,
+    "diff": {
+     "v": 0.2,
+     "lo": -0.4,
+     "hi": 0.8
+    },
+    "p_holm": 0.5517
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 82.0,
+     "qwen3.8-27b": 82.2,
+     "gemma-4-26b-a4b": 81.8,
+     "gemma-4-e4b": 75.2
+    },
+    "mean": 80.3,
+    "diff": {
+     "v": 0.8,
+     "lo": 0.6,
+     "hi": 1.1
+    },
+    "p_holm": 0.0012
+   }
+  ],
+  "geovirus": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 90.5,
+     "qwen3.8-27b": 88.9,
+     "gemma-4-26b-a4b": 88.7,
+     "gemma-4-e4b": 75.2
+    },
+    "mean": 85.8,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 92.4,
+     "qwen3.8-27b": 89.1,
+     "gemma-4-26b-a4b": 90.1,
+     "gemma-4-e4b": 81.6
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 2.5,
+     "lo": 1.3,
+     "hi": 4.0
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 93.6,
+     "qwen3.8-27b": 90.8,
+     "gemma-4-26b-a4b": 91.0,
+     "gemma-4-e4b": 81.8
+    },
+    "mean": 89.3,
+    "diff": {
+     "v": 1.0,
+     "lo": 0.5,
+     "hi": 1.5
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 93.6,
+     "qwen3.8-27b": 90.9,
+     "gemma-4-26b-a4b": 92.3,
+     "gemma-4-e4b": 82.5
+    },
+    "mean": 89.8,
+    "diff": {
+     "v": 0.6,
+     "lo": 0.3,
+     "hi": 0.9
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 93.2,
+     "qwen3.8-27b": 90.7,
+     "gemma-4-26b-a4b": 92.1,
+     "gemma-4-e4b": 87.0
+    },
+    "mean": 90.8,
+    "diff": {
+     "v": 0.9,
+     "lo": 0.1,
+     "hi": 1.5
+    },
+    "p_holm": 0.008
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 92.5,
+     "qwen3.8-27b": 90.1,
+     "gemma-4-26b-a4b": 91.8,
+     "gemma-4-e4b": 88.8
+    },
+    "mean": 90.8,
+    "diff": {
+     "v": 0.1,
+     "lo": -0.8,
+     "hi": 0.8
+    },
+    "p_holm": 0.8247
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 92.6,
+     "qwen3.8-27b": 90.4,
+     "gemma-4-26b-a4b": 92.1,
+     "gemma-4-e4b": 89.4
+    },
+    "mean": 91.1,
+    "diff": {
+     "v": 0.3,
+     "lo": 0.1,
+     "hi": 0.6
+    },
+    "p_holm": 0.0012
+   }
+  ],
+  "trnews": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 86.5,
+     "qwen3.8-27b": 85.8,
+     "gemma-4-26b-a4b": 81.0,
+     "gemma-4-e4b": 66.4
+    },
+    "mean": 79.9,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 88.6,
+     "qwen3.8-27b": 86.4,
+     "gemma-4-26b-a4b": 84.0,
+     "gemma-4-e4b": 67.6
+    },
+    "mean": 81.6,
+    "diff": {
+     "v": 1.7,
+     "lo": 0.1,
+     "hi": 3.4
+    },
+    "p_holm": 0.0104
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 90.4,
+     "qwen3.8-27b": 87.5,
+     "gemma-4-26b-a4b": 85.2,
+     "gemma-4-e4b": 69.2
+    },
+    "mean": 83.1,
+    "diff": {
+     "v": 1.5,
+     "lo": 0.7,
+     "hi": 2.4
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 90.5,
+     "qwen3.8-27b": 89.7,
+     "gemma-4-26b-a4b": 87.2,
+     "gemma-4-e4b": 71.2
+    },
+    "mean": 84.6,
+    "diff": {
+     "v": 1.5,
+     "lo": 0.9,
+     "hi": 2.3
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 90.9,
+     "qwen3.8-27b": 90.2,
+     "gemma-4-26b-a4b": 89.5,
+     "gemma-4-e4b": 79.1
+    },
+    "mean": 87.4,
+    "diff": {
+     "v": 2.8,
+     "lo": 1.6,
+     "hi": 4.1
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 90.5,
+     "qwen3.8-27b": 89.8,
+     "gemma-4-26b-a4b": 89.5,
+     "gemma-4-e4b": 83.2
+    },
+    "mean": 88.2,
+    "diff": {
+     "v": 0.8,
+     "lo": -0.2,
+     "hi": 2.0
+    },
+    "p_holm": 0.0338
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 91.0,
+     "qwen3.8-27b": 90.4,
+     "gemma-4-26b-a4b": 90.1,
+     "gemma-4-e4b": 84.8
+    },
+    "mean": 89.1,
+    "diff": {
+     "v": 0.8,
+     "lo": 0.4,
+     "hi": 1.4
+    },
+    "p_holm": 0.0012
+   }
+  ],
+  "geowebnews": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 86.5,
+     "qwen3.8-27b": 85.2,
+     "gemma-4-26b-a4b": 81.3,
+     "gemma-4-e4b": 66.4
+    },
+    "mean": 79.9,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 87.5,
+     "qwen3.8-27b": 88.6,
+     "gemma-4-26b-a4b": 83.7,
+     "gemma-4-e4b": 67.3
+    },
+    "mean": 81.8,
+    "diff": {
+     "v": 1.9,
+     "lo": -0.7,
+     "hi": 4.6
+    },
+    "p_holm": 0.1232
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 89.8,
+     "qwen3.8-27b": 88.8,
+     "gemma-4-26b-a4b": 84.1,
+     "gemma-4-e4b": 67.5
+    },
+    "mean": 82.6,
+    "diff": {
+     "v": 0.8,
+     "lo": 0.2,
+     "hi": 1.6
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 90.3,
+     "qwen3.8-27b": 90.4,
+     "gemma-4-26b-a4b": 85.6,
+     "gemma-4-e4b": 69.7
+    },
+    "mean": 84.0,
+    "diff": {
+     "v": 1.4,
+     "lo": -0.1,
+     "hi": 3.1
+    },
+    "p_holm": 0.0438
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 90.5,
+     "qwen3.8-27b": 90.8,
+     "gemma-4-26b-a4b": 88.1,
+     "gemma-4-e4b": 76.8
+    },
+    "mean": 86.5,
+    "diff": {
+     "v": 2.5,
+     "lo": 0.3,
+     "hi": 4.5
+    },
+    "p_holm": 0.0184
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 90.5,
+     "qwen3.8-27b": 90.8,
+     "gemma-4-26b-a4b": 88.5,
+     "gemma-4-e4b": 79.5
+    },
+    "mean": 87.3,
+    "diff": {
+     "v": 0.8,
+     "lo": -1.6,
+     "hi": 3.0
+    },
+    "p_holm": 0.3438
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 90.9,
+     "qwen3.8-27b": 91.7,
+     "gemma-4-26b-a4b": 88.7,
+     "gemma-4-e4b": 82.6
+    },
+    "mean": 88.5,
+    "diff": {
+     "v": 1.2,
+     "lo": 0.4,
+     "hi": 2.0
+    },
+    "p_holm": 0.0012
+   }
+  ],
+  "humset467": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 50.3,
+     "qwen3.8-27b": 46.4,
+     "gemma-4-26b-a4b": 51.2,
+     "gemma-4-e4b": 43.7
+    },
+    "mean": 47.9,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 50.4,
+     "qwen3.8-27b": 47.2,
+     "gemma-4-26b-a4b": 49.5,
+     "gemma-4-e4b": 44.2
+    },
+    "mean": 47.8,
+    "diff": {
+     "v": -0.1,
+     "lo": -0.6,
+     "hi": 0.5
+    },
+    "p_holm": 0.7003
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 50.5,
+     "qwen3.8-27b": 47.2,
+     "gemma-4-26b-a4b": 49.5,
+     "gemma-4-e4b": 44.2
+    },
+    "mean": 47.8,
+    "diff": {
+     "v": 0.0,
+     "lo": -0.0,
+     "hi": 0.1
+    },
+    "p_holm": 0.2948
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 50.5,
+     "qwen3.8-27b": 47.2,
+     "gemma-4-26b-a4b": 49.4,
+     "gemma-4-e4b": 44.2
+    },
+    "mean": 47.8,
+    "diff": {
+     "v": -0.0,
+     "lo": -0.0,
+     "hi": -0.0
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 50.6,
+     "qwen3.8-27b": 47.4,
+     "gemma-4-26b-a4b": 50.1,
+     "gemma-4-e4b": 49.7
+    },
+    "mean": 49.4,
+    "diff": {
+     "v": 1.6,
+     "lo": 1.3,
+     "hi": 1.9
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 49.9,
+     "qwen3.8-27b": 47.4,
+     "gemma-4-26b-a4b": 49.2,
+     "gemma-4-e4b": 49.2
+    },
+    "mean": 48.9,
+    "diff": {
+     "v": -0.5,
+     "lo": -0.9,
+     "hi": -0.2
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 49.9,
+     "qwen3.8-27b": 47.4,
+     "gemma-4-26b-a4b": 49.1,
+     "gemma-4-e4b": 49.5
+    },
+    "mean": 49.0,
+    "diff": {
+     "v": 0.1,
+     "lo": -0.0,
+     "hi": 0.2
+    },
+    "p_holm": 0.0444
+   }
+  ],
+  "harvey2017": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 81.9,
+     "qwen3.8-27b": 80.1,
+     "gemma-4-26b-a4b": 80.1,
+     "gemma-4-e4b": 65.4
+    },
+    "mean": 76.9,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 84.6,
+     "qwen3.8-27b": 81.5,
+     "gemma-4-26b-a4b": 83.7,
+     "gemma-4-e4b": 67.5
+    },
+    "mean": 79.3,
+    "diff": {
+     "v": 2.5,
+     "lo": 0.4,
+     "hi": 4.6
+    },
+    "p_holm": 0.011
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 84.9,
+     "qwen3.8-27b": 81.5,
+     "gemma-4-26b-a4b": 84.0,
+     "gemma-4-e4b": 67.5
+    },
+    "mean": 79.5,
+    "diff": {
+     "v": 0.1,
+     "lo": 0.0,
+     "hi": 0.6
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 84.9,
+     "qwen3.8-27b": 82.6,
+     "gemma-4-26b-a4b": 84.8,
+     "gemma-4-e4b": 67.9
+    },
+    "mean": 80.0,
+    "diff": {
+     "v": 0.6,
+     "lo": 0.2,
+     "hi": 1.0
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 84.9,
+     "qwen3.8-27b": 82.5,
+     "gemma-4-26b-a4b": 84.9,
+     "gemma-4-e4b": 67.6
+    },
+    "mean": 80.0,
+    "diff": {
+     "v": -0.1,
+     "lo": -0.2,
+     "hi": 0.1
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 84.0,
+     "qwen3.8-27b": 82.0,
+     "gemma-4-26b-a4b": 84.0,
+     "gemma-4-e4b": 68.0
+    },
+    "mean": 79.5,
+    "diff": {
+     "v": -0.5,
+     "lo": -2.6,
+     "hi": 1.3
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 83.9,
+     "qwen3.8-27b": 82.6,
+     "gemma-4-26b-a4b": 83.6,
+     "gemma-4-e4b": 68.6
+    },
+    "mean": 79.7,
+    "diff": {
+     "v": 0.2,
+     "lo": -0.6,
+     "hi": 0.9
+    },
+    "p_holm": 1.0
+   }
+  ],
+  "fgloctweet": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 79.2,
+     "qwen3.8-27b": 76.4,
+     "gemma-4-26b-a4b": 77.1,
+     "gemma-4-e4b": 69.7
+    },
+    "mean": 75.6,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 81.3,
+     "qwen3.8-27b": 77.4,
+     "gemma-4-26b-a4b": 80.8,
+     "gemma-4-e4b": 68.4
+    },
+    "mean": 77.0,
+    "diff": {
+     "v": 1.4,
+     "lo": -0.0,
+     "hi": 2.8
+    },
+    "p_holm": 0.0342
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 81.3,
+     "qwen3.8-27b": 77.4,
+     "gemma-4-26b-a4b": 80.8,
+     "gemma-4-e4b": 68.4
+    },
+    "mean": 77.0,
+    "diff": {
+     "v": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 81.2,
+     "qwen3.8-27b": 78.2,
+     "gemma-4-26b-a4b": 81.4,
+     "gemma-4-e4b": 68.9
+    },
+    "mean": 77.4,
+    "diff": {
+     "v": 0.5,
+     "lo": 0.1,
+     "hi": 0.8
+    },
+    "p_holm": 0.0032
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 81.3,
+     "qwen3.8-27b": 78.2,
+     "gemma-4-26b-a4b": 81.5,
+     "gemma-4-e4b": 70.1
+    },
+    "mean": 77.7,
+    "diff": {
+     "v": 0.3,
+     "lo": 0.1,
+     "hi": 0.5
+    },
+    "p_holm": 0.002
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 83.1,
+     "qwen3.8-27b": 80.6,
+     "gemma-4-26b-a4b": 82.3,
+     "gemma-4-e4b": 74.2
+    },
+    "mean": 80.0,
+    "diff": {
+     "v": 2.3,
+     "lo": 1.1,
+     "hi": 3.6
+    },
+    "p_holm": 0.0012
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 83.6,
+     "qwen3.8-27b": 81.1,
+     "gemma-4-26b-a4b": 82.2,
+     "gemma-4-e4b": 74.4
+    },
+    "mean": 80.3,
+    "diff": {
+     "v": 0.3,
+     "lo": -0.0,
+     "hi": 0.6
+    },
+    "p_holm": 0.0342
+   }
+  ],
+  "gandr": [
+   {
+    "step": "LLM alone, without examples",
+    "models": {
+     "gemma-4-31b": 97.7,
+     "qwen3.8-27b": 91.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 59.8
+    },
+    "mean": 86.2,
+    "diff": null,
+    "p_holm": null
+   },
+   {
+    "step": "+ three examples",
+    "models": {
+     "gemma-4-31b": 98.5,
+     "qwen3.8-27b": 93.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 65.3
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 2.1,
+     "lo": 0.3,
+     "hi": 3.9
+    },
+    "p_holm": 0.0252
+   },
+   {
+    "step": "+ names trimmed",
+    "models": {
+     "gemma-4-31b": 98.5,
+     "qwen3.8-27b": 93.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 65.3
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ no organisations",
+    "models": {
+     "gemma-4-31b": 98.5,
+     "qwen3.8-27b": 93.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 65.3
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ repeated names",
+    "models": {
+     "gemma-4-31b": 98.5,
+     "qwen3.8-27b": 93.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 65.3
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ NER members",
+    "models": {
+     "gemma-4-31b": 98.5,
+     "qwen3.8-27b": 93.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 65.3
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    "p_holm": 1.0
+   },
+   {
+    "step": "+ adjudicator",
+    "models": {
+     "gemma-4-31b": 98.5,
+     "qwen3.8-27b": 93.0,
+     "gemma-4-26b-a4b": 96.2,
+     "gemma-4-e4b": 65.3
+    },
+    "mean": 88.3,
+    "diff": {
+     "v": 0.0,
+     "lo": 0.0,
+     "hi": 0.0
+    },
+    "p_holm": 1.0
+   }
+  ]
+ },
+ "members": [
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": -0.3,
+   "lo": -0.5,
+   "hi": 0.0,
+   "p_holm": 0.053,
+   "sig": false
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": 0.3,
+   "lo": -0.0,
+   "hi": 0.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "lgl",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": -0.1,
+   "lo": -0.4,
+   "hi": 0.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": -0.7,
+   "lo": -1.3,
+   "hi": -0.2,
+   "p_holm": 0.00054,
+   "sig": true
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": 0.3,
+   "lo": -0.1,
+   "hi": 0.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geovirus",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": -0.7,
+   "lo": -1.3,
+   "hi": -0.2,
+   "p_holm": 0.001,
+   "sig": true
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": -0.3,
+   "lo": -1.0,
+   "hi": 0.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": 0.4,
+   "lo": -0.3,
+   "hi": 1.2,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "trnews",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": 0.1,
+   "lo": -0.4,
+   "hi": 0.6,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": 0.8,
+   "lo": -1.6,
+   "hi": 2.9,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": 2.3,
+   "lo": 0.8,
+   "hi": 4.0,
+   "p_holm": 3.6e-05,
+   "sig": true
+  },
+  {
+   "dataset": "geowebnews",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": -1.2,
+   "lo": -3.4,
+   "hi": 0.6,
+   "p_holm": 0.2,
+   "sig": false
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": -0.8,
+   "lo": -1.0,
+   "hi": -0.5,
+   "p_holm": 1.2e-16,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": -0.9,
+   "lo": -1.1,
+   "hi": -0.6,
+   "p_holm": 4.7e-16,
+   "sig": true
+  },
+  {
+   "dataset": "humset467",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": -0.7,
+   "lo": -1.0,
+   "hi": -0.5,
+   "p_holm": 4.8e-14,
+   "sig": true
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": -0.0,
+   "lo": -1.7,
+   "hi": 1.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": -0.6,
+   "lo": -2.1,
+   "hi": 0.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "harvey2017",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": 0.9,
+   "lo": -0.8,
+   "hi": 2.7,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": 1.0,
+   "lo": 0.1,
+   "hi": 2.0,
+   "p_holm": 0.2,
+   "sig": false
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": 1.9,
+   "lo": 0.9,
+   "hi": 3.0,
+   "p_holm": 1.1e-06,
+   "sig": true
+  },
+  {
+   "dataset": "fgloctweet",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": 1.4,
+   "lo": 0.4,
+   "hi": 2.5,
+   "p_holm": 0.0048,
+   "sig": true
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and stanza",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and flair_conll",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  },
+  {
+   "dataset": "gandr",
+   "measure": "strict",
+   "a": "without the adjudicator",
+   "b": "without the adjudicator and gazpne2",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "p_holm": 1.0,
+   "sig": false
+  }
+ ],
+ "unmapped": {
+  "harvey2017": {
+   "pipeline (gemma-4-31b)": {
+    "v": 61.4,
+    "lo": 55.8,
+    "hi": 66.8
+   },
+   "without the adjudicator": {
+    "v": 61.1,
+    "lo": 55.6,
+    "hi": 66.5
+   },
+   "without the adjudicator and gazpne2": {
+    "v": 60.0,
+    "lo": 54.3,
+    "hi": 65.6
+   },
+   "LLM alone (with examples)": {
+    "v": 61.3,
+    "lo": 55.6,
+    "hi": 66.7
+   },
+   "stanza": {
+    "v": 52.2,
+    "lo": 46.0,
+    "hi": 58.0
+   },
+   "flair_ontonotes": {
+    "v": 53.5,
+    "lo": 47.7,
+    "hi": 58.9
+   },
+   "flair_conll": {
+    "v": 54.2,
+    "lo": 48.5,
+    "hi": 59.7
+   },
+   "gazpne2": {
+    "v": 54.6,
+    "lo": 49.1,
+    "hi": 60.1
+   }
+  },
+  "fgloctweet": {
+   "pipeline (gemma-4-31b)": {
+    "v": 78.8,
+    "lo": 76.4,
+    "hi": 81.2
+   },
+   "without the adjudicator": {
+    "v": 79.1,
+    "lo": 76.7,
+    "hi": 81.4
+   },
+   "without the adjudicator and gazpne2": {
+    "v": 78.1,
+    "lo": 75.6,
+    "hi": 80.4
+   },
+   "LLM alone (with examples)": {
+    "v": 77.6,
+    "lo": 75.0,
+    "hi": 80.1
+   },
+   "stanza": {
+    "v": 60.6,
+    "lo": 57.4,
+    "hi": 63.8
+   },
+   "flair_ontonotes": {
+    "v": 68.9,
+    "lo": 66.0,
+    "hi": 71.8
+   },
+   "flair_conll": {
+    "v": 70.6,
+    "lo": 67.8,
+    "hi": 73.3
+   },
+   "gazpne2": {
+    "v": 69.9,
+    "lo": 67.2,
+    "hi": 72.5
+   }
+  }
+ }
+}

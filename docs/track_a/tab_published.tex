@@ -1,0 +1,38 @@
+\begin{table}[H]
+\centering
+\footnotesize
+\begin{threeparttable}
+\caption{Final test against published results, each under the paper's own counting rule.}
+\label{tab:published}
+\begin{tabular}{lllllrrr}
+\toprule
+Dataset & Source & System & Rule & Same articles & Published & Ours & $\Delta$ \\
+\midrule
+LGL & Wang \& Hu 2019 & DBpedia Spotlight & EUPEG & yes & 71.3 & 82.0 & +10.7 \\
+ & Hu et al. 2023a & Flair (OntoNotes), best of 27 & survey & yes & 75.5 & 85.3 & +9.8 \\
+\addlinespace[3pt]
+GeoVirus & Hu et al. 2023a & Flair (CoNLL), best of 27 & survey & yes & 93.1 & 93.2 & +0.1 \\
+\addlinespace[3pt]
+TR-News & Wang \& Hu 2019 & TopoCluster & EUPEG & yes & 79.0 & 91.0 & +12.0 \\
+ & Hu et al. 2023a & Flair (OntoNotes), best of 27 & survey & yes & 82.3 & 92.6 & +10.3 \\
+\addlinespace[3pt]
+GeoWebNews & Wang \& Hu 2019 & Stanford NER & EUPEG & no & 73.9 & 90.9 &  \\
+ & Gritta et al. 2020 & NCRF++, trained on it & not stated & no & 88.6 & -- &  \\
+ & Li et al. 2023 & GeoLM, trained on it & strict & no & 83.9 & 90.9 &  \\
+ & GeoReasoner 2024 & GeoReasoner, trained on it & strict & no & 85.2 & 90.9 &  \\
+\addlinespace[3pt]
+HumSet-467 & Cafferata et al. 2026 & GPT-4o & exact & yes & 84.0 & 77.2 & $-$6.8 \\
+ & Cafferata et al. 2026 & GPT-4o & partial & yes & 88.0 & 92.3 & +4.3 \\
+ & Cafferata et al. 2026 & spaCy trf, fine-tuned & exact & yes & 84.0 & 77.2 & $-$6.8 \\
+ & Cafferata et al. 2026 & spaCy trf, fine-tuned & partial & yes & 94.0 & 92.3 & $-$1.7 \\
+\addlinespace[3pt]
+Harvey2017 & Hu et al. 2023b & Geo-GPT-4, 22 examples & strict & no & 69.5 & 83.9 &  \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}[flushleft]\scriptsize
+\item[] Published scores are reported beside ours, never tested: no per-article output exists. Our pipeline (Gemma 4 31B) is counted with each paper's own rule before it is put beside the number: EUPEG, same string with midpoints $<$10 characters apart; survey, identical span, an overlap counts half a false positive and half a false negative; exact and partial, the rules of Cafferata et al.; strict, identical span. $\Delta$ only where the articles are the same.
+\item[] GeoWebNews: the models trained on it, and EUPEG, used other or all articles; ours is fold 3 (40 articles). Harvey2017: Hu et al.\ 2023b tested 978 of the 1,000 tweets, ours is a 200-tweet test part; our score maps our output to their units (their Table~1), without it 61.4. Hu et al.\ 2023b was added after the test; it changes no score. The survey's other approaches are re-run in Table~\ref{tab:baselines}.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+\vspace{14pt}

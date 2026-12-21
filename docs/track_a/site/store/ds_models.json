@@ -1,0 +1,1 @@
+{"title": "Pipeline with four LLMs", "description": "F1 with 95 % interval per test set, LLM and measure; McNemar against Gemma 4 31B, Holm-corrected.", "fixed": true, "source": {"kind": "file", "url": "/_blob/98826d2011e84eefcb62a14b34098060", "name": "fig_models.csv", "format": "csv"}, "updated": {"at": "2026-12-21T11:44:08Z", "by": "Claude"}}

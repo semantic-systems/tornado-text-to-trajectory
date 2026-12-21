@@ -1,0 +1,1 @@
+{"title": "What each NER model adds", "description": "Strict F1 of the full vote minus the vote without one NER model (Gemma 4 31B, before the adjudicator), 95 % interval.", "fixed": true, "source": {"kind": "file", "url": "/_blob/894d52e03788cdeeb87c7bf35ab41f62", "name": "fig_members.csv", "format": "csv"}, "updated": {"at": "2026-12-21T11:44:08Z", "by": "Claude"}}

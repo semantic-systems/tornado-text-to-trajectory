@@ -1,0 +1,22 @@
+key,dataset,dataset_name,member,diff,lo,hi,significant
+lgl|stanza,lgl,LGL,Stanza,-0.3,-0.5,0.0,no
+lgl|flair_conll,lgl,LGL,Flair (CoNLL),0.3,-0.0,0.6,no
+lgl|gazpne2,lgl,LGL,GazPNE2,-0.1,-0.4,0.2,no
+geovirus|stanza,geovirus,GeoVirus,Stanza,-0.7,-1.3,-0.2,yes
+geovirus|flair_conll,geovirus,GeoVirus,Flair (CoNLL),0.3,-0.1,0.7,no
+geovirus|gazpne2,geovirus,GeoVirus,GazPNE2,-0.7,-1.3,-0.2,yes
+trnews|stanza,trnews,TR-News,Stanza,-0.3,-1.0,0.2,no
+trnews|flair_conll,trnews,TR-News,Flair (CoNLL),0.4,-0.3,1.2,no
+trnews|gazpne2,trnews,TR-News,GazPNE2,0.1,-0.4,0.6,no
+geowebnews|stanza,geowebnews,GeoWebNews,Stanza,0.8,-1.6,2.9,no
+geowebnews|flair_conll,geowebnews,GeoWebNews,Flair (CoNLL),2.3,0.8,4.0,yes
+geowebnews|gazpne2,geowebnews,GeoWebNews,GazPNE2,-1.2,-3.4,0.6,no
+humset467|stanza,humset467,HumSet-467,Stanza,-0.8,-1.0,-0.5,yes
+humset467|flair_conll,humset467,HumSet-467,Flair (CoNLL),-0.9,-1.1,-0.6,yes
+humset467|gazpne2,humset467,HumSet-467,GazPNE2,-0.7,-1.0,-0.5,yes
+harvey2017|stanza,harvey2017,Harvey2017,Stanza,-0.0,-1.7,1.7,no
+harvey2017|flair_conll,harvey2017,Harvey2017,Flair (CoNLL),-0.6,-2.1,0.7,no
+harvey2017|gazpne2,harvey2017,Harvey2017,GazPNE2,0.9,-0.8,2.7,no
+fgloctweet|stanza,fgloctweet,FGLOCTweet,Stanza,1.0,0.1,2.0,no
+fgloctweet|flair_conll,fgloctweet,FGLOCTweet,Flair (CoNLL),1.9,0.9,3.0,yes
+fgloctweet|gazpne2,fgloctweet,FGLOCTweet,GazPNE2,1.4,0.4,2.5,yes

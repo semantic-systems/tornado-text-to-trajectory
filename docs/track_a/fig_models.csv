@@ -1,0 +1,65 @@
+key,dataset,dataset_name,measure,model,f1,lo,hi,vs_gemma_31b
+lgl|strict|gemma-4-31b,lgl,LGL,strict,Gemma 4 31B,82.0,80.3,83.6,
+lgl|strict|qwen3.8-27b,lgl,LGL,strict,Qwen3.8-27B,82.2,80.6,83.7,not significant
+lgl|strict|gemma-4-26b-a4b,lgl,LGL,strict,Gemma 4 26B-A4B,81.8,80.2,83.4,not significant
+lgl|strict|gemma-4-e4b,lgl,LGL,strict,Gemma 4 E4B,75.2,73.4,76.9,significant
+geovirus|strict|gemma-4-31b,geovirus,GeoVirus,strict,Gemma 4 31B,92.6,91.2,94.0,
+geovirus|strict|qwen3.8-27b,geovirus,GeoVirus,strict,Qwen3.8-27B,90.4,88.7,92.0,significant
+geovirus|strict|gemma-4-26b-a4b,geovirus,GeoVirus,strict,Gemma 4 26B-A4B,92.1,90.6,93.6,not significant
+geovirus|strict|gemma-4-e4b,geovirus,GeoVirus,strict,Gemma 4 E4B,89.4,87.5,91.2,significant
+trnews|strict|gemma-4-31b,trnews,TR-News,strict,Gemma 4 31B,91.0,89.0,92.7,
+trnews|strict|qwen3.8-27b,trnews,TR-News,strict,Qwen3.8-27B,90.4,88.3,92.3,not significant
+trnews|strict|gemma-4-26b-a4b,trnews,TR-News,strict,Gemma 4 26B-A4B,90.1,88.0,92.0,not significant
+trnews|strict|gemma-4-e4b,trnews,TR-News,strict,Gemma 4 E4B,84.8,82.1,87.4,significant
+geowebnews|strict|gemma-4-31b,geowebnews,GeoWebNews,strict,Gemma 4 31B,90.9,86.5,94.5,
+geowebnews|strict|qwen3.8-27b,geowebnews,GeoWebNews,strict,Qwen3.8-27B,91.7,87.7,95.1,not significant
+geowebnews|strict|gemma-4-26b-a4b,geowebnews,GeoWebNews,strict,Gemma 4 26B-A4B,88.7,84.2,92.4,not significant
+geowebnews|strict|gemma-4-e4b,geowebnews,GeoWebNews,strict,Gemma 4 E4B,82.6,77.3,87.7,significant
+humset467|strict|gemma-4-31b,humset467,HumSet-467,strict,Gemma 4 31B,49.9,48.1,51.8,
+humset467|strict|qwen3.8-27b,humset467,HumSet-467,strict,Qwen3.8-27B,47.4,45.4,49.5,significant
+humset467|strict|gemma-4-26b-a4b,humset467,HumSet-467,strict,Gemma 4 26B-A4B,49.1,47.2,50.9,significant
+humset467|strict|gemma-4-e4b,humset467,HumSet-467,strict,Gemma 4 E4B,49.5,47.7,51.3,significant
+harvey2017|strict|gemma-4-31b,harvey2017,Harvey2017,strict,Gemma 4 31B,83.9,80.1,87.4,
+harvey2017|strict|qwen3.8-27b,harvey2017,Harvey2017,strict,Qwen3.8-27B,82.6,78.4,86.3,not significant
+harvey2017|strict|gemma-4-26b-a4b,harvey2017,Harvey2017,strict,Gemma 4 26B-A4B,83.6,79.8,87.1,not significant
+harvey2017|strict|gemma-4-e4b,harvey2017,Harvey2017,strict,Gemma 4 E4B,68.6,63.4,73.7,significant
+fgloctweet|strict|gemma-4-31b,fgloctweet,FGLOCTweet,strict,Gemma 4 31B,83.6,81.5,85.6,
+fgloctweet|strict|qwen3.8-27b,fgloctweet,FGLOCTweet,strict,Qwen3.8-27B,81.1,78.8,83.2,not significant
+fgloctweet|strict|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,strict,Gemma 4 26B-A4B,82.2,79.9,84.3,not significant
+fgloctweet|strict|gemma-4-e4b,fgloctweet,FGLOCTweet,strict,Gemma 4 E4B,74.4,71.7,77.1,significant
+gandr|strict|gemma-4-31b,gandr,GANDR,strict,Gemma 4 31B,98.5,97.2,99.5,
+gandr|strict|qwen3.8-27b,gandr,GANDR,strict,Qwen3.8-27B,93.0,90.2,95.4,significant
+gandr|strict|gemma-4-26b-a4b,gandr,GANDR,strict,Gemma 4 26B-A4B,96.2,94.2,98.0,not significant
+gandr|strict|gemma-4-e4b,gandr,GANDR,strict,Gemma 4 E4B,65.3,60.6,69.8,significant
+lgl|relaxed|gemma-4-31b,lgl,LGL,relaxed,Gemma 4 31B,89.8,88.6,91.0,
+lgl|relaxed|qwen3.8-27b,lgl,LGL,relaxed,Qwen3.8-27B,88.8,87.5,89.9,significant
+lgl|relaxed|gemma-4-26b-a4b,lgl,LGL,relaxed,Gemma 4 26B-A4B,89.3,88.1,90.4,not significant
+lgl|relaxed|gemma-4-e4b,lgl,LGL,relaxed,Gemma 4 E4B,86.5,85.2,87.8,significant
+geovirus|relaxed|gemma-4-31b,geovirus,GeoVirus,relaxed,Gemma 4 31B,93.9,92.6,95.0,
+geovirus|relaxed|qwen3.8-27b,geovirus,GeoVirus,relaxed,Qwen3.8-27B,92.0,90.6,93.4,significant
+geovirus|relaxed|gemma-4-26b-a4b,geovirus,GeoVirus,relaxed,Gemma 4 26B-A4B,94.0,92.7,95.1,not significant
+geovirus|relaxed|gemma-4-e4b,geovirus,GeoVirus,relaxed,Gemma 4 E4B,91.8,90.4,93.2,significant
+trnews|relaxed|gemma-4-31b,trnews,TR-News,relaxed,Gemma 4 31B,94.6,93.2,95.7,
+trnews|relaxed|qwen3.8-27b,trnews,TR-News,relaxed,Qwen3.8-27B,94.1,92.6,95.4,not significant
+trnews|relaxed|gemma-4-26b-a4b,trnews,TR-News,relaxed,Gemma 4 26B-A4B,94.2,93.0,95.2,not significant
+trnews|relaxed|gemma-4-e4b,trnews,TR-News,relaxed,Gemma 4 E4B,91.3,89.4,93.0,significant
+geowebnews|relaxed|gemma-4-31b,geowebnews,GeoWebNews,relaxed,Gemma 4 31B,94.2,90.4,97.1,
+geowebnews|relaxed|qwen3.8-27b,geowebnews,GeoWebNews,relaxed,Qwen3.8-27B,95.2,92.3,97.5,not significant
+geowebnews|relaxed|gemma-4-26b-a4b,geowebnews,GeoWebNews,relaxed,Gemma 4 26B-A4B,92.3,88.4,95.3,not significant
+geowebnews|relaxed|gemma-4-e4b,geowebnews,GeoWebNews,relaxed,Gemma 4 E4B,87.3,83.3,91.4,significant
+humset467|relaxed|gemma-4-31b,humset467,HumSet-467,relaxed,Gemma 4 31B,74.8,73.5,76.1,
+humset467|relaxed|qwen3.8-27b,humset467,HumSet-467,relaxed,Qwen3.8-27B,75.2,73.9,76.5,significant
+humset467|relaxed|gemma-4-26b-a4b,humset467,HumSet-467,relaxed,Gemma 4 26B-A4B,74.3,73.0,75.6,significant
+humset467|relaxed|gemma-4-e4b,humset467,HumSet-467,relaxed,Gemma 4 E4B,73.9,72.6,75.1,significant
+harvey2017|relaxed|gemma-4-31b,harvey2017,Harvey2017,relaxed,Gemma 4 31B,90.5,88.1,92.7,
+harvey2017|relaxed|qwen3.8-27b,harvey2017,Harvey2017,relaxed,Qwen3.8-27B,91.0,88.6,93.1,not significant
+harvey2017|relaxed|gemma-4-26b-a4b,harvey2017,Harvey2017,relaxed,Gemma 4 26B-A4B,90.8,88.5,92.9,not significant
+harvey2017|relaxed|gemma-4-e4b,harvey2017,Harvey2017,relaxed,Gemma 4 E4B,82.2,79.1,85.3,significant
+fgloctweet|relaxed|gemma-4-31b,fgloctweet,FGLOCTweet,relaxed,Gemma 4 31B,92.5,91.3,93.6,
+fgloctweet|relaxed|qwen3.8-27b,fgloctweet,FGLOCTweet,relaxed,Qwen3.8-27B,91.5,90.1,92.7,not significant
+fgloctweet|relaxed|gemma-4-26b-a4b,fgloctweet,FGLOCTweet,relaxed,Gemma 4 26B-A4B,91.2,89.9,92.4,not significant
+fgloctweet|relaxed|gemma-4-e4b,fgloctweet,FGLOCTweet,relaxed,Gemma 4 E4B,85.2,83.4,87.0,significant
+gandr|relaxed|gemma-4-31b,gandr,GANDR,relaxed,Gemma 4 31B,99.7,99.2,100.0,
+gandr|relaxed|qwen3.8-27b,gandr,GANDR,relaxed,Qwen3.8-27B,98.5,97.2,99.5,not significant
+gandr|relaxed|gemma-4-26b-a4b,gandr,GANDR,relaxed,Gemma 4 26B-A4B,99.7,99.2,100.0,not significant
+gandr|relaxed|gemma-4-e4b,gandr,GANDR,relaxed,Gemma 4 E4B,75.9,71.7,79.9,significant
