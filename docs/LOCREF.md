@@ -98,6 +98,8 @@ python scripts/66_score_locref.py gold --part test   # before the tag: counts of
 python scripts/69_run_locref.py --check                                         # must say "ready"
 # phase 10 — every model once on every held-out part, then the tables (decision 32)
 docker/locref/screen_all.sh --final
+# after the test: rebuild the tables from the stored outputs (published row added, decision 36; results: decision 37)
+python scripts/66_score_locref.py final --part test
 ```
 
 The comparison with the literature has two kinds of rows. **Re-run** rows (the survey's
@@ -811,8 +813,76 @@ for every article, so the development data cannot show whether a model uses the 
       extraction and of the adjudicator and the number of words per part (`manifest.json`), for a cost table.
     - *Rehearsed* on the development parts with stored answers (Gemma 4 31B): the step table repeats the development
       table (GeoWebNews 84.0 → 85.1 → 88.7 → 89.0 → 89.8 → 90.9) and the check against the stored vote passes.
+    - *Lengths checked before the start* (counts only, read from the articles files without the logged reader, so no
+      access-log entry): the longest held-out article has 1,488 words (LGL; HumSet-467 1,171), far below the room the
+      context of 32,768 tokens leaves (about 22,000 tokens after the prompt with examples and the 8,192 answer tokens).
+      The test parts hold about 0.74 million words; expected run time about one day (NER members about 8 hours).
     - *Analyses after the test are descriptive.* Anything not listed here or in decision 32 (error samples, calibration,
       usage by category) is reported as an analysis after the test, not as a planned comparison.
+
+36. **A published result added after the final test (9 Dec 2026, decided by Kai).** The literature search after
+    the test found Hu et al. (2023, IJGIS, "Geo-GPT", https://doi.org/10.1080/13658816.2023.2266495). It used the
+    same 1,000 Harvey tweets as our harvey2017 and counted full spans only, like our strict F1. Its best model, GPT-4
+    with 22 examples, reaches F1 0.695 (P 0.687, R 0.704) on the 978 tweets outside its prompt. The row is now in
+    `resources/published_scores.toml` and appears in the table of published results of `final_test.md`.
+    - *It is added after the test and says so.* It changes no prediction, no score and no test of ours. Only the
+      table of published results gains one row. The run manifests keep the release `recog-v1.1`; only the git
+      line at the top of the rebuilt tables names the newer commit.
+    - *It is not a paired comparison.* Their 978 tweets are not our 200 test tweets, so the table prints our score
+      with "(other test articles)" and no difference, like the other published rows that used other articles.
+    - *Our score uses the unit mapping* (decision 29). The mapping follows the categories of the paper's Table 1,
+      so their counting and ours describe the same units. Without it, our strict F1 is 61.4 (row "[unmapped:
+      outermost]"), below their 69.5. So the gap of about 14 points depends on the mapping, and the paper must say
+      this and show the mapping. As a check, our NER members without the mapping reach 52–55, close to the paper's
+      own NER results (Stanford NER 48.8–49.5).
+
+37. **Results of the final test of recognition (run 8 Dec 2026, recorded 21 Dec 2026).** Release `recog-v1.1`,
+    git `928ed20`, configuration sha256 `1391f155be11`. All 64 runs finished (4 models × with and without examples
+    × 8 datasets). Tables: `final_test.md` (primary), `final_test_models.md`, `final_test_steps.md`,
+    `final_test_members.md`. Track A ends here; nothing of recognition is changed after this. Significant means
+    Holm-corrected p < 0.01 within the family, as fixed in decisions 32 and 35.
+    - *Primary pipeline* (Gemma 4 31B, strict F1; GANDR: share found exactly): LGL 82.0, GeoVirus 92.6, TR-News 91.0,
+      GeoWebNews 90.9, HumSet-467 49.9, Harvey2017 83.9, FGLOCTweet 83.6, GANDR 98.5. The development rehearsal gave
+      GeoWebNews 91.3, Harvey2017 85.6, FGLOCTweet 81.5 and GANDR 99.5, so the test shows no sign of overfitting to
+      the development parts.
+    - *Against the NER members* (re-run, paired tests; GANDR has none): on strict F1 the pipeline is significantly
+      better than every member on every dataset, except GeoVirus, where Flair CoNLL is significantly better (94.6
+      vs 92.6). On relaxed F1 it is also significantly better on LGL, TR-News, GeoWebNews and FGLOCTweet. Not
+      significant on relaxed F1: Harvey2017 (+8.0 to +11.7, McNemar not significant), HumSet-467 against Stanza and
+      both Flair models, GeoVirus against Stanza. Significantly worse on relaxed F1: GeoVirus against both Flair
+      models (−1.7, −2.1).
+    - *Against published results* (not tested; same articles and the paper's own counting rule): LGL and TR-News
+      +9.8 and +10.3 over the survey's best approach (survey rule: 85.3 vs 75.5, 92.6 vs 82.3), +10.7 and +12.0
+      over EUPEG's best; GeoVirus equal (93.2 vs Flair 93.1);
+      HumSet-467 below Cafferata et al. (exact 77.2 vs 84.0; partial 92.3, below fine-tuned spaCy at 94.0, above
+      GPT-4o at 88.0); GeoWebNews above the models trained on it, but on other test articles. Harvey2017 against
+      Geo-GPT-4: decision 36.
+    - *Against the LLM alone with examples*: significantly better on LGL (+1.4), TR-News (+2.4) and FGLOCTweet
+      (+2.4); not significant elsewhere; on GeoVirus, relaxed F1 is significantly worse (−1.2). The adjudicator
+      alone is significant only on LGL (+0.5) in the primary family.
+    - *Models* (second family): Gemma 4 26B-A4B differs significantly from 31B only on HumSet-467 strict (−0.9).
+      Qwen3.8-27B is significantly below 31B on GeoVirus, HumSet-467 strict, GANDR and LGL relaxed. Gemma 4 E4B is
+      significantly below on every dataset except HumSet-467 strict.
+    - *Steps* (secondary; mean over the four models, each row against the row above): the examples help on 7 of 8
+      datasets, significantly on LGL and GeoVirus (+2.4, +2.5); the clean-up rules (names trimmed, no organisations,
+      repeated names) help most on news; the NER members add nothing significant on news, help on FGLOCTweet
+      (+2.3) and harm HumSet-467 (−0.5); the adjudicator adds +0.3 to +1.2, significant on LGL, GeoVirus, TR-News
+      and GeoWebNews. The smallest model gains most from the pipeline (E4B, LGL 59.0 → 75.2).
+    - *NER members left out* (secondary, Gemma 4 31B, without the adjudicator): no member helps everywhere. Leaving
+      out GazPNE2 is significantly better on GeoVirus and HumSet-467 and worse on FGLOCTweet; leaving out Stanza is
+      better on GeoVirus and HumSet-467; leaving out Flair CoNLL is worse on GeoWebNews and FGLOCTweet.
+    - *To report with the results*:
+      - the HumSet-467 usage lines (accuracy 100 %, κ nan) mean nothing, because the dataset annotates literal
+        places only;
+      - "provisional split" marks our own seeded splits of Harvey2017, FGLOCTweet and GANDR (no published split
+        exists);
+      - GANDR gives the same score in every ablation, because only one description per article is annotated, and
+        Gemma may have seen GANDR in training;
+      - the Harvey2017 unit mapping changes the score from 61.4 to 83.9 (decisions 29 and 36);
+      - in the step table, tied bootstrap resamples make some p-values conservative.
+    - *Not done; descriptive only, if at all*: an error analysis of the test parts, a cost and run-time table (the
+      manifests hold the times), and a re-run of a newer published LLM method. Any of these is reported as an
+      analysis after the test (decision 35).
 
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
@@ -1048,7 +1118,8 @@ text), with this rule:
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
 | 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
 | 12 | ~~Guidelines v1.0: names inside names~~ (settled 3 Dec, decision 21) | — |
-| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34) | after phase 10 |
+| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34) | next (Track A closed, decision 37) |
+| 14 | Automatic GPU choice: `vllm.sh up` checks only the GPUs named in `LOCREF_GPUS` and refuses busy ones. Add `LOCREF_GPUS=auto` (two free GPUs of the same type) and let `screen_all.sh` wait for free GPUs instead of failing. Not before the final test: it would need a new commit and tag (8 Dec 2026) | after phase 10 |
 
 ## Not verified
 

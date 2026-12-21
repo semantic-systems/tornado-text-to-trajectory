@@ -86,6 +86,24 @@ match = "strict"
 evaluated_on = "split not stated, only names with coordinates"
 source = "https://arxiv.org/abs/2408.11366, Table 1 (entity level)"
 
+# ── Harvey2017: Hu et al. (2023), Geo-GPT (IJGIS) ────────────────────────────
+# Added after the final test (decision 36, 9 Dec 2026), found in the literature
+# search; it changes no score of ours, only this table. The same 1,000 tweets as
+# our harvey2017, but tested on the 978 not used in the prompt (22 examples), so
+# it is not our test part. Counting rule: full-span match (§4.3), i.e. our
+# "strict"; our score is the one after the unit mapping (decision 29), which
+# follows the paper's Table 1. Best of the paper's models; GPT-4 without the
+# geo-knowledge prompt 0.394, Stanford NER (broad) 0.495.
+[[score]]
+dataset = "harvey2017"
+paper = "Hu et al. 2023 (Geo-GPT)"
+system = "Geo-GPT-4, 22 examples"
+metric = "f1"
+value = 0.695
+match = "strict"
+evaluated_on = "978 of the 1,000 tweets (all but the 22 prompt examples)"
+source = "https://doi.org/10.1080/13658816.2023.2266495, Table 3 (P 0.687, R 0.704; full-span matching)"
+
 # ── Hu et al. (2023) survey: per-dataset F1 of the 27 approaches ─────────────
 # The paper prints only pooled scores (Figs. 6–8); per-dataset values are in the
 # results workbook its footnote 56 links to (downloaded 1 Dec 2026). Counting rule
