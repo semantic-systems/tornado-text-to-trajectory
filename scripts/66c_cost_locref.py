@@ -122,7 +122,8 @@ def main() -> int:
                    "extraction input tokens per 1,000 words", "extraction output tokens per 1,000 words",
                    "adjudication input tokens per 1,000 words", "adjudication output tokens per 1,000 words",
                    "extraction answers", "adjudication answers"], rows)
-    L += ["† Continued after an interruption: extraction time scaled from the answers asked in the timed pass.", ""]
+    if any(r[0].endswith("†") for r in rows):
+        L += ["† Continued after an interruption: extraction time scaled from the answers asked in the timed pass.", ""]
     L += ["## Seconds per 1,000 words by dataset (extraction and adjudication)", ""]
     L += md_table(["run", *sets], [[r, *(fmt(per_ds[r].get(d, float('nan'))) for d in sets)] for r in per_ds])
     L += ["## NER members (once per dataset, shared by all pipelines)", ""]
