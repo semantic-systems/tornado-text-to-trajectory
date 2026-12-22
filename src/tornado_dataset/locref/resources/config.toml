@@ -271,9 +271,10 @@ family_flag = "gemma"
 
 # ── D8 role parser (step 7) ────────────────────────────────────────────────
 [roles]
-prompt = "prompts/roles_v1.txt"
-schema = "schemas/roles_v1.json"
-fewshot = "prompts/roles_fewshot_v1.jsonl"
+prompt = "prompts/roles_v3.txt"        # schema v3 (decision 43); v1 stays for release recog-v1.1
+schema = "schemas/roles_v3.json"
+toponyms = true                       # step 7 also gives literal toponyms outside descriptions a path role (decision 42)
+fewshot = "prompts/roles_fewshot_v3.jsonl"  # not written yet: from the role development sample
 n_fewshot = 0                         # DEV (D8)
 
 # ── D9 output (step 8) ─────────────────────────────────────────────────────

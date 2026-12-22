@@ -279,12 +279,12 @@ def _role_rows(lay, s, a):
                 recs[(r["doc_id"], r["description_id"])] = r
         for x in arts:
             for g in x["gold"]:
-                if g["level"] != "description":
+                if g["level"] != "description" and not g.get("attrs", {}).get("roles"):
                     continue
                 if name == "gandr":
                     rel = g["attrs"]["relation"]
                     gold = {"class_expected": "BETWEEN" if rel == "between" else
-                            "NEAR" if rel == "near" else "OFFSET_HEADING"}
+                            "NEAR" if rel == "near" else "OFFSET"}
                 else:
                     gold = g.get("attrs", {}).get("roles")
                     if not gold:
@@ -295,12 +295,7 @@ def _role_rows(lay, s, a):
                 rels = (pred or {}).get("relations") or []
                 generative[key + "|relation"] = rels[0]["class"] if rels else None
                 self_flag[key + "|relation"] = rels[0].get("ambiguous") if rels else None
-                els = {e["id"]: e for e in (pred or {}).get("elements", []) or []}
-                for el in (gold.get("elements") or []):
-                    pe = els.get(el["id"])          # ids are matched only when the spans agree
-                    for attr in ro.ATTRIBUTES:
-                        if attr in el and pe is not None and tuple(pe.get("span") or ()) == tuple(el.get("span") or ()):
-                            generative[f"{key}|{el['id']}|{attr}"] = pe.get(attr)
+                generative[key + "|path_role"] = (pred or {}).get("path_role")
     return rows, generative, self_flag
 
 

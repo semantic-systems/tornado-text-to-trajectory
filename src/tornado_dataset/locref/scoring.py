@@ -259,89 +259,129 @@ def roles_vs_gandr(pred: dict[str, Any] | None, gold: dict[str, Any]) -> dict[st
 
     GANDR gives: relation (a compass word, "near" or "between"), the landmark(s)
     and, for offsets, the expression's stated distance ("1.0 km"). The expected
-    class is OFFSET_HEADING for compass relations, NEAR and BETWEEN otherwise.
+    class is OFFSET for compass relations, NEAR and BETWEEN otherwise.
     GANDR states no extent in its reports' annotation, so extent is not scored here.
     """
-    from .roles import WORDS, bearing
+    from .roles import WORDS, bearing, measure
     rel = gold["relation"]
-    exp_class = "BETWEEN" if rel == "between" else "NEAR" if rel == "near" else "OFFSET_HEADING"
+    exp_class = "BETWEEN" if rel == "between" else "NEAR" if rel == "near" else "OFFSET"
     exp_dir = None if rel in ("between", "near") else WORDS.get(rel)
     exp_lms = [x for x in (gold["landmark"], gold.get("landmark_2")) if x]
-    exp_dist = None
-    if exp_class == "OFFSET_HEADING":
-        num, unit = gold["expression"].split(" ")[:2]
-        exp_dist = (float(num), unit)
+    exp_dist = measure(" ".join(gold["expression"].split(" ")[:2])) if exp_class == "OFFSET" else None
     out = {"class_expected": exp_class, "parsed": pred is not None and pred.get("status") == "ok"}
     if not out["parsed"]:
         return {**out, "class_ok": False, "direction_ok": None if exp_dir is None else False,
                 "distance_ok": None if exp_dist is None else False, "landmarks_ok": False,
                 "second_landmark_ok": None if len(exp_lms) < 2 else False}
     rels = pred.get("relations", [])
-    els = {e["id"]: e for e in pred.get("elements", [])}
-    classes = [r["class"] for r in rels]
-    out["class_ok"] = exp_class in classes
-    r = next((r for r in rels if r["class"] == exp_class), rels[0] if rels else None)
-    lm_texts = [els[l]["text"] for l in (r or {}).get("landmarks", []) if l in els]
+    out["class_ok"] = exp_class in [r["class"] for r in rels]
+    r = next((r for r in rels if r["class"] == exp_class), rels[0] if rels else {})
+    lm_texts = [l["text"] for l in r.get("landmarks", [])]
     out["landmarks_ok"] = all(any(t == x or x in t for t in lm_texts) for x in exp_lms)
     out["second_landmark_ok"] = (None if len(exp_lms) < 2 else
                                  len(lm_texts) >= 2 and any(exp_lms[1] in t for t in lm_texts))
-    if exp_dir:
-        d = els.get((r or {}).get("direction") or "")
-        out["direction_ok"] = bool(d) and bearing(d.get("value", ""))[0] == bearing(exp_dir)[0]
-    else:
-        out["direction_ok"] = None
-    if exp_dist:
-        d = els.get((r or {}).get("distance") or "")
-        out["distance_ok"] = bool(d) and d.get("value") is not None and math.isclose(
-            float(d["value"]), exp_dist[0]) and (d.get("unit") or "").lower() == exp_dist[1].lower()
-    else:
-        out["distance_ok"] = None
+    d = r.get("direction") or {}
+    out["direction_ok"] = None if not exp_dir else d.get("degrees") == bearing(exp_dir)[0]
+    d = r.get("distance") or {}
+    out["distance_ok"] = None if not exp_dist else (d.get("value") is not None and d.get("unit") == exp_dist["unit"]
+                                                    and math.isclose(d["value"], exp_dist["value"]))
+    return out
+
+
+PATH_ROLES = ("start", "on_path", "end")
+_PATH_FLAGS = {"start": ("start",), "on_path": ("on_path",), "end": ("end",), "start_and_end": ("start", "end")}
+
+
+def path_vs_gold(pred: Sequence[dict[str, Any]], gold: Sequence[dict[str, Any]], mode: str = "strict") -> dict[str, Any]:
+    """Path roles of one article's step-7 records (descriptions and toponyms; decision 42).
+
+    Per role, [tp, fp, fn] over the references that carry it; "start_and_end" counts for both.
+    With gold references as input the spans are the same, so this scores the role alone; on the
+    pipeline's references a missed reference is a missed role. ``role`` holds the (gold,
+    predicted) pairs on matched references."""
+    def spans(recs, role):
+        return [tuple(r["span"]) for r in recs if role in _PATH_FLAGS.get(r.get("path_role"), ())]
+
+    out: dict[str, Any] = {"roles": {r: list(counts(spans(pred, r), spans(gold, r), mode)) for r in PATH_ROLES}}
+    pairs = [(gold[j], pred[i]) for i, j in match([tuple(r["span"]) for r in pred],
+                                                  [tuple(r["span"]) for r in gold], mode)]
+    out["role"] = [(g.get("path_role"), p.get("path_role")) for g, p in pairs]
     return out
 
 
 def roles_vs_gold(pred: dict[str, Any] | None, gold: dict[str, Any]) -> dict[str, Any]:
-    """Element, relation and attribute scores against a hand-annotated role record.
+    """Scores of one description's record against the annotated one (schema v3, decision 43).
 
-    Both records follow the step-7 output format. Elements match on type and
-    span (strict or relaxed); a relation counts when its indicator, landmarks
-    and class match (and, in the second variant, its trajector too).
-    """
-    out: dict[str, Any] = {"elements": {}, "relations": {}, "attributes": {}}
-    p_els = (pred or {}).get("elements", []) or []
-    g_els = gold.get("elements", []) or []
-    for mode in ("strict", "relaxed"):
-        per_type: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
-        for t in sorted({e["type"] for e in p_els + g_els}):
-            ps = [tuple(e["span"]) for e in p_els if e["type"] == t and e.get("span")]
-            gs = [tuple(e["span"]) for e in g_els if e["type"] == t and e.get("span")]
-            tp, fp, fn = counts(ps, gs, mode)
-            per_type[t] = [tp, fp, fn]
-        out["elements"][mode] = dict(per_type)
-    # Element alignment (strict) used for relations and attributes.
-    emap: dict[str, str] = {}
-    for t in {e["type"] for e in g_els}:
-        ps = [e for e in p_els if e["type"] == t and e.get("span")]
-        gs = [e for e in g_els if e["type"] == t and e.get("span")]
-        for i, j in match([tuple(e["span"]) for e in ps], [tuple(e["span"]) for e in gs], "strict"):
-            emap[ps[i]["id"]] = gs[j]["id"]
+    Relations, [tp, fp, fn] each:
 
-    def key(r: dict[str, Any], with_traj: bool, mapped: bool) -> tuple:
-        f = (lambda x: emap.get(x, f"?{x}")) if mapped else (lambda x: x)
-        k = (r["class"], f(r.get("indicator")), tuple(sorted(f(l) for l in r.get("landmarks", []))))
-        return k + ((f(r.get("trajector")),) if with_traj else ())
+    * ``core`` — class and landmarks match, landmarks by overlap; a landmark that is left out or
+      refers back is placed at the name it stands for. The main relation score;
+    * ``complete`` — core, and the same distance, bearing, part and junction: a record from which
+      the geocoder computes the same geometry;
+    * ``sprl`` — class, indicator and landmarks at exactly the same place (the SpRL triplet; its
+      trajector is always the described place).
 
-    for with_traj in (False, True):
-        pk = Counter(key(r, with_traj, True) for r in (pred or {}).get("relations", []) or [])
-        gk = Counter(key(r, with_traj, False) for r in gold.get("relations", []) or [])
-        tp = sum((pk & gk).values())
-        out["relations"]["with_trajector" if with_traj else "without_trajector"] = [
-            tp, sum(pk.values()) - tp, sum(gk.values()) - tp]
-    g_by = {e["id"]: e for e in g_els}
-    for pe in p_els:
-        ge = g_by.get(emap.get(pe["id"], ""))
-        if not ge:
-            continue
-        for attr in ("value", "unit", "degrees", "frame", "geospatial", "kind", "part", "mode"):
-            if attr in ge:
-                out["attributes"].setdefault(attr, []).append((ge.get(attr), pe.get(attr)))
+    ``fields`` holds [tp, fp, fn] per copied field, strict and relaxed. ``per_gold`` lists each
+    gold relation with the rule baseline's class from the gold fields, easy or hard (decision 40)
+    and the class predicted for the same landmarks. ``combine`` and ``ambiguous`` are pairs."""
+    from .roles import SLOTS, rule_class
+    p_rels = (pred or {}).get("relations") or []
+    g_rels = gold.get("relations") or []
+
+    def where(lm: dict[str, Any]) -> tuple[int, int] | None:
+        sp = lm.get("refers_to_span") or lm.get("span")
+        return tuple(sp) if sp else None
+
+    def spans(rels, field) -> list[tuple[int, int]]:
+        if field == "landmarks":
+            return [s for r in rels for s in map(where, r["landmarks"]) if s]
+        vals = [q for r in rels for q in (r["qualifiers"] if field == "qualifiers" else [r.get(field)])]
+        return [tuple(v["span"]) for v in vals if v and v.get("span")]
+
+    out: dict[str, Any] = {"combine": (gold.get("combine"), (pred or {}).get("combine")),
+                           "ambiguous": [], "per_gold": [], "relations": {}, "fields": {
+        mode: {f: list(counts(spans(p_rels, f), spans(g_rels, f), mode))
+               for f in (*SLOTS, "qualifiers", "landmarks")} for mode in ("strict", "relaxed")}}
+
+    def same_landmarks(p, g, mode) -> bool:
+        ps, gs = [where(x) for x in p["landmarks"]], [where(x) for x in g["landmarks"]]
+        if len(ps) != len(gs) or None in ps or None in gs:
+            return ps == gs
+        return len(match(ps, gs, mode)) == len(gs)
+
+    def value(r, field):
+        v = r.get(field) or {}
+        if field == "distance":
+            nums = tuple(v.get(k) for k in ("value", "min", "max"))
+            return (*nums, v.get("unit")) if any(x is not None for x in nums) else v.get("text")
+        if field == "direction":
+            return v.get("text", "").lower() or None if v.get("degrees") is None else v["degrees"]
+        return v.get("text") if v.get("region") == "other" else v.get("region")
+
+    def same(p, g, variant) -> bool:
+        if p["class"] != g["class"] or not same_landmarks(p, g, "strict" if variant == "sprl" else "relaxed"):
+            return False
+        if variant == "sprl":
+            return (p.get("indicator") or {}).get("span") == (g.get("indicator") or {}).get("span")
+        return variant == "core" or (bool(p["junction"]) == bool(g["junction"]) and all(
+            value(p, f) == value(g, f) for f in ("distance", "direction", "part")))
+
+    for variant in ("core", "complete", "sprl"):
+        left, tp = list(p_rels), 0
+        for g in g_rels:
+            hit = next((p for p in left if same(p, g, variant)), None)
+            if hit is not None:
+                left.remove(hit)
+                tp += 1
+                if variant == "core":
+                    out["ambiguous"].append((bool(g["ambiguous"]), bool(hit["ambiguous"])))
+        out["relations"][variant] = [tp, len(p_rels) - tp, len(g_rels) - tp]
+    for g in g_rels:
+        rule = rule_class(g)
+        listed = len(g["landmarks"]) > 1 and not g["junction"] and g["class"] != "BETWEEN"
+        cands = [p for p in p_rels if same_landmarks(p, g, "relaxed")]
+        hit = next((p for p in cands if p["class"] == g["class"]), cands[0] if cands else None)
+        out["per_gold"].append({"id": g["id"], "class": g["class"], "rule": rule,
+                                "easy": rule == g["class"] and not (g["ambiguous"] or listed or len(g_rels) > 1),
+                                "pred_class": hit["class"] if hit else None})
     return out

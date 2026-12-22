@@ -50,7 +50,7 @@ from tornado_dataset.locref.experiments import (Layout, load_part,  # noqa: E402
 from tornado_dataset.locref.extract import Extractor                               # noqa: E402
 from tornado_dataset.locref.llm import LLMError, from_settings                               # noqa: E402
 from tornado_dataset.locref.pipeline import adjudicate, combine, records, references  # noqa: E402
-from tornado_dataset.locref.roles import RoleParser                                # noqa: E402
+from tornado_dataset.locref.roles import RoleParser, references_to_parse                                # noqa: E402
 from tornado_dataset.locref.runner import read_spans, run_member                   # noqa: E402
 
 
@@ -190,8 +190,9 @@ def run_pipeline(s, arts: list[dict], ner_dir: Path, out_dir: Path, roles: bool,
         items = []
         for k, rs in refs.items():
             tops = [{"id": d.id, "start": d.start, "end": d.end, "usage": d.usage} for d in rs if d.kind == "toponym"]
-            items += [(by_id[k], {"id": d.id, "start": d.start, "end": d.end, "text": d.text}, tops)
-                      for d in rs if d.kind == "description"]
+            items += [(by_id[k], r, tops) for r in references_to_parse(
+                [{"id": d.id, "start": d.start, "end": d.end, "text": d.text, "level": d.kind, "usage": d.usage}
+                 for d in rs], bool(s["roles"]["toponyms"]))]
         role_client = from_settings(s, model, out_dir / f"cache_roles_{slug(model)}.jsonl")
         for r in RoleParser(s, role_client).run(items) if items else []:
             roles_by.setdefault(r["doc_id"], {})[r["description_id"]] = r

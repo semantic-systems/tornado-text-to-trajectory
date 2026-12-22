@@ -1,0 +1,107 @@
+{
+ "type": "object",
+ "properties": {
+  "relations": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "indicator": {
+      "type": "string"
+     },
+     "qualifiers": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "distance": {
+      "type": "string"
+     },
+     "direction": {
+      "type": "string"
+     },
+     "part": {
+      "type": "string"
+     },
+     "landmarks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string"
+        },
+        "refers_to": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "text",
+        "refers_to"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "junction": {
+      "type": "boolean"
+     },
+     "class": {
+      "type": "string",
+      "enum": [
+       "BETWEEN",
+       "OFFSET_ALONG",
+       "OFFSET",
+       "NEAR",
+       "ALONG",
+       "IN",
+       "OTHER"
+      ]
+     },
+     "ambiguous": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "indicator",
+     "qualifiers",
+     "distance",
+     "direction",
+     "part",
+     "landmarks",
+     "junction",
+     "class",
+     "ambiguous"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "combine": {
+   "type": "string",
+   "enum": [
+    "all",
+    "any"
+   ]
+  },
+  "path_trigger": {
+   "type": "string"
+  },
+  "path_role": {
+   "type": "string",
+   "enum": [
+    "none",
+    "start",
+    "on_path",
+    "end",
+    "start_and_end"
+   ]
+  }
+ },
+ "required": [
+  "relations",
+  "combine",
+  "path_trigger",
+  "path_role"
+ ],
+ "additionalProperties": false
+}

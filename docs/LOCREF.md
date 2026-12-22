@@ -20,7 +20,7 @@ Sample and annotate disaster news, then run the same frozen release on it once.
 | step 3 align and cluster (D5) | `locref/align.py` |
 | steps 4–5 voting, agreement check (D6, D7) | `locref/vote.py`, `locref/calibration.py`; stacking: `locref/stacking.py` |
 | step 6 adjudicator (D7) | `locref/adjudicate.py`, `pipeline.adjudicate` |
-| step 7 role parser (D8) | `locref/roles.py`, `resources/prompts/roles_v1.txt`, `resources/schemas/roles_v1.json` |
+| step 7 role parser (D8), schema v3 with path roles (decision 43) | `locref/roles.py`, `resources/prompts/roles_v3.txt`, `resources/schemas/roles_v3.json`; annotator guidelines: [Spatial role annotation guidelines v3.0](https://claude.ai/artifact/9pp2Zd2g5U5a26BNgt2Dwc); reasoning and literature: the schema annex (v1 files kept for release `recog-v1.1`) |
 | D7/D8 option-probability readout, decision models | `locref/readout.py`, `llm.Client.option_probs`, `resources/prompts/*_readout_v1.txt` |
 | step 8 output (D9) | `locref/pipeline.records`, `resources/schemas/output_v1.json` |
 | D2 splits, Q8 | `locref/splits.py`, `[splits]` in the config |
@@ -288,7 +288,7 @@ for every article, so the development data cannot show whether a model uses the 
    decoding, renormalised over the letters (the mass held is reported); options asked in
    schema order and reversed. Adjudicator gold = a gold span overlaps the cluster (the
    readout cannot fix boundaries). Relation-class items: descriptions with exactly one gold
-   relation; GANDR's class = OFFSET_HEADING / NEAR / BETWEEN.
+   relation; GANDR's class = OFFSET / NEAR / BETWEEN (schema v3).
 8. **Decision-model check** (phase-1 exit): max |p − vendor p| ≤ 0.01 per option.
 9. **Test-set strata**, McNemar and bearings — as before.
 10. **FGLOCTweet** (development, description group). Its unit (Fernández-Martínez 2022, §3,
@@ -912,6 +912,178 @@ for every article, so the development data cannot show whether a model uses the 
     - *For the paper*: HumSet's place definition differs from ours in span extent (type words, lists) and in usage
       (titles and headings count as literal); most of the gap is this definition, not missed places.
 
+39. **Run time and tokens of the final test, after the test (21 Dec 2026, asked for by Kai).** Descriptive.
+    `scripts/66c_cost_locref.py` reads the stored manifests, LLM caches and NER metadata of the final-test runs
+    (`outputs/locref/final_test_cost.md`, Table 6 in `docs/track_a`). The 3,910 test articles hold 0.74 million words;
+    no run needed scaling for an interruption. Wall clock on a shared server, vLLM on two L40S, so an upper bound.
+    - *LLM steps* (extraction and adjudication, seconds per 1,000 words; GPU hours for the whole test): Gemma 4 31B
+      10.8 (4.4), Qwen3.8-27B 11.2 (4.6), Gemma 4 26B-A4B 2.9 (1.2), Gemma 4 E4B 2.2 (0.9). Gemma 4 26B-A4B is
+      3.7 times faster than 31B and significantly lower only on HumSet-467 strict (−0.9, decision 37).
+    - *Tokens per 1,000 words* (pipeline, Gemma 4 31B): 17,504 input and 2,041 output; the three examples add about
+      6,000 input tokens. Short texts cost most per word (Harvey2017 29.8 s, the prompt is sent for every tweet).
+    - *Adjudicator*: Gemma 4 31B asks it 1,214 times, Qwen3.8-27B 2,387, E4B 3,778 (more disputed spans).
+    - *NER models*: Stanza and both Flair models take 0.5–0.7 s per 1,000 words on one GPU; GazPNE2 34.3 s on the
+      CPU, 7.0 of the run's hours, the slowest part of the pipeline, while its vote helps significantly only on
+      FGLOCTweet and harms GeoVirus and HumSet-467 (decision 37).
+    - *Without examples* the LLM is not always faster: the Gemma models write more output tokens without them.
+40. **Relation class: a rule baseline and hard items (21 Dec 2026, decided by Kai).** Fixed before any step-7
+    tuning. *Class names and the rules' input: adapted to schema v3 by decision 43.* Much of the relation class follows from the linked elements (distance + direction → OFFSET_HEADING,
+    specifier → PART_OF) or from the indicator word ("near", "between"). On GANDR, whose classes are OFFSET_HEADING,
+    NEAR and BETWEEN, a high class score could therefore come from a keyword rule alone.
+    - *Rule baseline*: a deterministic class from (a) which elements the relation links, then (b) a closed lookup of
+      the indicator's normalized lemma per class (the term lists of the schema annex, §4); no match → OTHER. Run on
+      gold elements (the class step alone) and on the parser's own elements (end to end). The LLMs, the readouts
+      and the decision models are reported against it; what they add above it is their contribution. If they add
+      nothing on a dataset, that is reported.
+    - *Hard items*, reported apart from *easy* ones: easy = the rule baseline gives the gold class from the gold
+      elements; hard = every other relation, plus every relation marked ambiguous, every relation of a description
+      with more than one relation, and every list (combine = union). Easy and hard are fixed from gold before any
+      model is scored. The decision-model comparison (D7/D8) is read mainly on the hard items.
+    - *Self-consistency*: the share of a model's relations whose class contradicts its own linked elements
+      (`roles.py` rule 2) is reported per model.
+41. **Role schema v2 and annotator guidelines (21 Dec 2026, decided by Kai).** *Replaced by decision 43 before any
+    run.* Fixed before any step-7 tuning and
+    before the pilot. Schema v2 keeps the nine elements and 13 classes of the annex and removes duplicates and
+    contradictions; the annotator guidelines ([Spatial role annotation guidelines v2.0](https://claude.ai/artifact/9pp2Zd2g5U5a26BNgt2Dwc))
+    are written on it, with a decision diagram for the class, value lists with examples and six worked records (all
+    six pass the v2 checks). Changes:
+    - *Indicator*: the whole relational phrase, one contiguous span; a DIRECTION may lie inside it; a relation that is
+      only a comma or a list has none. (Part words: changed by decision 42.)
+    - *Stored once*: `geospatial` on the relation only; `dynamic` derived from a linked MOTION.
+    - *One object per element type* (`anyOf` in `roles_v2.json`): only the fields of that type.
+    - *`path`* is its own relation field (ALONG_PATH_OFFSET, road segments); ALONG_PATH_OFFSET needs one landmark (the
+      origin) and a distance, so "10 miles by road from Moore" passes. "along" is ON_PATH only (v1 listed it under
+      ADJACENT too).
+    - *combine* counts only relations that locate the described thing: a relation that places a landmark in another
+      ("Joplin, Missouri") does not count; union is allowed for one relation with a list.
+    - *Implicit trajector* is not marked.
+    - *Checks* (`roles.py`): link types, and the class against the linked elements (`implied_classes`, rule 6, the
+      self-consistency rate of decision 40). `rule_class` is decision 40's rule baseline.
+    - *Scores* (`scoring.roles_vs_gold`): main relation score = class and landmarks, landmarks matched by overlap; the
+      exact SpRL triplet with and without trajector beside it; combine, motion roles, second distance and direction,
+      negated and ambiguous scored on matched relations; easy and hard per gold relation (decision 40).
+    - *Readout* (`readout.element_enums`): the options of each attribute come from its element type.
+    - *Documents*: the annex says that v2 applies and scores step 7 on every test description (agreement on the
+      double-annotated subset), as the guide does; the guide no longer lists extent among GANDR's step-7 scores.
+    - *Open question*, settled by decision 42: a reference's part in the tornado's path.
+42. **Path role, and one element per span (22 Dec 2026, decided by Kai).** *Still valid: path role, its basis, the
+    references, one pass. Replaced by decision 43: the elements and `path_evidence`.* Both change schema v2 before its first run.
+    - *One element per span.* "northern" in "northern Joplin" is a SPATIAL_SPECIFIER only; decision 41 also marked it as
+      indicator, which stored one fact twice and counted it twice in the element score. Aflaki et al. (2018) and
+      SpatialML mark such a word once. No indicator either for a movement word ("southbound I-44") or a direction word
+      alone ("2 km north"). A DIRECTION may still lie inside a longer indicator ("NNW of") or MOTION. Checked by rule 1.
+    - *Path role.* `path_role` (none, start, on_path, end, start_and_end), `path_trigger` (the words that state it,
+      verbatim) and `path_evidence` (none, motion, effect) for the reference as a whole. Not a MOTION, which gives roles
+      to landmarks: in "touched down 2 miles SW of Moore" the path starts at the described place, not in Moore. Not an
+      element, because the verb stands outside the description and may serve several references.
+    - *Basis.* Start and end follow ISO-Space's event path (start, mids, end; Lee, Pustejovsky and Bunt 2018) and the
+      begin and end points of NWSI 10-1605. `on_path` is wider than *mids*: news often does not state the position
+      (SpRL-2013 makes the same point). Effect counts as evidence because NWSI 10-1605 (47.7) bases path length on
+      surface damage. The wider `on_path` and the evidence label are ours and are reported as such.
+    - *Which references.* Every description and every literal toponym outside one: under the guidelines "touched down in
+      Moore" holds only a toponym, so descriptions alone would miss many starts, ends and hits.
+    - *One pass, one schema* (`roles.RoleParser`): one record per reference, one prompt; a toponym's answer schema is cut
+      down to the three path fields. The path fields come last, so they cannot influence the roles written before them.
+      Recognition (step 2a) is not touched: it is frozen in `recog-v1.1`. The step-8 record of a toponym now carries
+      `roles` with the path fields (`output_v1` unchanged). `[roles] toponyms` switches this for 69; 65 has `--toponyms`.
+    - *Scores* (`scoring.path_vs_gold`): F1 per role over references, evidence on the references where both sides give a
+      role; always reported apart from the role scores. No public dataset has these labels, so only the new test set can
+      score them. Not yet wired into a 66 command.
+    - *Pilot*: agreement and the frequency of start and end are unknown; the label is kept if the pilot supports it.
+    - *Limit*: with several tornadoes in one article, the label does not say which one is meant.
+43. **Role schema v3: copy the words, compute the rest (22 Dec 2026, revision asked for by Kai; corrected after Kai's
+    review by decision 44).** Before any run and before the pilot. Schema v2 was consistent but too large to fill in reliably:
+    9 element types, 13 classes, 72 fields, every word entered as an element and again as a link.
+    - *Rule.* A field stays only if the geocoder or the path needs it, a reader can copy or decide it from the text,
+      and it cannot be computed from another field. Result: 7 classes, 13 fields.
+    - *Record.* Per relation: `indicator`, `qualifiers`, `distance`, `direction`, `part`, `landmarks` (`text`,
+      `refers_to`), all copied words; `junction`, `class`, `ambiguous`. Per reference: `combine` (all, any),
+      `path_trigger`, `path_role`. Code computes spans, numbers, units, bearings, sides, toponym links and the GBIF
+      locality type (`roles.locality_type`).
+    - *Classes* (definitions sharpened in 44): BETWEEN, OFFSET_ALONG, OFFSET, NEAR, ALONG, IN, OTHER. v2's OFFSET_HEADING,
+      DIRECTION_FROM and OUTSIDE_DISTANCE are OFFSET, its PART_OF and JUNCTION are IN: they repeated what the filled
+      fields say. ADJACENT is NEAR (hard to separate, 1.2% of narratives). ON_PATH is ALONG (it shared its name with a
+      path role).
+    - *Fixed gaps of v2.* `junction` separates "near the intersection of A and B" from "near A and B" (13.9% of
+      narratives name a junction). "Joplin in Missouri" needs no relation: a region at the end is outside the
+      description (decision 21), and inside one the region rule of the geocoder applies ("Handed on to geocoding").
+    - *Dropped*: trajector (always the described place), stated extent (changes D1; reason corrected in 44), motion
+      words and their roles (reason corrected in 44), two-axis offsets (4 of 19,144 narratives; two OFFSETs since 44),
+      `geospatial`, `negated` (now OTHER), landmark kind, frame of reference, `by_air`, `path_evidence` (decided in 42; does not
+      change the geometry, and the copied trigger shows it). Counts: word patterns on 19,144 Storm Events narratives
+      (2014 to 2025) and 319 pilot news articles; table in the schema annex.
+    - *Trial* (`outputs/locref/roles_trial_v3.md`): 32 descriptions of 14 narratives and 12 news pages filled in by
+      Claude, who also designed the schema. 35 relations, no failed check, no OTHER, 1 ambiguous. BETWEEN and
+      OFFSET_ALONG did not occur. This shows that the form fits, not that annotators agree or that a model can do it.
+      **The 26 texts must not enter the new test set.**
+    - *Consequence for decision 40.* In the trial the rule baseline gives the class of all 35 relations from the copied
+      words, so class accuracy hardly separates models. The main relation score is therefore `complete` (class,
+      landmarks, distance, bearing, part and junction right); `core` (class and landmarks), the exact SpRL triplet, the
+      fields and the path roles stand beside it (`scoring.roles_vs_gold`). The rule baseline now reads the copied words
+      (`roles.rule_class`); easy and hard stay as defined in decision 40.
+    - *Checks* (`roles.postprocess`): every copied text stands in the description, `refers_to` and `path_trigger` in the
+      article; the class has what it needs; role and trigger agree.
+    - *Readout*: two questions only, class and path role.
+    - *Files*: `roles_v2.txt` and `roles_v2.json` are removed; they were never committed and never run.
+    - *Still to show*: agreement of two annotators (pilot, about 50 descriptions) and a run with the real models.
+44. **Schema v3 corrected after Kai's review (22 Dec 2026).** Before any run and before the pilot; still 7 classes and
+    13 fields, so the prompt keeps its version. Counts: word patterns on 19,144 narratives and 319 pilot news articles.
+    - *Class definitions exclude each other.* The list "take the first that fits" sent "within 10 km of Moore" to OFFSET
+      and "not near Moore" to NEAR. Now OFFSET is *at* a stated distance or in a stated direction, NEAR is close by or
+      *up to* a stated distance, with no direction. "Not far from Moore" is NEAR.
+    - *Three terms, one meaning each.* Relation: the tie between the described place and its landmark or landmarks.
+      Indicator: the copied words that express it ("NNW of"); it can be missing ("northern Joplin"). Class: the kind of
+      relation, chosen from seven. Prompt and guidelines had defined indicator and class with the same words.
+    - *Two distances on two axes* are two OFFSET relations with the same landmark and `combine` all, not OTHER. Code
+      sets the GBIF type of the pair (`roles.pair_types`): distance along orthogonal directions (the offsets are added)
+      or distances from two distinct paths (they are intersected). The schema now covers all six GBIF offset types, and
+      the near, between, path and junction types. Not covered, so never claim "all GBIF types": coordinates and grids.
+    - *Reader.* Fixed: "1/2-1 mile" (was 1.5), "two hundred yards" (was unread), a road number in front of the distance
+      ("160 seven miles", was 167), "one to two hundred yards", reversed ranges, "north-central" (was centre). On the
+      4,099 distances of the narratives (407 forms) this changes 7 forms (10 distances). Still unread: double
+      directions such as "north and west of" (about 0.6% of 20,726 directions).
+    - *Reader, found in the last check of v3 (22 Dec 2026).* A distance given in two units, "10 km (6 miles)", had no
+      number; now the first one counts when both give the same length (19 of 319 news articles, 6.0%; 0.1% of
+      narratives). "300 yards to 1 mile" was read as 1 to 300 miles; a range in two units now has no number. Check: 30
+      phrases that played no part in the design (12 references from the development part of FGLOCTweet, 18 written after
+      phrase patterns of narratives and news), 37 relations filled in by hand, no rule violation.
+    - *What is not computed.* Decision 43 said too much: how exact a number is ("about" stays a copied qualifier) and
+      the kind of a landmark (from the recognised category or the gazetteer) are not computed.
+    - *Motion words.* The 0.2% in decision 43 counted only words like "northbound". A travel direction ("moved
+      northeast") stands in 44.1% of narratives and 10.7% of news. Motion roles stay out for another reason: they
+      describe the tornado, not how a place lies to its landmark. A place the tornado only moved toward has the path
+      role none.
+    - *No path record per article* (length, width, travel direction; proposed and rejected). Only 81 of 319 news articles
+      give any of the three, 9 give length and direction, and 63 of the 81 use "tornadoes" in the plural or give more
+      than one EF rating (upper estimate), so the tornado meant is often unclear. These facts belong to the trajectory
+      step, where the event is known. A size inside a description stays in `part` ("5-mile stretch").
+    - *Denied relations* get no field: no clear case of "not near X" in either corpus. "Did not hit Moore" and "missed
+      Moore" (at most 0.4% of narratives, 3% of news) are the path role none.
+    - *One test for the path role* (instead of a list of exceptions): does the text say that the tornado was at this
+      place, or did damage there? The words that say so are the trigger; without them the role is none. It must have
+      happened (no forecast, warning, miss or "moved toward"); damage counts unless the text names another cause; a
+      shelter, hospital, closed road or power cut is not damage. This keeps the label a reading task: a warned place is
+      still geocoded, and how places form a path is the trajectory step. 47 of 319 news articles (14.7%) mention a
+      tornado warning or watch. Damage without a named cause is the hardest case: the pilot reports agreement on
+      `on_path` separately.
+    - *IN or ALONG: the landmark decides* (Kai's question on the annotator page). "The west side of Moore" (IN) and "the
+      west side of Highway 69" (ALONG) have the same form, and "a part of it" in the IN definition also fitted the road.
+      IN now reads "a part of it (but not of a road, river or border)"; the pair is in the guide, the annex, the prompt
+      and the annotator page. The rule baseline now also knows "river", "road" and the like in lower case, and county
+      lines, state lines and borders; before, it gave IN for a side of "the river".
+    - *Five cases added to guide and prompt after the last check; no field changed.* (1) "Tracked from Moore to Norman":
+      Moore is start, Norman is end, so the two roles keep the direction and no new field is needed. If the text names
+      another beginning or end, that place takes the role and gives the direction. Of 298 narratives with such a phrase
+      (1.6%; news 5 of 319), 148 contain no other word for a beginning or an end, so on_path for both would lose the
+      direction there. A road section is one reference: start_and_end, and the order of its landmarks keeps the
+      direction. (2) A county or state line is itself the landmark (8.0% of narratives, 9.7% of news). (3) A distance
+      in two units is copied whole. (4) "Just off Highway 9" is NEAR (2.0% and 2.2%). (5) "Midway" is a qualifier of
+      BETWEEN (0.2% and 0.3%). All shares come from text patterns and are approximate.
+    - *Path role apart from recognition.* Prompt and guidelines have two parts, the place and the path; the scores are
+      already apart. The paper does not call the path role recognition. *Still to show* on development data: whether
+      asking for both in one pass weakens the relations.
+    - *Checks*: self-test (210 checks); the trial records of decision 43 are unchanged and pass (35 relations).
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result
@@ -1099,15 +1271,14 @@ errors it stopped with no member in 5 of 5 runs, although all members together s
 
 **Qualified toponyms ("Joplin, Missouri").** Recognition keeps them as two toponyms, as
 every benchmark and the survey's counting rule do (guidelines v1.0, definition 2). They are
-linked in two places only:
+linked by the geocoder, by one rule (below), in both places where they occur:
 
-- *Inside a location description* ("between Joplin, Missouri, and Tulsa"), step 7 records the
-  link: a CONTAINED_AT relation of Joplin in Missouri (`roles_v1.txt`), in the description's
-  `roles`. A region at the end ("2 km west of Joplin, Missouri") is outside the description since
+- *Inside a location description* ("between Joplin, Missouri, and Tulsa"), the region is no
+  landmark and step 7 records no link (decision 43); the rule below links the two nested toponyms. A region at the end ("2 km west of Joplin, Missouri") is outside the description since
   3 Dec 2026 (decision 21); it is linked like a standalone toponym, by the rule below, whose A
   may be a toponym nested in a description.
-- *Standalone toponyms* ("The tornado hit Joplin, Missouri, on Sunday") are not parsed by
-  step 7, and the step-8 output (`output_v1`) carries no link between them. This is
+- *Standalone toponyms* ("The tornado hit Joplin, Missouri, on Sunday") get only a path role in
+  step 7 (decision 42), and the step-8 output (`output_v1`) carries no link between them. This is
   deliberate: the link is not part of recognition, no gold data annotate it, and it is
   not scored. No `contained_in` field is added to the output.
 
@@ -1115,8 +1286,10 @@ The geocoding stage derives the link from the step-8 records (span, category, do
 text), with this rule:
 
 1. **Candidate pair:** two toponym records A, B of the same document, B the next toponym
-   after A, the text between them only a comma and whitespace (`A.span.end` … `B.span.start`
-   matches `^\s*,\s*$`), B of category `admin_unit` (a state abbreviation such as "Mo." or
+   after A, the text between them only a comma, or "in" with at most one side word
+   (`A.span.end` … `B.span.start` matches `^\s*,\s*$` or
+   `^\s+in\s+((north|south|east|west|central)[\w-]*\s+)?$`: "Joplin, Missouri", "Joplin in
+   southwest Missouri"; "in" added by decision 44, up to 14.7% of news), B of category `admin_unit` (a state abbreviation such as "Mo." or
    "TX" is an `admin_unit` toponym too). Chains link in turn: "Joplin, Jasper County,
    Missouri" gives Joplin in Jasper County in Missouri.
 2. **Confirmation by the gazetteer, not by the pattern:** a list of places ("Joplin, Moore
@@ -1127,8 +1300,8 @@ text), with this rule:
 3. **Use:** a confirmed pair restricts A's candidates to those inside B, the classic cue
    (Lieberman, Samet & Sankaranarayanan 2010 call it a comma group); Moore, Oklahoma
    against the other Moores, and the several Oxfords in Mississippi.
-4. **Descriptions** take the same constraint from their CONTAINED_AT relations, so both
-   cases reach the geocoder in one form.
+4. **Descriptions** use the same rule on their nested toponyms (decision 43), so both cases
+   reach the geocoder in one form.
 
 ## Open items (your decision or a manual step)
 
@@ -1146,7 +1319,7 @@ text), with this rule:
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
 | 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
 | 12 | ~~Guidelines v1.0: names inside names~~ (settled 3 Dec, decision 21) | — |
-| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34) | next (Track A closed, decision 37) |
+| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34); class reported against a rule baseline, easy and hard items apart (decision 40); path role (decision 42); schema v3 and annotator guidelines v3.0 (decision 43), pilot of about 50 descriptions open | next (Track A closed, decision 37) |
 | 14 | Automatic GPU choice: `vllm.sh up` checks only the GPUs named in `LOCREF_GPUS` and refuses busy ones. Add `LOCREF_GPUS=auto` (two free GPUs of the same type) and let `screen_all.sh` wait for free GPUs instead of failing. Not before the final test: it would need a new commit and tag (8 Dec 2026) | after phase 10 |
 
 ## Not verified
@@ -1156,4 +1329,6 @@ answering readout requests), regex stand-ins for the NER members and a stand-in 
 model, all in a scratch data directory. On the server, extraction, the NER members, voting and the
 adjudicator, TabPFN-3.5 and TabICLv2 have run with the real models on the development parts. The frozen run (69) ran the final test
 (decision 37). Not yet run with real models: the role parser (65) and the vendors' decision-model packages. Role labelling
-and the readouts are a later stage: not tuned, not examined (decision 34).
+and the readouts are a later stage: not tuned, not examined (decision 34). Schema v3 (decision 43) is checked only
+offline (self-test and trial); whether vLLM's xgrammar backend accepts it is shown by the first
+run of 65 on GANDR development (`schema_valid` in its `.meta.json`).

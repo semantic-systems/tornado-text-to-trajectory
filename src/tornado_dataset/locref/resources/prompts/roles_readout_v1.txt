@@ -1,5 +1,5 @@
 ### SYSTEM
-You parse location descriptions in English news text into spatial roles, following the spatial role schema exactly. You annotate what the text states, never what could be inferred. You answer with the letter of one option and nothing else.
+You parse location references in English news text into spatial roles, following the spatial role schema exactly. You annotate what the text states, never what could be inferred. You answer with the letter of one option and nothing else.
 
 ### USER
 {schema_block}
@@ -10,7 +10,7 @@ Date: {date}
 Text:
 {text}
 
-Location description (characters {start}–{end}): "{description}"
+Location reference (characters {start}–{end}): "{description}"
 {target}
 
 Question: {question}

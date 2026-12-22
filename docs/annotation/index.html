@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Annotating place descriptions</title>
+<meta name="claude:search" content="Illustrated walkthrough of an annotation guide for place descriptions in tornado news. Highlighted words in example sentences match shapes on drawn maps: blue landmarks, pink described places, yellow tornado path. Covers counting relations, copying words into fields, the seven relation classes, and the five path roles. Also: annotator training page, spatial role labelling explainer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,400;0,600;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#10191d);--ink:light-dark(#14232b,#eef3f1);--soft:light-dark(#4a5a61,#a9b8ba);--rule:light-dark(#d3d9d3,#2f3d42);
+--pink:light-dark(#ffc2dc,#7a2450);--pinks:light-dark(#d1106f,#ff7fb8);
+--blue:light-dark(#b9dbff,#1f4a7c);--blues:light-dark(#1560bd,#86bfff);
+--yel:light-dark(#ffdc4a,#6b5600);--yels:light-dark(#806000,#ffdc4a);
+--band:light-dark(#ffdf57,#2b2506);--sheet:light-dark(#fff,#10191d);
+--f0:light-dark(#eef1e1,#1b282b);--f1:light-dark(#e6ecd3,#1e2d2d);--f2:light-dark(#f3f0dd,#212c2a);--f3:light-dark(#dfe8cd,#1a2a29);--f4:light-dark(#ece7cf,#262f2a);
+--hedge:light-dark(#fbfcf5,#141e21);--road:light-dark(#fff,#46565a);--case:light-dark(#a9b1a4,#0c1416);--water:light-dark(#c3dcdb,#27464b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*,::before,::after{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 Overpass,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+section>*,header>*,footer>*{max-width:1240px;margin-inline:auto}
+h1,h2,h3,p,ol,ul,figure,blockquote{margin:0}p,li,q{text-wrap:pretty}h1 span{display:block}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,40px);line-height:1.08;font-weight:800;text-wrap:balance}
+h3{font-size:21px;line-height:1.2;font-weight:800}
+.lead{max-width:64ch;margin-top:12px;font-size:18px;color:var(--soft)}
+section>h2+.lead{margin-inline:auto}section>.lead{max-width:1240px}.lead>span{display:block;max-width:66ch}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:Overpass,"Segoe UI",Arial,sans-serif;fill:var(--ink);font-size:15px;font-weight:600;paint-order:stroke;stroke:var(--f0);stroke-width:4px;stroke-linejoin:round}
+.two text,.cls text{font-size:18px}.pair text{font-size:19px}#pathmap text{font-size:17px}@media(min-width:901px){#pathmap svg{height:100%}}svg .in{stroke:none}svg .p{fill:var(--pinks)}svg .b{fill:var(--blues)}svg .y{fill:var(--yels)}
+nav{position:sticky;top:0;z-index:3;background:var(--ink);color:var(--bg);display:flex;gap:4px;overflow-x:auto;padding:0 max(5vw,16px)}
+nav a{flex:none;color:inherit;text-decoration:none;font-weight:600;font-size:16px;line-height:48px;padding:0 14px}
+nav a:first-child{margin-left:-14px}nav a:hover{text-decoration:underline;text-underline-offset:5px}
+a:focus-visible{outline:3px solid var(--pinks);outline-offset:-3px}
+/* sentence with field labels */
+.gl{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:.32em;row-gap:10px;font-size:24px;line-height:1.25;font-weight:600}
+.t,.g{display:inline-flex;flex-direction:column;align-items:center}
+.t>b{font-weight:600;white-space:nowrap;padding:.1em .12em 0}
+.t>i,.g>u{font:600 14px/20px Overpass,"Segoe UI",Arial,sans-serif;min-height:20px;white-space:nowrap;text-decoration:none;color:var(--soft);padding:0 2px}
+.t.p>b{background:var(--pink)}.t.b>b{background:var(--blue)}.t.y>b{background:var(--yel)}
+.t.p>i,.g>u{color:var(--pinks)}.t.b>i{color:var(--blues)}.t.y>i{color:var(--yels)}
+.g>div{display:flex;column-gap:0;border-top:3px solid var(--pinks);padding-top:3px;background:linear-gradient(var(--pink),var(--pink)) no-repeat 0 3px/100% calc(100% - 23px)}
+.g .t>b{padding-inline:.12em}
+header{padding-bottom:28px}
+header .gl{margin-top:30px;font-size:clamp(23px,3.1vw,38px)}
+header .t>i,header .g>u{font-size:clamp(14px,1.4vw,17px)}
+.hero svg{height:clamp(330px,37vw,470px)}
+.hero text{font-size:19px;font-weight:800;stroke-width:5px}
+/* three rules */
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px clamp(24px,4vw,56px)}
+.rules p{color:var(--soft);margin-top:6px}
+/* combine */
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px clamp(24px,3.5vw,48px);margin-top:32px}
+.two figure{display:grid;gap:14px;align-content:start}
+.two .gl{min-height:82px}
+figcaption strong{font-size:21px;font-weight:800}
+/* words */
+.rows{margin-top:24px;border-top:2px solid var(--ink)}
+.rows>div{display:grid;grid-template-columns:minmax(0,1.35fr) 9.5em minmax(0,1fr);gap:4px 28px;align-items:center;padding:12px 0 8px;border-bottom:1px solid var(--rule)}
+.rows strong{font-size:19px;font-weight:800}.rows p{color:var(--soft);font-size:16px}
+/* classes */
+.cls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px 20px;margin-top:32px}
+.cls h3{margin-top:12px}.cls p{font-size:16px;color:var(--soft);margin-top:4px;line-height:1.42}
+.cls q,.pair q{display:block;color:var(--ink);font-weight:600;margin-top:4px}
+.cls .say{background:var(--ink);color:var(--bg);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;align-self:start;aspect-ratio:300/190;font-size:20px;line-height:1.25;font-weight:800}
+.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px clamp(24px,3.5vw,48px);margin-top:26px}
+.pair>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+.pair strong{font-weight:800}.pair figcaption{line-height:1.3;margin-top:6px}
+h3.big{font-size:clamp(23px,2.6vw,30px);margin-top:64px;max-width:1240px}
+/* path */
+.path{background:var(--band)}.path .lead,.path p{color:var(--ink)}
+.story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;margin-top:30px;background:var(--sheet)}
+.story>div{padding:clamp(20px,3vw,40px)}
+.story blockquote{font-size:clamp(20px,2.1vw,26px);line-height:1.6;font-weight:600}
+mark{background:var(--yel);color:inherit;padding:.08em .14em 0}
+em.r{font-style:normal;text-decoration:underline 3px;text-underline-offset:5px;text-decoration-color:var(--pinks)}
+.note{font-size:15px;margin-top:14px}
+.story .no{list-style:none;padding:0;margin-top:26px;border-top:2px solid var(--ink)}
+.no li{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;padding:7px 0 5px;border-bottom:1px solid var(--rule);font-size:16px}
+.no b{font-weight:600}.no span{color:var(--soft)}
+.roles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px 20px;margin-top:36px}
+.roles h3{margin-top:8px}.roles p{font-size:16px;line-height:1.4;margin-top:4px}
+.trk{margin-top:18px;display:grid;gap:26px}
+.trk>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px 36px;align-items:center}
+.trk ol{display:flex;list-style:none;padding:0}
+.trk li{flex:1;position:relative;padding-top:30px;line-height:1.25}
+.trk li::before{content:"";position:absolute;left:0;right:0;top:10px;height:8px;background:var(--ink)}
+.trk li:last-child{flex:0 0 5.4em}.trk li:last-child::before{right:auto;width:12px}
+.trk li::after{content:"";position:absolute;left:0;top:4px;width:20px;height:20px;border-radius:50%;background:var(--sheet);border:5px solid var(--ink)}
+.trk li.end::after{border-radius:0;background:var(--ink)}.trk li.start::after{background:var(--ink)}
+.trk li.start_and_end{flex:1}.trk li.start_and_end::before{right:0;width:auto}.trk li.start_and_end::after{background:var(--ink)}.trk s{position:absolute;right:0;top:4px;width:20px;height:20px;background:var(--ink)}
+.trk li b{display:block;font-weight:800}.trk q{font-weight:600;font-size:19px;line-height:1.35}
+/* check */
+.chk{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px clamp(24px,4vw,64px);margin-top:26px}
+.chk ul{list-style:none;padding:0;margin-top:10px;border-top:2px solid var(--ink)}
+.chk li{padding:10px 0 8px;border-bottom:1px solid var(--rule)}
+footer{padding-block:24px 40px;color:var(--soft);font-size:15px}footer a{color:var(--ink)}
+@media(max-width:1000px){.cls{grid-template-columns:repeat(2,minmax(0,1fr))}.rows>div{grid-template-columns:minmax(0,1fr) 8.6em}.rows p{grid-column:1/-1}.pairs{grid-template-columns:minmax(0,1fr)}.pair{max-width:640px}.roles{grid-template-columns:repeat(3,minmax(0,1fr))}.trk>div{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.story{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.two,.rules,.story,.chk{grid-template-columns:minmax(0,1fr)}.two .gl{min-height:0}.gl{font-size:21px}.rows>div{grid-template-columns:minmax(0,1fr)}.roles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.cls{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+
+<header>
+<h1>Turning descriptions into geometry for disaster paths</h1>
+<div class="gl" id="hero"></div>
+</header>
+<div class="hero" id="heromap"></div>
+<nav aria-label="Sections"><a href="#relations">Relations</a><a href="#words">Words</a><a href="#class">Class</a><a href="#path">Path</a><a href="#check">Final check</a></nav>
+
+<section><div class="rules">
+<div><h3>Copy, do not compute</h3><p>Copy the words exactly as they are written. The computer reads the numbers, units and directions from them.</p></div>
+<div><h3>Only what the text states</h3><p>Use the whole article, but no map and no knowledge of the area.</p></div>
+<div><h3>Empty is normal</h3><p>Fill a field only when its words are there. Most relations fill three or four fields.</p></div>
+</div></section>
+
+<section id="relations" style="padding-top:0">
+<h2>Count the relations first</h2>
+<p class="lead"><span>A relation ties the described place to a landmark. Fill in one form for each. With several relations, combine says how they work together.</span></p>
+<div class="two" id="comb"></div>
+</section>
+
+<section id="words" style="padding-top:0">
+<h2>Each word goes into one field only</h2>
+<p class="lead"><span>The direction word is the one exception. It is part of the indicator and also stands alone as the direction. Words without colour are not copied.</span></p>
+<div class="rows" id="rows"></div>
+</section>
+
+<section id="class" style="padding-top:0">
+<h2>Only one of the seven classes fits</h2>
+<p class="lead"><span>Ask where the pink place lies, seen from the blue landmark.</span></p>
+<div class="cls" id="cls"></div>
+<h3 class="big">Four pairs that are easy to confuse</h3>
+<div class="pairs" id="pairs"></div>
+</section>
+
+<section id="path" class="path">
+<h2>Ask first: was the tornado there?</h2>
+<p class="lead"><span>Look for words that say the tornado was at this place, or did damage there. They are the trigger. Without a trigger, the role is none. Bare place names get a path role too.</span></p>
+<div class="story"><div>
+<blockquote>The tornado <mark>touched down</mark> in <em class="r">Moore</em>, <em class="r">Oklahoma</em>. It <mark>destroyed</mark> homes in <em class="r">northern Norman</em> and <mark>lifted</mark> <em class="r">near Noble</em>. A shelter opened in <em class="r">Purcell</em>. A warning for <em class="r">Tulsa</em> ended at 9 p.m.</blockquote>
+<p class="note">Underlined: the marked places. Yellow: the triggers.</p>
+<ul class="no" id="no"></ul>
+</div><div id="pathmap" style="padding:0"></div></div>
+<div class="roles" id="roles"></div>
+<h3 class="big">“From … to …” gives a start and an end</h3>
+<div class="trk" id="trk"></div>
+</section>
+
+<section id="check">
+<h2>Before you finish</h2>
+<div class="chk">
+<div><h3>The computer checks</h3><ul><li>Every copied text stands in the description exactly like this. refers_to and path_trigger stand in the article.</li><li>The class has what it needs: OFFSET a distance or a direction, OFFSET_ALONG a distance, BETWEEN and junction two landmarks.</li><li>path_role and path_trigger are both filled, or the role is none and the trigger is empty.</li></ul></div>
+<div><h3>You check</h3><ul><li>Every relation is stated in the text, and none is missing.</li><li>The definition of the class fits, not only one of its examples.</li><li>ambiguous is set only where two readings really remain, as in “N Joplin”.</li></ul></div>
+</div></section>
+<footer><p>All example sentences are made up. The maps are sketches and not to scale. For unusual phrases, see “Hard cases” in the <a href="https://claude.ai/artifact/9pp2Zd2g5U5a26BNgt2Dwc">annotation guidelines</a>.</p></footer>
+
+<script>{
+const $=i=>document.getElementById(i);let uid=0;
+/* ---- sentences with field labels: [word, label, colour]; {i:[…]} = indicator over several words ---- */
+const tok=([w,l='',c=''])=>`<span class="t ${c}"><b>${w}</b><i>${l}</i></span>`;
+const gloss=a=>a.map(x=>x.i?`<span class="g"><u>indicator</u><div>${x.i.map(tok).join('')}</div></span>`:tok(x)).join('');
+const ind=(...a)=>({i:a.map(x=>Array.isArray(x)?x:[x,'','p'])});
+$('hero').innerHTML=gloss([['The tornado'],['touched down','path_trigger','y'],['about','qualifiers','p'],['2 km','distance','p'],ind(['NNW','direction','p'],'of'),['Joplin','landmark','b']]);
+
+/* ---- map pieces ---- */
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const quilt=(w,h,seed,c=44)=>{const r=rng(seed),f=()=>`fill="var(--f${r()*5|0})"`,R=(x,y,a,b)=>`<rect x="${x}" y="${y}" width="${a}" height="${b}" ${f()}/>`;let o='';
+ for(let y=0;y<h;y+=2*c)for(let x=0;x<w;x+=2*c){const k=r();
+  o+=k<.3?R(x,y,2*c,2*c)+(r()<.5?`<circle cx="${x+c}" cy="${y+c}" r="${c-3}" ${f()}/>`:''):k<.5?R(x,y,2*c,c)+R(x,y+c,2*c,c):k<.7?R(x,y,c,2*c)+R(x+c,y,c,2*c):R(x,y,c,c)+R(x+c,y,c,c)+R(x,y+c,c,c)+R(x+c,y+c,c,c)}
+ return `<g stroke="var(--hedge)" stroke-width="1.5">${o}</g>`};
+const SH='M-1-.55H-.45V-1H.5V-.7H1V.35H.7V.85H.1V1H-.7V.5H-1Z';
+const blk=(x,y,r,a)=>`<path d="${SH}" transform="translate(${x} ${y}) scale(${r})" vector-effect="non-scaling-stroke" stroke-linejoin="round" ${a}/>`;
+const tx=(x,y,s,c='',a='middle')=>`<text x="${x}" y="${y}" class="${c}" text-anchor="${a}">${s}</text>`;
+const town=(x,y,r,n,{part,ly=5,cls='in'}={})=>{const id='c'+uid++;return blk(x,y,r,'fill="var(--blue)" stroke="var(--blues)" stroke-width="2"')
+ +(part?`<clipPath id="${id}">${blk(x,y,r,'')}</clipPath><rect clip-path="url(#${id})" x="${x+part[0]*r}" y="${y+part[1]*r}" width="${part[2]*r}" height="${part[3]*r}" fill="var(--pink)" stroke="var(--pinks)" stroke-width="2.5"/><clipPath id="${id}b"><rect x="${x+part[0]*r}" y="${y+part[1]*r}" width="${part[2]*r}" height="${part[3]*r}"/></clipPath><g clip-path="url(#${id}b)">${blk(x,y,r,'fill="none" stroke="var(--pinks)" stroke-width="2.5"')}</g>`:'')+(n?tx(x,y+ly,n,cls):'')};
+const PK='fill="var(--pink)" fill-opacity=".8" stroke="var(--pinks)" stroke-width="2.5"';
+const spot=(x,y,r=9)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="var(--pinks)" stroke="var(--hedge)" stroke-width="3"/>`;
+const dash=d=>`<path d="${d}" fill="none" stroke="var(--pinks)" stroke-width="3.5" stroke-dasharray="9 6"/>`;
+const road=(d,w=9,c='road',k='case')=>`<path d="${d}" fill="none" stroke="var(--${k})" stroke-width="${w+3}"/><path d="${d}" fill="none" stroke="var(--${c})" stroke-width="${w}"/>`;
+const broad=(d,w=9)=>road(d,w,'blue','blues');
+const map=(w,h,seed,body,label,x='')=>`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}" ${x}>${quilt(w,h,seed)}${body}</svg>`;
+const at=(x,y,deg,d)=>[x+d*Math.sin(deg*Math.PI/180),y-d*Math.cos(deg*Math.PI/180)];
+const sector=(x,y,a,b,r0,r1)=>{const p=(d,r)=>at(x,y,d,r).map(v=>v.toFixed(1)).join(' ');return `M${p(a,r0)}L${p(a,r1)}A${r1} ${r1} 0 0 1 ${p(b,r1)}L${p(b,r0)}A${r0} ${r0} 0 0 0 ${p(a,r0)}Z`};
+
+/* ---- first map ---- */
+{const J=[655,345],P=at(...J,337.5,190),N=at(...J,0,122),q=at(...J,350,120),[px,py]=P;
+$('heromap').innerHTML=map(1240,460,11,
+ road('M0 408H1240',10)+road('M968 0V460',7)+road('M300 0V460',7)
+ +`<path d="M${px} ${py-13}C${px+190} ${py-22} ${px+400} 78 1260 6V74C${px+420} 132 ${px+200} ${py+30} ${px} ${py+13}Z" fill="var(--yel)" stroke="var(--yels)" stroke-width="2.5"/>`
+ +`<circle cx="${px}" cy="${py}" r="46" ${PK}/>`
+ +`<path d="M${J}L${N}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 5"/>${tx(N[0]+1,N[1]-5,'N')}`
+ +`<path d="M${at(...J,0,92)}A92 92 0 0 0 ${at(...J,337.5,92)}" fill="none" stroke="var(--pinks)" stroke-width="3"/>`
+ +dash(`M${J}L${P}`)+town(...J,52,'Joplin',{ly:7})+spot(px,py,11)
+ +tx(px-56,py+6,'about','p','end')+tx(J[0]-72,J[1]-88,'2 km','p','end')+tx(J[0]+14,J[1]-76,'NNW','p','start')
+ +tx(px+60,py-76,'touched down:','y','start')+tx(px+60,py-52,'the path starts here','y','start'),
+ 'Map: a pink spot about 2 km north-northwest of Joplin, where the yellow tornado path starts','preserveAspectRatio="xMidYMid slice"');}
+
+/* ---- several relations ---- */
+const H=[ind(['north','direction','p'],'of'),['Moore','landmark','b']];
+$('comb').innerHTML=[
+ [[['2 miles','distance','p'],...H,ind('near'),['I-35','landmark','b']],'combine: all','Two relations describe one place. It lies where both hold.',
+  map(560,330,23,(()=>{const id='k'+uid++;return `<rect x="236" y="0" width="88" height="330" fill="var(--pink)" fill-opacity=".6"/>`+broad('M280 0V330',11)+`<ellipse cx="280" cy="86" rx="150" ry="34" fill="var(--pink)" fill-opacity=".6" stroke="var(--pinks)" stroke-width="2" stroke-dasharray="6 5"/><clipPath id="${id}"><rect x="236" y="0" width="88" height="330"/></clipPath><ellipse clip-path="url(#${id})" cx="280" cy="86" rx="150" ry="34" fill="var(--pinks)"/>`+dash('M280 250V122')+town(280,262,48,'Moore')+tx(280,92,'the place','in').replace('<text','<text style="fill:var(--bg)"')+tx(338,152,'2 miles north of Moore','p','start')+tx(338,238,'near I-35','p','start')})(),'Map: the place lies where the zone north of Moore meets the strip near I-35')],
+ [[ind(['north','direction','p'],'of'),['Moore','landmark','b'],['or'],ind('near'),['Norman','landmark','b']],'combine: any','Two relations give two possible places. Either can be meant.',
+  map(560,330,31,`<path d="${sector(170,200,-24,24,46,160)}" ${PK}/>`+town(170,204,44,'Moore')+`<circle cx="402" cy="196" r="88" ${PK}/>`+town(402,196,46,'Norman')+tx(276,118,'or').replace('<text','<text style="font-size:26px;font-weight:800"')+tx(170,30,'north of Moore','p')+tx(402,310,'near Norman','p'),'Map: one place north of Moore, another place near Norman')]
+].map(([g,c,t,m])=>`<figure><div class="gl">${gloss(g)}</div>${m}<figcaption><strong>${c}</strong><br>${t}</figcaption></figure>`).join('');
+
+/* ---- words ---- */
+$('rows').innerHTML=[
+ [[['just','qualifiers','p'],...H],'OFFSET','“north” is copied twice: in the indicator and as the direction.'],
+ [[['northern','part','p'],['Joplin','landmark','b']],'IN','A part of the landmark. This relation has no indicator.'],
+ [[ind('southbound'),['I-44','landmark','b']],'ALONG','A travel direction on a road is an indicator, not a direction.'],
+ [[ind('within'),['10 km','distance','p'],['of'],['Moore','landmark','b']],'NEAR','The number with its unit, exactly as written.'],
+ [[['just','qualifiers','p'],ind('outside'),['the'],['city','landmark','b']],'NEAR','In an article about Moore, refers_to is Moore.'],
+ [[['the corner of'],['Main St','landmark','b'],['and'],['3rd Ave','landmark','b']],'IN','junction is yes. The words “corner of” are not copied.'],
+ [[['midway','qualifiers','p'],ind('between'),['Moore','landmark','b'],['and'],['Norman','landmark','b']],'BETWEEN','Two landmarks, one relation.']
+].map(([g,c,n])=>`<div><div class="gl">${gloss(g)}</div><strong>${c}</strong><p>${n}</p></div>`).join('');
+
+/* ---- classes ---- */
+const C=(s,b,l)=>map(300,190,s,b,l),riv='M-10 60C60 20 90 130 150 110S240 40 310 84';
+$('cls').innerHTML=[
+ ['BETWEEN','Between two landmarks, or on the way from one to the other.','between Moore and Norman',41,`<path d="M66 70C120 78 180 78 236 90V128C180 120 120 118 66 112Z" ${PK}/>`+town(56,90,36,'Moore')+town(244,108,38,'Norman')],
+ ['OFFSET_ALONG','At a stated distance, measured along a road or river.','3 km downstream of the bridge',42,`<path d="${riv}" fill="none" stroke="var(--water)" stroke-width="26"/>`+road('M66 -6V200',9)+dash('M66 58C98 82 112 121 150 110S203 68 238 62')+`<rect x="55" y="34" width="22" height="46" fill="var(--blue)" stroke="var(--blues)" stroke-width="2.5"/>`+spot(238,62,10)+tx(40,106,'bridge','b')+tx(156,146,'3 km','p')],
+ ['OFFSET','At a stated distance or in a stated direction, or both. Not measured along a road or river.','2 km NNW of Joplin',43,(()=>{const p=at(166,140,337.5,98);return dash(`M166 140L${p}`)+town(166,140,34,'Joplin')+spot(...p,10)+tx(134,98,'2 km','p','end')})()],
+ ['NEAR','Close to the landmark but not in it, or anywhere up to a stated distance. No direction.','near the dam',44,`<path d="M-10 20C50 10 110 30 150 66V124C110 160 50 180 -10 170Z" fill="var(--water)"/><path d="M150 95C200 92 240 120 310 112" fill="none" stroke="var(--water)" stroke-width="14"/><circle cx="154" cy="95" r="66" ${PK}/><rect x="146" y="56" width="17" height="78" fill="var(--blue)" stroke="var(--blues)" stroke-width="2.5"/>`+tx(172,100,'dam','b','start')],
+ ['ALONG','On or along a road, river or border, or on one side of it. Not at a junction.','along the river',45,`<path d="M-10 44C70 30 110 150 180 128S270 70 310 92" fill="none" stroke="var(--pinks)" stroke-width="67"/><path d="M-10 44C70 30 110 150 180 128S270 70 310 92" fill="none" stroke="var(--pink)" stroke-width="62"/>`+broad('M-10 44C70 30 110 150 180 128S270 70 310 92',18)+tx(196,58,'river','b')],
+ ['IN','The landmark itself, a part of it (but not of a road, river or border), a junction, or a list of places.','the east side of Moore',46,town(150,95,72,'',{part:[.1,-1.1,1.2,2.2]})+tx(112,100,'Moore','in')],
+ ['OTHER','None of these. The words give no usable place.','not near Moore',47,`<defs><pattern id="hx" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="12" fill="var(--pinks)" fill-opacity=".45"/></pattern><mask id="mk"><rect width="300" height="190" fill="#fff"/><circle cx="150" cy="95" r="68" fill="#000"/></mask></defs><rect width="300" height="190" fill="url(#hx)" mask="url(#mk)"/><circle cx="150" cy="95" r="68" fill="none" stroke="var(--pinks)" stroke-width="2.5" stroke-dasharray="7 6"/>`+town(150,95,34,'Moore')]
+].map(([n,d,e,s,b])=>`<figure>${C(s,b,`${n}: ${e}`)}<h3>${n}</h3><p>${d}<q>${e}</q></p></figure>`).join('')+'<div class="say">Read the definition, not only the example.</div>';
+
+const D=(s,b,l)=>map(240,200,s,b,l);
+$('pairs').innerHTML=[
+ ['Inside or outside',['northern Joplin','IN',51,town(120,112,60,'',{part:[-1.1,-1.1,2.2,1.05]})+tx(114,140,'Joplin','in')],['north of Joplin','OFFSET',52,`<path d="${sector(120,142,-26,26,40,132)}" ${PK}/>`+town(120,146,40,'Joplin')]],
+ ['Up to or at a distance',['within 10 km of Moore','NEAR',53,`<circle cx="120" cy="100" r="84" ${PK}/>`+town(120,100,32,'Moore')],['10 km from Moore','OFFSET',54,`<circle cx="120" cy="100" r="84" fill="none" stroke="var(--pink)" stroke-width="16"/><circle cx="120" cy="100" r="84" fill="none" stroke="var(--pinks)" stroke-width="3"/>`+dash('M120 100L194 60')+town(120,100,32,'Moore')]],
+ ['Through the air or by road',['10 miles from Moore','OFFSET',55,road('M52 160C52 100 150 170 142 96S196 96 196 40',8)+dash('M52 156L192 44')+town(54,154,32,'Moore')+spot(196,40,11)],['10 miles by road from Moore','OFFSET_ALONG',55,road('M52 160C52 100 150 170 142 96S196 96 196 40',8)+dash('M52 160C52 100 150 170 142 96S196 96 196 40')+town(54,154,32,'Moore')+spot(196,40,11)]],
+ ['Side of a town or side of a road',['the west side of Moore','IN',56,town(120,100,66,'',{part:[-1.1,-1.1,1.05,2.2]})+tx(154,106,'Moore','in')],['the west side of Highway 69','ALONG',57,`<path d="M108 -6C96 64 136 124 122 206H70C84 124 44 64 56 -6Z" ${PK}/>`+broad('M114 -6C102 64 142 124 128 206',13)+tx(146,86,'Highway','b','start')+tx(146,107,'69','b','start')]]
+].map(([t,...x])=>`<div class="pair"><h3>${t}</h3><div>${x.map(([e,c,s,b])=>`<figure>${D(s,b,`${c}: ${e}`)}<figcaption><q>${e}</q><strong>${c}</strong></figcaption></figure>`).join('')}</div></div>`).join('');
+
+/* ---- path ---- */
+$('no').innerHTML=[['a warning for Tulsa','only a forecast'],['could hit Tulsa','it may not happen'],['moved toward Tulsa','no word that it arrived'],['missed Tulsa','it was not there'],['a shelter in Purcell','not damage'],['the Joplin tornado','only a name']].map(([a,b])=>`<li><b>“${a}”</b><span>none: ${b}</span></li>`).join('');
+{const k=1330,p=(la,lo)=>[+(150+(lo+97.487)*.817*k).toFixed(1),+(74+(35.339-la)*k).toFixed(1)],M=p(35.339,-97.487),O=p(35.222,-97.439),B=p(35.139,-97.394),U=p(35.014,-97.361);
+const lab=(x,y,r,t)=>tx(x,y,r,'','start').replace('<text','<text style="font-size:20px;font-weight:800"')+(t?tx(x,y+21,t,'y','start'):'');
+$('pathmap').innerHTML=map(560,600,61,
+ town(...O,58,'',{part:[-1.1,-1.1,2.2,.95]})+town(...M,38,'')+town(...B,22,'')+town(...U,24,'')
+ +`<circle cx="${B[0]}" cy="${B[1]}" r="46" ${PK}/>`+blk(...B,22,'fill="var(--blue)" stroke="var(--blues)" stroke-width="2"')
+ +`<path d="M${M[0]} ${M[1]}C${M[0]+30} ${M[1]+70} ${O[0]+20} ${O[1]-60} ${O[0]+34} ${O[1]-26}S${B[0]+34} ${B[1]-70} ${B[0]+32} ${B[1]-18}" fill="none" stroke="var(--yels)" stroke-width="21" stroke-linecap="round"/><path d="M${M[0]} ${M[1]}C${M[0]+30} ${M[1]+70} ${O[0]+20} ${O[1]-60} ${O[0]+34} ${O[1]-26}S${B[0]+34} ${B[1]-70} ${B[0]+32} ${B[1]-18}" fill="none" stroke="var(--yel)" stroke-width="16" stroke-linecap="round"/>`
+ +`<circle cx="${M[0]}" cy="${M[1]}" r="9" fill="var(--ink)"/><rect x="${B[0]+23}" y="${B[1]-27}" width="18" height="18" fill="var(--ink)"/>`
+ +tx(M[0]-46,M[1]+5,'Moore','','end')+tx(O[0]-68,O[1]+5,'Norman','','end')+tx(B[0]-56,B[1]+5,'Noble','','end')+tx(U[0]-34,U[1]+5,'Purcell','','end')
+ +lab(M[0]+52,M[1]-2,'start','touched down')+lab(O[0]+72,O[1]-34,'on_path','destroyed')+lab(B[0]+60,B[1]-2,'end','lifted')+lab(U[0]+36,U[1]+7,'none','')
+ +`<path d="M470 66L520 24M520 24l-17 3M520 24l-4 17" fill="none" stroke="var(--ink)" stroke-width="3"/>`+tx(462,60,'Tulsa','','end')+tx(462,82,'none','','end').replace('<text','<text style="font-size:20px;font-weight:800"')
+ +tx(24,574,'Oklahoma','','start')+tx(124,574,'none','','start').replace('<text','<text style="font-size:20px;font-weight:800"'),
+ 'Map: the tornado path starts in Moore, crosses northern Norman and ends near Noble. Purcell, Tulsa and Oklahoma are not on it.');
+$('pathmap').firstChild.setAttribute('preserveAspectRatio','xMidYMid slice');}
+const ln=(a,b)=>`<path d="M${a} 40H${b}" stroke="var(--ink)" stroke-width="10"/>`,ring=x=>`<circle cx="${x}" cy="40" r="27" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2.5"/>`,dt=x=>`<circle cx="${x}" cy="40" r="10" fill="var(--ink)"/>`,sq=x=>`<rect x="${x-9}" y="31" width="18" height="18" fill="var(--ink)"/>`;
+$('roles').innerHTML=[
+ ['start','The path begins here.','touched down, formed',ring(40)+ln(40,200)+dt(40)],
+ ['on_path','The tornado was here or did damage here. Nothing about a beginning or an end.','hit, crossed, destroyed homes in',ring(100)+ln(0,200)],
+ ['end','The path ends here.','lifted, dissipated',ring(160)+ln(0,160)+sq(160)],
+ ['start_and_end','Both happened at this one place.','touched down and lifted',`<circle cx="100" cy="40" r="37" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2.5"/>`+ln(82,118)+dt(82)+sq(118)],
+ ['none','No words say that the tornado was here.','',`<path d="M0 64H200" stroke="var(--ink)" stroke-width="10" opacity=".28"/><circle cx="100" cy="28" r="24" fill="var(--sheet)" stroke="var(--ink)" stroke-width="2.5"/>`]
+].map(([n,d,t,g])=>`<div><svg viewBox="0 0 200 80" role="img" aria-label="${n}">${g}</svg><h3>${n}</h3><p>${d}${t?`<br><mark style="background:var(--sheet)">${t}</mark>`:''}</p></div>`).join('');
+$('trk').innerHTML=[
+ ['tracked from Moore to Norman',[['Moore','start'],['Norman','end']]],
+ ['touched down in Newcastle, then tracked from Moore to Norman',[['Newcastle','start'],['Moore','on_path'],['Norman','end']]],
+ ['tracked from Moore to Norman and lifted in Purcell',[['Moore','start'],['Norman','on_path'],['Purcell','end']]],
+ ['tracked along I-44 from exit 4 to exit 6',[['I-44 from exit 4 to exit 6: a road section is one reference and gets one role','start_and_end']]]
+].map(([q,l])=>`<div><q>${q}</q><ol>${l.map(([n,r])=>`<li class="${r}">${r=='start_and_end'?'<s></s>':''}<b>${r}</b>${n}</li>`).join('')}</ol></div>`).join('');
+}</script>
+</body></html>

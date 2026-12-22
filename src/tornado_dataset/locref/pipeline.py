@@ -153,7 +153,7 @@ def records(article: dict[str, Any], refs: list[Decision], roles: dict[str, dict
     out = []
     for d in refs:
         rid = f"{article['doc_id']}#{d.id}"
-        role = roles.get(d.id) if d.kind == "description" else None
+        role = roles.get(d.id)            # descriptions, and toponyms outside them (decision 42)
         out.append({
             "id": rid, "doc_id": article["doc_id"], "level": d.kind, "span": [d.start, d.end],
             "span_original": list(omap.to_orig(d.start, d.end)) if omap else None,
@@ -166,7 +166,8 @@ def records(article: dict[str, Any], refs: list[Decision], roles: dict[str, dict
             "confidence_calibrated": d.calibrated,
             "provenance": {"decided_by": d.decided_by, "adjudication_reason": d.reason,
                            "triggers": d.triggers},
-            "roles": ({k: role[k] for k in ("combine", "elements", "relations", "violations", "status")
+            "roles": ({k: role[k] for k in ("combine", "relations", "path_trigger", "path_trigger_span",
+                                             "path_role", "violations", "status")
                        if k in role} if role else None),
             "document": {"id": article["doc_id"], "date": article.get("date") or "",
                          "source": article.get("source") or ""},

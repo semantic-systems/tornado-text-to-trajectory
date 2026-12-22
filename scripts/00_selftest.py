@@ -1829,28 +1829,257 @@ def locref_bearings_are_computed_not_trusted() -> None:
     assert bearing("25°") == (25.0, None) and bearing("none") == (None, None)
 
 
+def _role(cls: str, landmarks: list, **kw) -> dict:
+    """One schema-v3 relation as a model answers it; a landmark is a name or (text, refers_to)."""
+    lms = [{"text": x, "refers_to": ""} if isinstance(x, str) else {"text": x[0], "refers_to": x[1]} for x in landmarks]
+    return {"indicator": "", "qualifiers": [], "distance": "", "direction": "", "part": "", "landmarks": lms,
+            "junction": False, "class": cls, "ambiguous": False, **kw}
+
+
+def locref_role_values_are_read_from_the_words() -> None:
+    from tornado_dataset.locref.roles import bearing, measure, region
+    for text, want in {
+            "2 km": (2, None, None, "km"), "2km": (2, None, None, "km"), "1,500 yards": (1500, None, None, "yd"),
+            "3 to 5 miles": (None, 3, 5, "mi"), "3-5 mi": (None, 3, 5, "mi"), "two or three blocks": (None, 2, 3, "block"),
+            "two tenths of a mile": (.2, None, None, "mi"), "eight-tenths of a mile": (.8, None, None, "mi"),
+            "a mile and a half": (1.5, None, None, "mi"), "half a mile": (.5, None, None, "mi"),
+            "one-half mile": (.5, None, None, "mi"), "1 1/2 miles": (1.5, None, None, "mi"),
+            "two and a half miles": (2.5, None, None, "mi"), "a quarter mile": (.25, None, None, "mi"),
+            "three quarters of a mile": (.75, None, None, "mi"), "twenty-five miles": (25, None, None, "mi"),
+            "1/2-1 mile": (None, .5, 1, "mi"), "2 3/4 miles": (2.75, None, None, "mi"),
+            "two hundred yards": (200, None, None, "yd"), "one to two hundred yards": (None, 100, 200, "yd"),
+            "two or three tenths of a mile": (None, .2, .3, "mi"), "a quarter to a half mile": (None, .25, .5, "mi"),
+            "a quarter to three quarters of a mile": (None, .25, .75, "mi"),
+            "five to one hundred yards": (None, 5, 100, "yd"), "one to one and a half miles": (None, 1, 1.5, "mi"),
+            "a few hundred yards": (None, None, None, "yd"), "160 seven miles": (None, None, None, "mi"),
+            "10 km (6 miles)": (10, None, None, "km"), "30 miles, or 48 kilometers": (30, None, None, "mi"),
+            "3 to 5 miles (5 to 8 km)": (None, 3, 5, "mi"), "2 miles or 3 miles": (None, 2, 3, "mi"),
+            "300 yards to 1 mile": (None, None, None, "mi"), "300 yards or 1 mile": (None, None, None, "mi"),
+            "20 minutes": (20, None, None, "min"), "several miles": (None, None, None, "mi"),
+            "1/0 mile": (None, None, None, "mi"), "far": (None, None, None, None)}.items():
+        m = measure(text)
+        assert (m["value"], m["min"], m["max"], m["unit"]) == want, (text, m)
+    assert bearing("west southwest") == (247.5, 16) and bearing("north-northeast") == (22.5, 16)
+    assert bearing("north west") == (315.0, 8) and bearing("upstream") == (None, None)
+    assert [region(x) for x in ("northern", "southeast corner", "east side", "NW part", "downtown", "edge", "outskirts",
+                                "portions", "north-central part", "north central", "central", "")] == [
+        "N", "SE", "E", "NW", "centre", "edge", "outskirts", "other", "N", "N", "centre", None]
+
+
 def locref_role_records_are_validated() -> None:
-    from tornado_dataset.locref.roles import postprocess
-    text = "The tornado touched down 2km NNW of Joplin."
-    s = text.index("2km")
-    desc = {"start": s, "end": text.index("Joplin") + 6}
-    blank = {"kind": "none", "antecedent_text": "", "dimensionality": "none", "geospatial": "none",
-             "normalized": "", "value": None, "min": None, "max": None, "unit": "", "approx": False,
-             "mode": "none", "travel_mode": "", "direction": "", "frame": "none", "sense": "none",
-             "part": "none", "effect": "none", "measure": "none", "of": ""}
-    data = {"combine": "single", "elements": [
-        {**blank, "id": "e3", "type": "DISTANCE", "text": "2km", "value": 3, "unit": "km", "mode": "unspecified"},
-        {**blank, "id": "e5", "type": "DIRECTION", "text": "NNW", "direction": "NNW", "frame": "absolute"},
-        {**blank, "id": "e6", "type": "LANDMARK", "text": "Joplin", "kind": "toponym", "dimensionality": "area"}],
-        "relations": [{"id": "r1", "class": "OFFSET_HEADING", "indicator": "", "trajector": "",
-                       "landmarks": ["e6"], "distance": "e3", "direction": "e5", "distance_2": "",
-                       "direction_2": "", "specifier": "", "qualifier": "", "motion": "", "motion_roles": [],
-                       "geospatial": "geospatial", "dynamic": False, "negated": False, "ambiguous": False}]}
-    out = postprocess(text, desc, data, [{"id": "t1", "start": text.index("Joplin"),
-                                          "end": text.index("Joplin") + 6, "usage": "literal"}])
-    els = {e["id"]: e for e in out["elements"]}
-    assert els["e5"]["degrees"] == 337.5 and els["e6"]["toponym_id"] == "t1"
-    assert any("value 3" in v for v in out["violations"]), out["violations"]   # 3 is not stated
+    import json
+    import jsonschema
+    from tornado_dataset.locref import settings as ls
+    from tornado_dataset.locref.roles import postprocess, rule_class
+    s = ls.load()
+    schema = json.loads(s.resource(s["roles"]["schema"]).read_text())
+    text = "The tornado hit Moore. Damage began about 2km NNW of Joplin, Missouri near I-44, and ended 3 km north."
+    s0 = text.index("about")
+    desc = {"start": s0, "end": text.index("I-44") + 4}
+    data = {"relations": [
+        _role("OFFSET", ["Joplin"], indicator="NNW of", qualifiers=["about"], distance="2km", direction="NNW"),
+        _role("NEAR", ["I-44"], indicator="near")], "combine": "all", "path_trigger": "began", "path_role": "start"}
+    jsonschema.validate(data, schema)
+    tops = [{"id": "t1", "start": text.index("Joplin"), "end": text.index("Joplin") + 6, "usage": "literal"}]
+    out = postprocess(text, desc, data, tops)
+    r1, r2 = out["relations"]
+    assert out["violations"] == [], out["violations"]
+    assert r1["direction"]["degrees"] == 337.5 and r1["distance"]["value"] == 2 and r1["distance"]["unit"] == "km"
+    assert r1["direction"]["span"][0] == r1["indicator"]["span"][0]     # the direction sits inside the indicator
+    assert r1["landmarks"][0]["toponym_id"] == "t1" and r2["landmarks"][0]["toponym_id"] is None
+    assert [r["locality_type"] for r in out["relations"]] == ["distance at a heading", "near a feature"]
+    assert [rule_class(r) for r in out["relations"]] == ["OFFSET", "NEAR"]
+    # a landmark that is left out is placed at the name it stands for
+    d2 = {"start": text.index("3 km"), "end": text.index("north") + 5}
+    left_out = postprocess(text, d2, {**data, "relations": [_role(
+        "OFFSET", [("", "Joplin")], indicator="north", distance="3 km", direction="north")]}, tops)
+    lm = left_out["relations"][0]["landmarks"][0]
+    assert left_out["violations"] == [] and lm["span"] is None and lm["toponym_id"] == "t1", left_out
+    # what the checks find
+    bad = json.loads(json.dumps(data))
+    bad["relations"][0].update({"class": "NEAR", "part": "northern"})
+    bad["relations"][1].update(junction=True, landmarks=[{"text": "I-44", "refers_to": "Tulsa"}])
+    bad["path_trigger"] = ""
+    v = postprocess(text, desc, bad, [{**tops[0], "usage": "associative"}])["violations"]
+    assert v == ["r1: part 'northern' not in description", "r1: landmark 'Joplin' is an associative toponym",
+                 "r1: NEAR with a direction", "r2: refers_to 'Tulsa' not in article",
+                 "r2: a junction needs two landmarks", "path_role start with trigger ''"], v
+    one = {**data, "relations": data["relations"][:1], "combine": "any"}
+    assert postprocess(text, desc, one, tops)["violations"] == ["combine 'any' with fewer than two relations"]
+    # the same words twice get two places, and a name is not found inside another word
+    t2 = "Mooreland, between Moore and south Moore"
+    two = postprocess(t2, {"start": 0, "end": len(t2)}, {**data, "relations": [
+        _role("BETWEEN", ["Moore", "Moore"], indicator="between")]}, [])
+    assert [e["span"] for e in two["relations"][0]["landmarks"]] == [[19, 24], [35, 40]], two
+
+
+def locref_two_distances_get_their_gbif_type() -> None:
+    from tornado_dataset.locref.roles import postprocess, rule_class
+
+    def types(text, *rels, combine="all"):
+        out = postprocess(text, {"start": 0, "end": len(text)}, {
+            "relations": list(rels), "combine": combine, "path_trigger": "", "path_role": "none"}, [])
+        assert out["violations"] == [] and [rule_class(r) for r in out["relations"]] == ["OFFSET"] * 2, out
+        return [r["locality_type"] for r in out["relations"]]
+
+    def off(ind, dist, direction, lm):
+        return _role("OFFSET", [lm], indicator=ind, distance=dist, direction=direction)
+
+    east, north = off("east", "2 miles", "east", "Moore"), off("north of", "3 miles", "north", "Moore")
+    t = "2 miles east and 3 miles north of Moore"
+    assert types(t, east, north) == ["distance along orthogonal directions"] * 2
+    assert types(t, east, north, combine="any") == ["distance at a heading"] * 2
+    assert types("2 miles east of Highway 69 and 3 miles north of I-44", off("east of", "2 miles", "east", "Highway 69"),
+                 off("north of", "3 miles", "north", "I-44")) == ["distances from two distinct paths"] * 2
+    # two towns, or two directions that are not at a right angle, stay two single offsets
+    assert types("2 miles east of Moore and 3 miles north of Norman", off("east of", "2 miles", "east", "Moore"),
+                 off("north of", "3 miles", "north", "Norman")) == ["distance at a heading"] * 2
+    assert types("2 miles northeast and 3 miles north of Moore", off("northeast", "2 miles", "northeast", "Moore"),
+                 north) == ["distance at a heading"] * 2
+
+
+def locref_role_prompt_examples_pass_the_checks() -> None:
+    """The examples in the prompt (and in the annotation guide) are valid, and the instructions
+    name every class, path role and field of the schema."""
+    import json
+    import jsonschema
+    import re
+    from tornado_dataset.locref import settings as ls
+    from tornado_dataset.locref.readout import _roles_blocks
+    from tornado_dataset.locref.roles import CLASSES, PATH_KEYS, SLOTS, RoleParser, postprocess
+    s = ls.load()
+    parser = RoleParser(s, None)
+    pairs = re.findall(r'^"([^"]+)"( \(a bare place name\))? in: (.*)\n(\{.*\})$', parser.user, re.M)
+    assert len(pairs) == 6, len(pairs)
+    for ref, bare, context, answer in pairs:
+        data = json.loads(answer)
+        jsonschema.validate(data, parser.path_schema if bare else parser.schema)
+        p = context.index(ref)
+        rec = postprocess(context, {"start": p, "end": p + len(ref), "level": "toponym" if bare else "description"},
+                          data, [])
+        assert rec["violations"] == [], (ref, rec["violations"])
+    block, hints = _roles_blocks(s)
+    props = parser.schema["properties"]
+    rel = props["relations"]["items"]["properties"]
+    assert tuple(rel["class"]["enum"]) == CLASSES and all(hints.get(c) for c in CLASSES), hints
+    assert all(hints.get(r) for r in props["path_role"]["enum"]) and "{" not in block
+    assert all(re.search(rf"^- {f}:", block, re.M) for f in (*rel, *PATH_KEYS)) and set(SLOTS) <= set(rel)
+
+
+def locref_role_rule_baseline_and_scores_follow_decisions_40_43() -> None:
+    import json
+    from tornado_dataset.locref import scoring
+    from tornado_dataset.locref.roles import postprocess, rule_class
+    for want, r in [
+            ("BETWEEN", _role("OTHER", ["Moore", "Norman"], indicator="between")),
+            ("BETWEEN", _role("OTHER", ["exit 4", "exit 6"], indicator="from")),
+            ("OFFSET", _role("OTHER", ["Moore"], indicator="from", distance="5 km")),
+            ("OFFSET", _role("OTHER", ["Moore"], indicator="north of", direction="north")),
+            ("OFFSET_ALONG", _role("OTHER", ["Moore"], indicator="by road from", distance="10 miles")),
+            ("NEAR", _role("OTHER", ["Moore"], indicator="within", distance="10 km")),
+            ("NEAR", _role("OTHER", ["Moore"], indicator="outside")),
+            ("NEAR", _role("OTHER", ["Main St", "3rd Ave"], indicator="near", junction=True)),
+            ("ALONG", _role("OTHER", ["I-44"], indicator="southbound")),
+            ("ALONG", _role("OTHER", ["Main St"])),
+            ("ALONG", _role("OTHER", ["Highway 69"], part="west side")),
+            ("ALONG", _role("OTHER", ["river"], part="west side")),
+            ("ALONG", _role("OTHER", ["county line"], indicator="at")),
+            ("NEAR", _role("OTHER", ["state line"], indicator="near")),
+            ("IN", _role("OTHER", ["Moore"], part="west side")),
+            ("IN", _role("OTHER", ["Main St", "3rd Ave"], junction=True)),
+            ("IN", _role("OTHER", ["Joplin"], part="northern")),
+            ("IN", _role("OTHER", ["Harris", "Fort Bend"])),
+            ("OTHER", _role("OTHER", ["Moore"], indicator="unlike"))]:
+        assert rule_class(r) == want, (want, rule_class(r), r)
+    text = "It hit homes 2 miles north of Moore near I-35."
+    d = {"start": text.index("2 miles"), "end": len(text) - 1}
+    path = {"path_trigger": "hit", "path_role": "on_path"}
+    gold = postprocess(text, d, {"relations": [
+        _role("OFFSET", ["Moore"], indicator="north of", distance="2 miles", direction="north"),
+        _role("NEAR", ["I-35"], indicator="near")], "combine": "all", **path}, [])
+    same = scoring.roles_vs_gold(gold, gold)
+    assert same["relations"] == {"core": [2, 0, 0], "complete": [2, 0, 0], "sprl": [2, 0, 0]}, same["relations"]
+    assert same["fields"]["strict"]["direction"] == [1, 0, 0] and same["fields"]["strict"]["part"] == [0, 0, 0]
+    assert [(x["class"], x["rule"], x["easy"]) for x in same["per_gold"]] == [
+        ("OFFSET", "OFFSET", False), ("NEAR", "NEAR", False)]            # two relations: hard
+    # a boundary slip keeps core and complete; a wrong number keeps only core
+    slip = json.loads(json.dumps(gold))
+    slip["relations"][0]["landmarks"][0]["span"][1] += 1
+    assert scoring.roles_vs_gold(slip, gold)["relations"] == {"core": [2, 0, 0], "complete": [2, 0, 0], "sprl": [1, 1, 1]}
+    slip["relations"][0]["distance"]["value"] = 3
+    assert scoring.roles_vs_gold(slip, gold)["relations"]["complete"] == [1, 1, 1]
+    slip["relations"][0]["class"] = "NEAR"
+    got = scoring.roles_vs_gold(slip, gold)
+    assert got["relations"]["core"] == [1, 1, 1] and got["per_gold"][0]["pred_class"] == "NEAR"
+    assert scoring.roles_vs_gold(None, gold)["relations"]["core"] == [0, 0, 2]
+    # GANDR: a compass relation is an OFFSET with its distance and direction
+    g = scoring.roles_vs_gandr({"status": "ok", "relations": gold["relations"]},
+                               {"relation": "north", "landmark": "Moore", "expression": "2.0 miles north of Moore"})
+    assert all(g[k] for k in ("class_ok", "direction_ok", "distance_ok", "landmarks_ok")), g
+
+
+def locref_path_roles_follow_decision_42() -> None:
+    import json
+    import jsonschema
+    from types import SimpleNamespace
+    from tornado_dataset.locref import scoring, settings as ls
+    from tornado_dataset.locref.readout import role_items
+    from tornado_dataset.locref.roles import RoleParser, references_to_parse
+    s = ls.load()
+    text = ("The tornado touched down in Moore, Oklahoma. It destroyed homes in northern Norman. "
+            "Norman officials opened a shelter in Purcell.")
+
+    def ref(t, level, usage=None, nth=0):
+        p = -1
+        for _ in range(nth + 1):
+            p = text.index(t, p + 1)
+        return {"id": f"{t}{nth}", "start": p, "end": p + len(t), "text": t, "level": level, "usage": usage}
+
+    refs = [ref("Moore", "toponym", "literal"), ref("Oklahoma", "toponym", "literal"),
+            ref("northern Norman", "description"), ref("Norman", "toponym", "literal"),
+            ref("Norman", "toponym", "associative", 1), ref("Purcell", "toponym", "literal")]
+    # nested and associative toponyms are left out; without toponyms only the description is left
+    todo = references_to_parse(refs, True)
+    assert [r["id"] for r in todo] == ["Moore0", "Oklahoma0", "northern Norman0", "Purcell0"], todo
+    assert [r["level"] for r in references_to_parse(refs, False)] == ["description"]
+
+    # one pass: the same prompt for both, the path-only schema for a place name
+    full = {"relations": [_role("IN", ["Norman"], part="northern")], "combine": "all",
+            "path_trigger": "destroyed", "path_role": "on_path"}
+
+    class Fake:
+        def complete_many(self, jobs, schema, max_tokens, progress=None):
+            out = []
+            for _, prompt in jobs:
+                last = prompt.splitlines()[-1]
+                assert "{" not in last, last
+                if "location description" in last:
+                    assert "relations" in schema["required"]
+                    ans = full
+                else:
+                    assert "(place name, " in last and schema["required"] == ["path_trigger", "path_role"]
+                    ans = ({"path_trigger": "touched down", "path_role": "start"} if '"Moore"' in last
+                           else {"path_trigger": "", "path_role": "none"})
+                jsonschema.validate(ans, schema)
+                out.append(SimpleNamespace(ok=True, text=json.dumps(ans), error=None, finish_reason="stop"))
+            return out
+
+    recs = RoleParser(s, Fake()).run([({"doc_id": "d", "text": text}, r, []) for r in todo])
+    assert [r["path_role"] for r in recs] == ["start", "none", "on_path", "none"]
+    assert all(r["status"] == "ok" and not r["violations"] for r in recs), [r["violations"] for r in recs]
+    assert text[slice(*recs[0]["path_trigger_span"])] == "touched down" and recs[0]["relations"] == []
+
+    # start_and_end counts for both roles
+    gold = json.loads(json.dumps(recs))
+    gold[0]["path_role"] = "start_and_end"
+    gold[3].update(path_role="on_path")
+    sc = scoring.path_vs_gold(recs, gold)
+    assert sc["roles"] == {"start": [1, 0, 0], "on_path": [1, 0, 1], "end": [0, 0, 1]} and len(sc["role"]) == 4, sc
+    # the readout asks the class of a description with one relation, and every path role
+    items = role_items(s, [({"doc_id": "d", "text": text}, r, g) for r, g in zip(todo, gold)],
+                       json.loads(s.resource(s["roles"]["schema"]).read_text()))
+    assert [(i.task, i.gold, len(i.options)) for i in items if i.id.startswith("d|28")] == [("path_role", "start_and_end", 5)]
+    assert [(i.gold, len(i.options)) for i in items if i.task == "relation"] == [("IN", 7)] and len(items) == 5
 
 
 def locref_step_table_and_runs_follow_decision_35() -> None:
@@ -1992,7 +2221,12 @@ for name, fn in [
     ("locref: tests and corrections behave", locref_tests_and_corrections_behave),
     ("locref: isotonic calibration is monotone", locref_isotonic_is_monotone),
     ("locref: bearings are computed, not trusted", locref_bearings_are_computed_not_trusted),
+    ("locref: role values are read from the words", locref_role_values_are_read_from_the_words),
+    ("locref: two distances get their GBIF type", locref_two_distances_get_their_gbif_type),
     ("locref: role records are validated", locref_role_records_are_validated),
+    ("locref: role prompt examples pass the checks", locref_role_prompt_examples_pass_the_checks),
+    ("locref: role rule baseline and scores follow decisions 40, 43", locref_role_rule_baseline_and_scores_follow_decisions_40_43),
+    ("locref: path roles follow decision 42", locref_path_roles_follow_decision_42),
 ]:
     check(name, fn)
 

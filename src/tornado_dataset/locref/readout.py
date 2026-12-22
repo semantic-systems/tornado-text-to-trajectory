@@ -21,10 +21,8 @@ Items
                  overlaps the cluster (relaxed — the readout cannot fix a
                  boundary, so only the accept/reject decision is compared).
 ``relation``     every gold description with exactly one gold relation; the
-                 13 relation classes; gold = that relation's class.
-``attr:<name>``  every gold element that carries the categorical attribute
-                 (frame, mode, part, sense, effect, measure, kind,
-                 dimensionality, geospatial); the schema's enum as options.
+                 seven relation classes; gold = that relation's class.
+``path_role``    every reference with a gold path role; the five roles.
 
 Each item is asked twice, with the options in schema order and reversed; the
 share of items whose chosen option changes is reported (guide §8: decisions can
@@ -56,11 +54,6 @@ from .extract import fill, load_prompt
 from .settings import Settings
 
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-RELATION_CLASSES = ("CONTAINED_AT", "PART_OF", "NEAR", "ADJACENT", "OUTSIDE_DISTANCE",
-                    "DIRECTION_FROM", "OFFSET_HEADING", "OFFSET_ORTHOGONAL", "ALONG_PATH_OFFSET",
-                    "ON_PATH", "BETWEEN", "JUNCTION", "OTHER")
-ATTRIBUTES = ("frame", "mode", "part", "sense", "effect", "measure", "kind", "dimensionality",
-              "geospatial")
 
 
 @dataclass
@@ -108,17 +101,10 @@ def adjudicator_items(settings: Settings, rows: Sequence[tuple[dict, Any, bool]]
 
 
 def _roles_blocks(settings: Settings) -> tuple[str, dict[str, str]]:
+    """The role prompt's instructions (without its examples) and its line on each class and path role."""
     _, user = load_prompt(settings.resource(settings["roles"]["prompt"]))
-    m = re.search(r"(Elements.*?)\n\{fewshot\}", user, re.S)
-    block = m.group(1).strip() if m else ""
-    hints: dict[str, str] = {}
-    cm = re.search(r"- class: (.*?)\n", user)
-    if cm:
-        for part in re.split(r"\),\s*", cm.group(1)):
-            nm = re.match(r"([A-Z_]+) \((.*)", part.strip())
-            if nm:
-                hints[nm.group(1)] = nm.group(2).rstrip(").")
-    return block, hints
+    block = user[user.index("The place: relations\n"):user.index("\nExamples\n")].strip()
+    return block, dict(re.findall(r"^  ([A-Za-z_]+): (.*)$", block, re.M))
 
 
 def role_items(settings: Settings, rows: Sequence[tuple[dict, dict, dict | None]],
@@ -126,11 +112,15 @@ def role_items(settings: Settings, rows: Sequence[tuple[dict, dict, dict | None]
     """rows: (article, description span {start,end,text}, gold role record or None).
 
     A gold record of GANDR gives only the relation class (``class_expected``); a
-    hand-annotated record (step-7 format) gives classes, elements and attributes.
+    hand-annotated record (step-7 format) gives the class and the path role; a
+    toponym's record gives only the path role (decision 42).
     """
     system, user = load_prompt(settings.resource(settings["readout"]["roles_prompt"]))
     block, hints = _roles_blocks(settings)
-    enums = schema["properties"]["elements"]["items"]["properties"]
+    props = schema["properties"]
+    enums = {"relation": props["relations"]["items"]["properties"]["class"]["enum"],
+             "path_role": props["path_role"]["enum"]}
+    options = lambda task: list(enums[task])                                               # noqa: E731
     out = []
     for art, desc, gold in rows:
         base = dict(schema_block=block, title=art.get("title") or "", date=art.get("date") or "",
@@ -142,19 +132,15 @@ def role_items(settings: Settings, rows: Sequence[tuple[dict, dict, dict | None]
         if g_class or gold is None:
             tpl = fill(user, target="", question="which relation class does the description "
                        "express?", **{k: v for k, v in base.items()}, text=art["text"])
-            out.append(Item(key + "|relation", "relation", system, tpl, list(RELATION_CLASSES),
+            out.append(Item(key + "|relation", "relation", system, tpl, options("relation"),
                             hints, gold=g_class,
                             meta={"ambiguous": bool(rels[0].get("ambiguous")) if rels and len(rels) == 1
                                   else None}))
-        for el in (gold or {}).get("elements", []) or []:
-            for attr in ATTRIBUTES:
-                if attr not in el or attr not in enums or "enum" not in enums[attr]:
-                    continue
-                target = f'Element: {el["type"]} "{el.get("text", "")}"'
-                tpl = fill(user, target=target, question=f"which value of '{attr}' applies to "
-                           "this element?", **base, text=art["text"])
-                out.append(Item(f"{key}|{el['id']}|{attr}", f"attr:{attr}", system, tpl,
-                                list(enums[attr]["enum"]), gold=el[attr]))
+        if (gold or {}).get("path_role"):
+            tpl = fill(user, target="", question="which path_role does this reference have?",
+                       **base, text=art["text"])
+            out.append(Item(key + "|path_role", "path_role", system, tpl,
+                            options("path_role"), hints, gold=gold["path_role"]))
     return out
 
 

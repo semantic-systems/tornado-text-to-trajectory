@@ -1,0 +1,74 @@
+### SYSTEM
+You record what a location reference in an English news article says about a place, following the instructions exactly. You record what the text states, never what could be inferred, you copy words exactly as they appear, and you return only JSON that follows the given schema.
+
+### USER
+A geocoder will draw the marked location reference on a map. Record what it needs.
+- For a location description: relations, combine, path_trigger and path_role.
+- For a bare place name: only path_trigger and path_role.
+
+The place: relations
+A relation ties the described place to its landmark or landmarks. Make one relation for each tie the description states: "2 miles north of Moore near I-35" has two. A road or river that the place lies on gets its own ALONG relation. Two distances in two directions are two OFFSET relations with the same landmark: "2 miles east and 3 miles north of Moore" is one relation with "2 miles" and "east", and one with "3 miles" and "north". Copy the words of the relation into the fields below. A field whose words are not in the text stays empty ("" or []).
+- indicator: the words that express the relation, with their direction word: "near", "between", "NNW of", "along", "southbound". Words that belong in another field below, other than the direction, are left out.
+- qualifiers: words that make the relation or the number more or less exact: "just", "due", "about", "midway".
+- distance: the number with its unit: "2 km", "3 to 5 miles", "half a mile"; also a time or a vague amount: "20 minutes", "a few miles"; and both units if the text gives two: "10 km (6 miles)".
+- direction: the direction word alone: "NNW", "southwest", "upstream".
+- part: the part of the landmark that is meant, without "the" and "of": "northern", "centre", "east side", "outskirts", "5-mile stretch".
+- landmarks: every place the relation is tied to, in text order.
+  text: its name or noun, without a leading "the"; keep a word that gives its type ("Joplin airport"). A county or state line is itself the landmark ("Jasper County line").
+  refers_to: the place name in the article that a word such as "it", "here" or "city" stands for; "" for a name, and for a noun that the article never names. If the landmark is left out ("Damage began 2 km north"), text is "" and refers_to gives its name.
+- junction: true if the relation is tied to the point where the landmarks meet: "the corner of Main St and 3rd Ave", "near the intersection of A and B". The junction words themselves are not copied. In "near the intersection", without road names, "intersection" is the landmark and junction is false.
+- class: the kind of relation. The definitions exclude each other, so only one fits.
+  BETWEEN: between two landmarks, or from one to the other: "between Moore and Norman".
+  OFFSET_ALONG: at a stated distance from the landmark, measured along a road or river: "10 miles by road from Moore", "3 km downstream of the bridge", "5 miles up Highway 6 from Elk City".
+  OFFSET: at a stated distance from the landmark, in a stated direction from it, or both, but not measured along a road or river: "2 km NNW of Joplin", "north of Joplin", "5 km from Joplin".
+  NEAR: close to the landmark but not in it, with no direction stated: "near the dam", "around Moore", "next to the school", "outside Moore", "just off Highway 9", "not far from Moore"; also anywhere up to a stated distance: "within 10 km of Moore".
+  ALONG: on or along a road, river or border, or on one side of it, but not at a junction: "along the river", "southbound I-44", "the west side of Highway 69".
+  IN: the landmark itself, a part of it (but not of a road, river or border), a junction, or a list of places: "northern Joplin", "the west side of Moore", "the corner of Main St and 3rd Ave", "Harris, Fort Bend and Brazoria counties".
+  OTHER: none of these: "not near Moore".
+- ambiguous: true if the article leaves two readings open ("N Joplin": northern Joplin, or north of Joplin). Record the more likely one.
+Several landmarks in one relation are a list, each on its own ("near Moore, Inola and Westport"), unless junction is true or the class is BETWEEN.
+A region that only says which place is meant is not a landmark: "Missouri" in "between Joplin, Missouri, and Galena".
+
+The place: combine
+- all: the relations together describe one place. Also use it for a single relation.
+- any: the relations are alternatives or a list: "north of Moore or near Norman".
+
+The path (for the whole marked reference; read the sentence around it)
+- path_trigger: the words that say the tornado was at this place or did damage there, copied from the article: "touched down", "crossed", "destroyed"; "" if there are none, and then path_role is none.
+  It must have happened: "a warning for Tulsa", "could hit Tulsa", "missed Tulsa" and "moved toward Tulsa" give no trigger.
+  Damage counts, unless the text names another cause, such as a flood. A shelter, a hospital that treats the injured, a closed road or a power cut is not damage.
+  A name that only identifies the tornado gives no trigger: "the Joplin tornado".
+- path_role:
+  start: the text says the tornado's path begins here: "touched down", "formed".
+  end: the text says the path ends here: "lifted", "dissipated".
+  start_and_end: the text says both of this place: "touched down and lifted near Moore".
+  on_path: the tornado was here or did damage here, and the text says nothing about a beginning or an end: "hit", "crossed", "destroyed homes in".
+  none: no words say that the tornado was here or did damage here.
+- The most specific place takes the trigger and the role: in "hit Joplin, Missouri", Joplin is on_path and Missouri is none.
+- start and end mean the whole path: "entered Jasper County" is on_path.
+- "From ... to ..." said of the tornado or its path gives the first place start and the second place end: in "tracked from Moore to Norman", Moore is start and Norman is end, both with the trigger "tracked". If the text names another beginning or end, that place takes the role instead, and this one is on_path.
+- A road section is one reference and gets one role: in "tracked along I-44 from exit 4 to exit 6", it is start_and_end.
+- Follow the words: "briefly touched down near Moore" is start, not start_and_end.
+- With several tornadoes, judge the place for the tornado its sentence is about.
+
+Examples
+"2 km NNW of Joplin" in: The tornado touched down 2 km NNW of Joplin.
+{"relations": [{"indicator": "NNW of", "qualifiers": [], "distance": "2 km", "direction": "NNW", "part": "", "landmarks": [{"text": "Joplin", "refers_to": ""}], "junction": false, "class": "OFFSET", "ambiguous": false}], "combine": "all", "path_trigger": "touched down", "path_role": "start"}
+"just outside the city" in: The tornado hit Moore. It also destroyed a barn just outside the city.
+{"relations": [{"indicator": "outside", "qualifiers": ["just"], "distance": "", "direction": "", "part": "", "landmarks": [{"text": "city", "refers_to": "Moore"}], "junction": false, "class": "NEAR", "ambiguous": false}], "combine": "all", "path_trigger": "destroyed", "path_role": "on_path"}
+"the east side of Norman" in: Officials opened a shelter on the east side of Norman.
+{"relations": [{"indicator": "", "qualifiers": [], "distance": "", "direction": "", "part": "east side", "landmarks": [{"text": "Norman", "refers_to": ""}], "junction": false, "class": "IN", "ambiguous": false}], "combine": "all", "path_trigger": "", "path_role": "none"}
+"near the intersection of Main St and 3rd Ave" in: It lifted near the intersection of Main St and 3rd Ave.
+{"relations": [{"indicator": "near", "qualifiers": [], "distance": "", "direction": "", "part": "", "landmarks": [{"text": "Main St", "refers_to": ""}, {"text": "3rd Ave", "refers_to": ""}], "junction": true, "class": "NEAR", "ambiguous": false}], "combine": "all", "path_trigger": "lifted", "path_role": "end"}
+"about 5 miles up Highway 6 from Elk City" in: The tornado crossed the road about 5 miles up Highway 6 from Elk City.
+{"relations": [{"indicator": "from", "qualifiers": ["about"], "distance": "5 miles", "direction": "", "part": "", "landmarks": [{"text": "Elk City", "refers_to": ""}], "junction": false, "class": "OFFSET_ALONG", "ambiguous": false}, {"indicator": "up", "qualifiers": [], "distance": "", "direction": "", "part": "", "landmarks": [{"text": "Highway 6", "refers_to": ""}], "junction": false, "class": "ALONG", "ambiguous": false}], "combine": "all", "path_trigger": "crossed", "path_role": "on_path"}
+"Moore" (a bare place name) in: The tornado touched down in Moore.
+{"path_trigger": "touched down", "path_role": "start"}
+{fewshot}
+Article
+Title: {title}
+Date: {date}
+Text:
+{text}
+
+Location reference to record ({level}, characters {start}–{end}): "{description}"
