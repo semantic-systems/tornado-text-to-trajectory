@@ -117,7 +117,7 @@ def main() -> int:
         if a.cmd == "demo":
             cls, articles, name = TASKS[a.task]
             root = a.root / name
-            p = cls(root) if (root / "project.json").exists() else cls.create(root, articles, ["anna", "ben"])
+            p = cls(root) if (root / "project.json").exists() else cls.create(root, articles, ["kai", "julian"])
             return serve(p, a.host, a.port)
         p = an.open_project(a.root / a.name)
         if a.cmd == "serve":

@@ -2209,7 +2209,7 @@ def locref_published_counting_rules_behave() -> None:
     assert protocol_counts(t, [r1], [ros], "cafferata_partial") == (1, 0, 0)
 
 
-def _annotation_project(tmp, names=("anna", "ben"), practice=False):
+def _annotation_project(tmp, names=("kai", "julian"), practice=False):
     from tornado_dataset.locref import annotation as an
     return an, an.Project.create(Path(tmp) / "p", an.DEMO, list(names), practice)
 
@@ -2263,27 +2263,27 @@ def locref_annotation_answers_are_never_lost() -> None:
         art, ref = p.find("main", key)
         ans, _ = an.practice_solution(art, ref)
         draft = {"relations": [], "combine": None, "path_trigger": None, "path_role": None}
-        assert p.save("main", "anna", key, 0, "draft", draft)["n"] == 1
-        assert p.save("main", "anna", key, 1, "done", ans)["n"] == 2
-        path = p.root / "answers/anna.jsonl"
+        assert p.save("main", "kai", key, 0, "draft", draft)["n"] == 1
+        assert p.save("main", "kai", key, 1, "done", ans)["n"] == 2
+        path = p.root / "answers/kai.jsonl"
         assert [json.loads(l)["n"] for l in path.read_text().splitlines()] == [1, 2]
         for base in (0, 1, 3):                                       # a window that has not seen the newest save
             try:
-                p.save("main", "anna", key, base, "done", ans)
+                p.save("main", "kai", key, base, "done", ans)
                 raise AssertionError("an old window overwrote a newer answer")
             except an.Conflict:
                 pass
         with open(path, "a") as f:                                   # the power fails in the middle of a line
             f.write('{"key": "demo:1|1", "n": 3, "ans')
         fresh = an.Project(p.root)
-        assert fresh.journal("main", "anna").latest()[key]["n"] == 2 and len(fresh.warnings()) == 1
-        assert fresh.save("main", "anna", key, 2, "done", ans)["n"] == 3
-        assert an.Project(p.root).journal("main", "anna").latest()[key]["n"] == 3
+        assert fresh.journal("main", "kai").latest()[key]["n"] == 2 and len(fresh.warnings()) == 1
+        assert fresh.save("main", "kai", key, 2, "done", ans)["n"] == 3
+        assert an.Project(p.root).journal("main", "kai").latest()[key]["n"] == 3
 
         def refused(status="done", note="", **change):
             bad = {**copy.deepcopy(ans), **change}
             try:
-                fresh.save("main", "anna", key, 3, status, bad, note)
+                fresh.save("main", "kai", key, 3, status, bad, note)
             except an.ProjectError:
                 return True
             return False
@@ -2295,10 +2295,10 @@ def locref_annotation_answers_are_never_lost() -> None:
         nowhere[0].update({"direction": None})
         assert refused(relations=nowhere)                            # OFFSET without distance or direction …
         assert not refused(relations=nowhere, note="see the text")   # … only with a note
-        assert fresh.journal("main", "anna").latest()[key]["open"] == ["OFFSET needs a distance or a direction."]
-        (p.root / "answers/anna (conflict copy).jsonl").write_text("")
+        assert fresh.journal("main", "kai").latest()[key]["open"] == ["OFFSET needs a distance or a direction."]
+        (p.root / "answers/kai (conflict copy).jsonl").write_text("")
         assert any("belongs to no annotator" in w for w in fresh.warnings())
-        assert fresh.backup() and list((p.root / "backups").rglob("anna.jsonl.gz"))
+        assert fresh.backup() and list((p.root / "backups").rglob("kai.jsonl.gz"))
         lock = an.only_one(p.root)
         try:
             an.only_one(p.root)
@@ -2337,30 +2337,30 @@ def locref_annotation_is_compared_and_written_as_role_records() -> None:
         short = {**sol[two], "relations": sol[two]["relations"][1:]}
         assert [(d["field"], d["b"]) for d in an.differences(sol[two], short, "description")] == [("relation", "")]
         for k in p.keys("main"):
-            p.save("main", "anna", k, 0, "done", sol[k])
+            p.save("main", "kai", k, 0, "done", sol[k])
             assert not p.all_done()
-            p.save("main", "ben", k, 0, "done", other[k], "I read it as near" if k == cls else "")
+            p.save("main", "julian", k, 0, "done", other[k], "I read it as near" if k == cls else "")
         assert p.all_done() and [c["key"] for c in p.compared() if not c["agreed"]] == [cls]
         assert p.export()["gold"] == {"agreed": 8, "resolved": 0, "open": 1}
-        p.save("resolved", "", cls, 0, "done", sol[cls], origin="anna")
+        p.save("resolved", "", cls, 0, "done", sol[cls], origin="kai")
         try:
-            p.save("main", "ben", cls, 1, "done", sol[cls])
+            p.save("main", "julian", cls, 1, "done", sol[cls])
             raise AssertionError("an answer was changed after the comparison had started")
         except an.ProjectError:
             pass
         assert p.export()["gold"] == {"agreed": 8, "resolved": 1, "open": 0}
         gold = an.read_jsonl(p.root / "export/gold.jsonl")
-        anna = an.read_jsonl(p.root / "export/anna.jsonl")
-        assert len(gold) == len(anna) == 9
-        for g, a in zip(gold, anna):
+        kai = an.read_jsonl(p.root / "export/kai.jsonl")
+        assert len(gold) == len(kai) == 9
+        for g, a in zip(gold, kai):
             assert not g["violations"] and g["status"] == "ok"
             if g["level"] == "description":
                 core = scoring.roles_vs_gold(a, g)["relations"]["core"]
                 assert core[0] == len(g["relations"]) and core[1:] == [0, 0]
         first = next(g for g in gold if g["text"] == "2 miles east and 3 miles north of Salina")
         assert first["relations"][0]["distance"]["value"] == 2 and first["relations"][0]["direction"]["degrees"] == 90
-        ben = next(r for r in an.read_jsonl(p.root / "export/ben.jsonl") if r["text"] == "just east of Enid")
-        assert ben["note"] == "I read it as near" and ben["violations"] == ["r1: NEAR with a direction"]
+        julian = next(r for r in an.read_jsonl(p.root / "export/julian.jsonl") if r["text"] == "just east of Enid")
+        assert julian["note"] == "I read it as near" and julian["violations"] == ["r1: NEAR with a direction"]
 
 
 def locref_annotators_stay_blind_and_nothing_leaves_the_computer() -> None:
@@ -2371,27 +2371,29 @@ def locref_annotators_stay_blind_and_nothing_leaves_the_computer() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         an, p = _annotation_project(tmp, practice=True)
         web = create_annotation_app(p).test_client()
-        anna, ben, both = p.meta["annotators"]["anna"], p.meta["annotators"]["ben"], p.meta["coordinator"]
+        kai, julian, both = p.meta["annotators"]["kai"], p.meta["annotators"]["julian"], p.meta["coordinator"]
         assert web.get("/a/wrong/").status_code == web.get("/a/wrong/api/me").status_code == web.get("/").status_code == 404
-        page = web.get(f"/a/{anna}/")
+        page = web.get(f"/a/{kai}/")
         policy = page.headers["Content-Security-Policy"]
         assert page.status_code == 200 and "default-src 'none'" in policy and "http" not in policy
-        assert web.get(f"/a/{anna}/api/set/main").status_code == 403           # the practice comes first
+        assert web.get(f"/a/{kai}/api/set/main").status_code == 403           # the practice comes first
         assert web.get(f"/a/{both}/api/compare").status_code == 403            # nobody has finished
         for kind in ("practice", "main"):
             for k in p.keys(kind):
                 art, ref = p.find(kind, k)
                 sol = an.practice_solution(art, ref)[0]
-                r = web.post(f"/a/{anna}/api/save/{kind}", json={"key": k, "base": 0, "status": "done", "answer": sol})
+                r = web.post(f"/a/{kai}/api/save/{kind}", json={"key": k, "base": 0, "status": "done", "answer": sol})
                 assert r.status_code == 200 and (kind == "main" or r.json["differences"] == []), r.json
-        r = web.post(f"/a/{anna}/api/save/main", json={"key": k, "base": 0, "status": "done", "answer": sol})
+        r = web.post(f"/a/{kai}/api/save/main", json={"key": k, "base": 0, "status": "done", "answer": sol})
         assert r.status_code == 409
-        mine = web.get(f"/a/{ben}/api/me").get_data(as_text=True) + web.get(f"/a/{ben}/api/set/practice").get_data(as_text=True)
-        assert '"anna"' not in mine and '"saved":null' in mine.replace(" ", "") and '"status"' not in mine
+        mine = web.get(f"/a/{julian}/api/me").get_data(as_text=True) + web.get(f"/a/{julian}/api/set/practice").get_data(as_text=True)
+        assert '"kai"' not in mine and '"saved":null' in mine.replace(" ", "") and '"status"' not in mine
         assert '"solutions"' not in mine and '"why"' not in mine
-        assert web.get(f"/a/{ben}/api/compare").status_code == 404
-        assert web.post(f"/a/{ben}/api/save/resolved", json={}).status_code == 403
-        assert p.order("main", "anna") != p.order("main", "ben") or len(p.articles["main"]) < 2
+        assert web.get(f"/a/{julian}/api/compare").status_code == 404
+        assert web.post(f"/a/{julian}/api/save/resolved", json={}).status_code == 403
+        p.articles["main"] = dict.fromkeys(f"doc:{i}" for i in range(20))     # two articles could fall in the same order by chance
+        one, two = p.order("main", "kai"), p.order("main", "julian")
+        assert one != two and sorted(one) == sorted(two) == sorted(p.articles["main"])
     static = Path(an.__file__).parents[1] / "viewer"
     for f in ("static/annotate.js", "static/annotate_roles.js", "static/annotate_places.js", "static/annotate_art.js",
               "static/annotate.css", "templates/annotate.html",
@@ -2472,7 +2474,7 @@ def locref_marks_are_compared_and_written_as_gold() -> None:
     from tornado_dataset.locref import marking as mk
     from tornado_dataset.locref.datasets import verify
     with tempfile.TemporaryDirectory() as tmp:
-        p = mk.MarkProject.create(Path(tmp) / "p", mk.DEMO, ["anna", "ben"], False)
+        p = mk.MarkProject.create(Path(tmp) / "p", mk.DEMO, ["kai", "julian"], False)
         assert isinstance(an.open_project(p.root), mk.MarkProject)
         try:
             an.Project(p.root)
@@ -2490,19 +2492,19 @@ def locref_marks_are_compared_and_written_as_gold() -> None:
         long.update(end=long["start"] + cut, text=long["text"][:cut])
         for bad in ([{**A[one][0], "start": 1}], [{**A[one][0], "category": None}]):
             try:
-                p.save("main", "anna", one, 0, "done", {"marks": bad, "passed": []})
+                p.save("main", "kai", one, 0, "done", {"marks": bad, "passed": []})
                 raise AssertionError("a wrong mark was accepted")
             except an.ProjectError:
                 pass
         for d in (one, two):
-            p.save("main", "anna", d, 0, "done", {"marks": A[d], "passed": []})
-            p.save("main", "ben", d, 0, "done", {"marks": B[d], "passed": []})
-        open_ = {c["key"]: c["differences"]["ben"] for c in p.compared() if not c["agreed"]}
+            p.save("main", "kai", d, 0, "done", {"marks": A[d], "passed": []})
+            p.save("main", "julian", d, 0, "done", {"marks": B[d], "passed": []})
+        open_ = {c["key"]: c["differences"]["julian"] for c in p.compared() if not c["agreed"]}
         assert sorted(x for v in open_.values() for x in v) == ["found", "kind", "stands", "words"]
         assert p.export()["articles"] == 0
         for key in open_:
             _, spot = p.find("resolved", key)
-            p.save("resolved", "", key, 0, "done", {"marks": spot["marks"]["anna"]}, origin="anna")
+            p.save("resolved", "", key, 0, "done", {"marks": spot["marks"]["kai"]}, origin="kai")
         far = next(m for m in A[two] if m["text"] == "Kansas")
         try:
             p.save("resolved", "", key, 1, "done", {"marks": [far]}, origin="marked again")
@@ -2515,7 +2517,7 @@ def locref_marks_are_compared_and_written_as_gold() -> None:
         want = [(m["start"], m["end"], m["level"], m["category"], m["usage"]) for d in (one, two) for m in mk.ordered(A[d])]
         assert [(m["start"], m["end"], m["level"], m["category"], m["usage"]) for a in gold for m in a["gold"]] == want
         assert not [x for a in gold for x in verify(a)]
-        roles = an.Project.create(Path(tmp) / "r", p.root / "export/gold.jsonl", ["anna"], False)
+        roles = an.Project.create(Path(tmp) / "r", p.root / "export/gold.jsonl", ["kai"], False)
         assert len(roles.keys("main")) == sum(len(an.references_to_parse(a["gold"], True)) for a in gold) > 0
 
 
@@ -2526,25 +2528,25 @@ def locref_markers_see_no_marks_but_their_own() -> None:
     from tornado_dataset.locref import marking as mk
     from tornado_dataset.viewer.annotate import create_annotation_app
     with tempfile.TemporaryDirectory() as tmp:
-        p = mk.MarkProject.create(Path(tmp) / "p", mk.DEMO, ["anna", "ben"], True)
+        p = mk.MarkProject.create(Path(tmp) / "p", mk.DEMO, ["kai", "julian"], True)
         web = create_annotation_app(p).test_client()
-        anna, ben = p.meta["annotators"]["anna"], p.meta["annotators"]["ben"]
+        kai, julian = p.meta["annotators"]["kai"], p.meta["annotators"]["julian"]
         def answer(link, kind):
             for d in p.keys(kind):
                 r = web.post(f"/a/{link}/api/save/{kind}", json={"key": d, "base": 0, "status": "done", "answer": {
                     "marks": _marks(p.articles[kind][d]), "passed": ["names", "descriptions"]}})
                 assert r.status_code == 200 and (kind == "main" or r.json["differences"] == []), r.json
-        assert web.get(f"/a/{ben}/api/set/main").status_code == 403            # the practice comes first
-        answer(anna, "practice")
-        answer(anna, "main")
+        assert web.get(f"/a/{julian}/api/set/main").status_code == 403            # the practice comes first
+        answer(kai, "practice")
+        answer(kai, "main")
         for kind in ("practice", "main"):
-            r = web.get(f"/a/{ben}/api/set/{kind}")
-            seen = r.get_data(as_text=True) + web.get(f"/a/{ben}/api/me").get_data(as_text=True).replace('"not":[["', "")
+            r = web.get(f"/a/{julian}/api/set/{kind}")
+            seen = r.get_data(as_text=True) + web.get(f"/a/{julian}/api/me").get_data(as_text=True).replace('"not":[["', "")
             assert r.status_code == 200 and all(set(a) == {"title", "date", "text", "doc", "refs"} for a in r.json["articles"])
-            assert not [w for w in ('"gold"', '"why"', '"not"', '"marks"', '"anna"') if w in seen]
+            assert not [w for w in ('"gold"', '"why"', '"not"', '"marks"', '"kai"') if w in seen]
             if kind == "practice":
-                answer(ben, "practice")
-        assert p.practice_score("anna")["same"] == p.practice_score("anna")["marks"] == 44
+                answer(julian, "practice")
+        assert p.practice_score("kai")["same"] == p.practice_score("kai")["marks"] == 44
         assert web.get(f"/a/{p.meta['coordinator']}/api/compare").status_code == 403
 
 
