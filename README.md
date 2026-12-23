@@ -126,6 +126,8 @@ python scripts/69_run_locref.py --check                    # frozen end-to-end r
 # tool
 python scripts/viewer.py               # browse the corpus at localhost:8799
 python scripts/viewer.py --corpus mediacloud  # inspect retrieved full texts
+python scripts/annotate.py demo places # form for marking the places of an article by hand (docs/LOCREF.md, decision 48)
+python scripts/annotate.py demo roles  # the same form for labelling location roles (decision 45)
 ```
 
 Numbers are not contiguous: gaps leave room for stages to come. The

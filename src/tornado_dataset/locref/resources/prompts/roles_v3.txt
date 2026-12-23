@@ -9,7 +9,7 @@ A geocoder will draw the marked location reference on a map. Record what it need
 The place: relations
 A relation ties the described place to its landmark or landmarks. Make one relation for each tie the description states: "2 miles north of Moore near I-35" has two. A road or river that the place lies on gets its own ALONG relation. Two distances in two directions are two OFFSET relations with the same landmark: "2 miles east and 3 miles north of Moore" is one relation with "2 miles" and "east", and one with "3 miles" and "north". Copy the words of the relation into the fields below. A field whose words are not in the text stays empty ("" or []).
 - indicator: the words that express the relation, with their direction word: "near", "between", "NNW of", "along", "southbound". Words that belong in another field below, other than the direction, are left out.
-- qualifiers: words that make the relation or the number more or less exact: "just", "due", "about", "midway".
+- qualifiers: extra words that make the relation or the number more or less exact: "just", "due", "about", "midway". Without them, the relation is still there: "just outside Moore" becomes "outside Moore". A word without which only the landmark is left is the indicator: "near Moore", "close to Moore". In "close to 5 miles north of Moore", "close to" is a qualifier.
 - distance: the number with its unit: "2 km", "3 to 5 miles", "half a mile"; also a time or a vague amount: "20 minutes", "a few miles"; and both units if the text gives two: "10 km (6 miles)".
 - direction: the direction word alone: "NNW", "southwest", "upstream".
 - part: the part of the landmark that is meant, without "the" and "of": "northern", "centre", "east side", "outskirts", "5-mile stretch".
@@ -25,6 +25,7 @@ A relation ties the described place to its landmark or landmarks. Make one relat
   ALONG: on or along a road, river or border, or on one side of it, but not at a junction: "along the river", "southbound I-44", "the west side of Highway 69".
   IN: the landmark itself, a part of it (but not of a road, river or border), a junction, or a list of places: "northern Joplin", "the west side of Moore", "the corner of Main St and 3rd Ave", "Harris, Fort Bend and Brazoria counties".
   OTHER: none of these: "not near Moore".
+  For a side or a part of the landmark, ask whether the landmark is a line or an area. A side or part of a line, such as a road, river or border, is ALONG. A side or part of an area, such as a town, county, lake or park, is IN. The words are copied into part in both cases.
 - ambiguous: true if the article leaves two readings open ("N Joplin": northern Joplin, or north of Joplin). Record the more likely one.
 Several landmarks in one relation are a list, each on its own ("near Moore, Inola and Westport"), unless junction is true or the class is BETWEEN.
 A region that only says which place is meant is not a landmark: "Missouri" in "between Joplin, Missouri, and Galena".

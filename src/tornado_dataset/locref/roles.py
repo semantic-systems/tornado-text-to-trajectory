@@ -21,7 +21,7 @@ landmark is (it comes from the recognised category or the gazetteer).
 
 Checks. A failed check is recorded in ``violations``, never repaired:
 1. every copied text is in the description; ``refers_to`` and ``path_trigger`` are in the article;
-2. the class has what it needs (``class_problems``); a model's share of relations failing this
+2. the class has what it needs, and no qualifier stands alone (``class_problems``); a model's share of relations failing this
    check is its self-consistency rate (decision 40);
 3. a landmark is not an associative toponym;
 4. ``any`` joins at least two relations;
@@ -254,6 +254,8 @@ def class_problems(rel: dict[str, Any]) -> list[str]:
         out.append(f"{c} with a distance")
     if a and c in ("IN", "ALONG", "BETWEEN", "NEAR"):
         out.append(f"{c} with a direction")
+    if rel.get("qualifiers") and not (d or a or _txt(rel, "indicator") or _txt(rel, "part")):
+        out.append("a qualifier that stands alone")             # "near" copied as a qualifier (decision 46)
     return out
 
 

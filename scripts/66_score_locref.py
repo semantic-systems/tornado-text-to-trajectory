@@ -74,9 +74,10 @@ OUT = config.OUTPUT_DIR / "locref"
 
 
 # The tables of the overview, by what a dataset annotates (datasets.Scoring.view).
-OVERVIEW = {"Place names in news articles: strict F1": ("toponyms",),
-            "Location references in reports and tweets: strict F1": ("outermost", "units"),
-            "Location descriptions, one annotated per article: share found exactly": ("descriptions",)}
+OVERVIEW = {"Place names in news articles: strict F1": (("toponyms",), False),                   # views, partial gold
+            "Location descriptions in news articles: strict F1": (("descriptions",), False),
+            "Location references in reports and tweets: strict F1": (("outermost", "units"), False),
+            "Location descriptions, one annotated per article: share found exactly": (("descriptions",), True)}
 
 
 def refs_for(lay, system: str, name: str, part: str, arts):
@@ -151,15 +152,16 @@ def cmd_recognition(a, s) -> int:
         return getattr(a, "names", {}).get(base, base) + sep + rest
     pvals, comps = {}, {}
     kept = {}
-    for name in a.datasets:
-        arts, split = load_part(lay, name, a.part)
+    for name in (r for d in a.datasets for r in ds.results_of(d)):
+        data = ds.SAME_ARTICLES.get(name, name)           # the new test set has two results on the same articles
+        arts, split = load_part(lay, data, a.part)
         sc = ds.SCORING.get(name, ds.SCORING["test"])
         refs = {}
         for system in a.systems:
             if sc.view == "descriptions" and system.startswith(("member:", "frozen-member:")):
                 continue                                                # they find names only
             try:
-                refs[system] = refs_for(lay, system, name, a.part, arts)
+                refs[system] = refs_for(lay, system, data, a.part, arts)
             except FileNotFoundError as exc:
                 print(f"{name}: {system} skipped — {exc}")
         kept[name] = (arts, refs)
@@ -211,13 +213,14 @@ def cmd_recognition(a, s) -> int:
     if len(results) > 1:
         lines += ["## Overview", "", "Every dataset has its own definition of a place, so only systems are compared, never "
                   "datasets, and scores of different datasets are not averaged.", ""]
-        for title, views in OVERVIEW.items():
-            cols = {n: r["systems"] for n, r in results.items() if r["mapping"]["view"] in views}
+        for title, (views, partial) in OVERVIEW.items():
+            cols = {n: r["systems"] for n, r in results.items()
+                    if r["mapping"]["view"] in views and r["mapping"]["partial_gold"] == partial}
             rows = [x for x in a.systems if any(x in c for c in cols.values())]
             if rows:
                 lines += [f"### {title}", "", "| system | " + " | ".join(cols) + " |", "|---|" + "---|" * len(cols)]
                 lines += [f"| {label(x)} | " + " | ".join(
-                    fmt(c.get(x, {}).get("strict", {}).get("accuracy" if "descriptions" in views else "f1"))
+                    fmt(c.get(x, {}).get("strict", {}).get("accuracy" if partial else "f1"))
                     for c in cols.values()) + " |" for x in rows]
                 lines.append("")
     for name, res in results.items():

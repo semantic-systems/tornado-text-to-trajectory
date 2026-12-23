@@ -1,0 +1,610 @@
+{
+ "guide": "Spatial role annotation guidelines v3.0",
+ "guide_url": "https://claude.ai/artifact/9pp2Zd2g5U5a26BNgt2Dwc",
+ "fields": {
+  "indicator": {
+   "what": "the words that express the relation, with their direction word",
+   "like": [
+    "near",
+    "NNW of",
+    "between",
+    "southbound"
+   ]
+  },
+  "qualifiers": {
+   "what": "an extra word: without it, the relation is still there",
+   "like": [
+    "about",
+    "just",
+    "due",
+    "midway"
+   ]
+  },
+  "distance": {
+   "what": "the number with its unit",
+   "like": [
+    "2 km",
+    "half a mile",
+    "a few miles"
+   ]
+  },
+  "direction": {
+   "what": "the direction word alone",
+   "like": [
+    "NNW",
+    "north",
+    "upstream"
+   ]
+  },
+  "part": {
+   "what": "the part of the landmark that is meant",
+   "like": [
+    "northern",
+    "east side",
+    "outskirts"
+   ]
+  },
+  "landmarks": {
+   "what": "every place the relation is tied to",
+   "like": [
+    "Joplin",
+    "Highway 9",
+    "dam"
+   ]
+  }
+ },
+ "classes": {
+  "BETWEEN": {
+   "is": "between two landmarks, or on the way from one to the other",
+   "examples": [
+    "between Moore and Norman",
+    "midway between Moore and Norman"
+   ]
+  },
+  "OFFSET_ALONG": {
+   "is": "at a stated distance from the landmark, measured along a road or river",
+   "examples": [
+    "3 km downstream of the bridge",
+    "10 miles by road from Moore"
+   ]
+  },
+  "OFFSET": {
+   "is": "at a stated distance or in a stated direction from the landmark, or both, not measured along a road or river",
+   "examples": [
+    "2 km NNW of Joplin",
+    "north of Joplin",
+    "5 km from Joplin"
+   ]
+  },
+  "NEAR": {
+   "is": "close to the landmark but not in it, or anywhere up to a stated distance; no direction",
+   "examples": [
+    "near the dam",
+    "outside Moore",
+    "just off Highway 9",
+    "within 10 km of Moore"
+   ]
+  },
+  "ALONG": {
+   "is": "on or along a road, river or border, or on one side of it; not at a junction",
+   "examples": [
+    "along the river",
+    "southbound I-44",
+    "the west side of Highway 69"
+   ]
+  },
+  "IN": {
+   "is": "the landmark itself, a part of it (but not of a road, river or border), a junction, or a list of places",
+   "examples": [
+    "northern Joplin",
+    "the corner of Main St and 3rd Ave",
+    "Harris, Fort Bend and Brazoria counties"
+   ]
+  },
+  "OTHER": {
+   "is": "none of these; the words give no usable place",
+   "examples": [
+    "not near Moore"
+   ]
+  }
+ },
+ "pairs": [
+  {
+   "name": "Inside or outside",
+   "a": [
+    "northern Joplin",
+    "IN"
+   ],
+   "b": [
+    "north of Joplin",
+    "OFFSET"
+   ],
+   "say": "“Northern Joplin” lies inside Joplin. “North of Joplin” lies outside."
+  },
+  {
+   "name": "Up to or at a distance",
+   "a": [
+    "within 10 km of Moore",
+    "NEAR"
+   ],
+   "b": [
+    "10 km from Moore",
+    "OFFSET"
+   ],
+   "say": "“Within” means anywhere up to the distance."
+  },
+  {
+   "name": "Through the air or by road",
+   "a": [
+    "10 miles from Moore",
+    "OFFSET"
+   ],
+   "b": [
+    "10 miles by road from Moore",
+    "OFFSET_ALONG"
+   ],
+   "say": "Without a road or river, the distance is a straight line."
+  },
+  {
+   "name": "A side or part: line or area?",
+   "a": [
+    "the west side of Moore",
+    "IN"
+   ],
+   "b": [
+    "the west side of Highway 69",
+    "ALONG"
+   ],
+   "say": "A road, river or border is a line. A town, county, lake or park is an area.",
+   "tell": true
+  }
+ ],
+ "roles": {
+  "start": {
+   "is": "The tornado’s path begins here.",
+   "like": [
+    "touched down",
+    "formed"
+   ]
+  },
+  "on_path": {
+   "is": "The tornado was here or did damage here. Nothing about a beginning or an end.",
+   "like": [
+    "hit",
+    "crossed",
+    "destroyed homes in"
+   ]
+  },
+  "end": {
+   "is": "The path ends here.",
+   "like": [
+    "lifted",
+    "dissipated"
+   ]
+  },
+  "start_and_end": {
+   "is": "Both happened at this one place.",
+   "like": [
+    "touched down and lifted"
+   ]
+  }
+ },
+ "steps": {
+  "read": {
+   "title": "Three rules for every place",
+   "rules": [
+    "**Copy, do not compute.** The computer reads numbers, units and directions from the words.",
+    "**Only what the text states.** Use the whole article, but no map and no knowledge of the area.",
+    "**Empty is normal.** Fill a field only when its words are there."
+   ]
+  },
+  "count": {
+   "title": "What is one relation?",
+   "rules": [
+    "A relation ties the described place to a landmark.",
+    "A road or river that the place lies on always gets its own relation.",
+    "Several landmarks with the same tie are one relation.",
+    "A region that only says which place is meant is not a landmark: “Missouri” in “Joplin, Missouri”."
+   ],
+   "count": [
+    [
+     "near Moore, Inola and Westport",
+     1,
+     "near three towns"
+    ],
+    [
+     "between Joplin, Missouri, and Galena",
+     1,
+     "between two towns"
+    ],
+    [
+     "2 miles north of Moore near I-35",
+     2,
+     "north of Moore · near I-35"
+    ],
+    [
+     "Main St between 3rd and 5th Ave",
+     2,
+     "on Main St · between two avenues"
+    ],
+    [
+     "2 miles east and 3 miles north of Moore",
+     2,
+     "east of Moore · north of Moore"
+    ],
+    [
+     "5 miles up Highway 6 from Elk City",
+     2,
+     "from Elk City · up Highway 6"
+    ]
+   ]
+  },
+  "words": {
+   "title": "Each word goes into one field",
+   "test": {
+    "title": "Indicator or qualifier? Leave the word out.",
+    "rows": [
+     [
+      "just",
+      "outside Moore",
+      "still a relation",
+      "“just” is a qualifier"
+     ],
+     [
+      "near",
+      "Moore",
+      "only the name is left",
+      "“near” is the indicator"
+     ]
+    ],
+    "say": "Leave the word out. If the relation is still there, the word is a qualifier. If only the landmark is left, it is the indicator."
+   },
+   "rules": [
+    "The direction word is the one exception: it is part of the indicator and also stands alone as the direction.",
+    "Leave words like “the”, “of” and “corner of” out.",
+    "If the text does not say the landmark (“Damage began 2 km north”), choose “It is left out”."
+   ],
+   "examples": [
+    {
+     "pre": "",
+     "ref": "about 2 km NNW of Joplin",
+     "relations": [
+      {
+       "indicator": "NNW of",
+       "qualifiers": [
+        "about"
+       ],
+       "distance": "2 km",
+       "direction": "NNW",
+       "part": "",
+       "landmarks": [
+        {
+         "text": "Joplin",
+         "refers_to": ""
+        }
+       ],
+       "junction": false,
+       "class": "OFFSET",
+       "ambiguous": false
+      }
+     ],
+     "combine": "all",
+     "note": ""
+    },
+    {
+     "pre": "Moore. ",
+     "ref": "just outside the city",
+     "relations": [
+      {
+       "indicator": "outside",
+       "qualifiers": [
+        "just"
+       ],
+       "distance": "",
+       "direction": "",
+       "part": "",
+       "landmarks": [
+        {
+         "text": "city",
+         "refers_to": "Moore"
+        }
+       ],
+       "junction": false,
+       "class": "NEAR",
+       "ambiguous": false
+      }
+     ],
+     "combine": "all",
+     "note": ""
+    },
+    {
+     "pre": "",
+     "ref": "northern Joplin",
+     "relations": [
+      {
+       "indicator": "",
+       "qualifiers": [],
+       "distance": "",
+       "direction": "",
+       "part": "northern",
+       "landmarks": [
+        {
+         "text": "Joplin",
+         "refers_to": ""
+        }
+       ],
+       "junction": false,
+       "class": "IN",
+       "ambiguous": false
+      }
+     ],
+     "combine": "all",
+     "note": ""
+    },
+    {
+     "pre": "",
+     "ref": "southbound I-44",
+     "relations": [
+      {
+       "indicator": "southbound",
+       "qualifiers": [],
+       "distance": "",
+       "direction": "",
+       "part": "",
+       "landmarks": [
+        {
+         "text": "I-44",
+         "refers_to": ""
+        }
+       ],
+       "junction": false,
+       "class": "ALONG",
+       "ambiguous": false
+      }
+     ],
+     "combine": "all",
+     "note": ""
+    },
+    {
+     "pre": "",
+     "ref": "the corner of Main St and 3rd Ave",
+     "relations": [
+      {
+       "indicator": "",
+       "qualifiers": [],
+       "distance": "",
+       "direction": "",
+       "part": "",
+       "landmarks": [
+        {
+         "text": "Main St",
+         "refers_to": ""
+        },
+        {
+         "text": "3rd Ave",
+         "refers_to": ""
+        }
+       ],
+       "junction": true,
+       "class": "IN",
+       "ambiguous": false
+      }
+     ],
+     "combine": "all",
+     "note": ""
+    }
+   ],
+   "hard": [
+    [
+     "close to 5 miles north of Moore",
+     "here “close to” is a qualifier, like “about”"
+    ],
+    [
+     "20 minutes from Joplin",
+     "“20 minutes” is the distance"
+    ],
+    [
+     "10 km (6 miles) north of Moore",
+     "“10 km (6 miles)” is the distance"
+    ],
+    [
+     "a 5-mile stretch of I-44",
+     "“5-mile stretch” is the part"
+    ],
+    [
+     "I-44 from exit 4 to exit 6",
+     "“from” is the indicator of the second relation"
+    ],
+    [
+     "near the Jasper County line",
+     "“Jasper County line” is the landmark"
+    ]
+   ]
+  },
+  "names": {
+   "title": "The name behind the word",
+   "rules": [
+    "Words such as “the city”, “it” or “here” stand for a place that the article names. Mark that name.",
+    "If the article never names it, as in “near the dam”, say so. That is common."
+   ],
+   "examples": [
+    {
+     "pre": "Moore. ",
+     "ref": "just outside the city",
+     "relations": [
+      {
+       "indicator": "outside",
+       "qualifiers": [
+        "just"
+       ],
+       "distance": "",
+       "direction": "",
+       "part": "",
+       "landmarks": [
+        {
+         "text": "city",
+         "refers_to": "Moore"
+        }
+       ],
+       "junction": false,
+       "class": "NEAR",
+       "ambiguous": false
+      }
+     ],
+     "combine": "all",
+     "note": "In an article about Moore, “city” stands for Moore."
+    }
+   ]
+  },
+  "class": {
+   "title": "Easy to confuse",
+   "rules": [
+    "Ask where the described place lies, seen from the landmark. Only one definition fits."
+   ],
+   "test": {
+    "say": "Is the landmark a line or an area? A side or part of a line, such as a road, river or border, is ALONG. A side or part of an area, such as a town, county, lake or park, is IN."
+   },
+   "hard": [
+    [
+     "20 minutes from Joplin",
+     "OFFSET"
+    ],
+    [
+     "not far from Moore",
+     "NEAR"
+    ],
+    [
+     "a 5-mile stretch of I-44",
+     "ALONG"
+    ],
+    [
+     "near the intersection of Main St and 3rd Ave",
+     "NEAR, junction yes"
+    ],
+    [
+     "near the intersection",
+     "NEAR, junction no"
+    ]
+   ]
+  },
+  "combine": {
+   "title": "All or any",
+   "rules": [
+    "**all**: one place has to fit every relation.",
+    "**any**: it fits one or the other, or the text lists different places."
+   ],
+   "compare": [
+    [
+     "Main St between 3rd and 5th Ave",
+     "all"
+    ],
+    [
+     "2 miles east and 3 miles north of Moore",
+     "all"
+    ],
+    [
+     "north of Moore or near Norman",
+     "any"
+    ]
+   ]
+  },
+  "trigger": {
+   "title": "Was the tornado there?",
+   "rules": [
+    "**It must have happened.** These do not count: a warning, “could hit”, “missed”, “moved toward”, or a name such as “the Joplin tornado”.",
+    "Damage counts, unless the text names another cause, such as a flood.",
+    "A shelter, a hospital, a closed road or a power cut is not damage.",
+    "The most specific place takes the words: in “hit Joplin, Missouri”, Missouri has none.",
+    "With several tornadoes, judge the one that the sentence is about."
+   ],
+   "story": {
+    "text": "The tornado touched down in Moore, Oklahoma. It destroyed homes in northern Norman. A shelter opened in Purcell.",
+    "refs": [
+     [
+      "Moore",
+      "touched down",
+      "start"
+     ],
+     [
+      "Oklahoma",
+      "",
+      "none"
+     ],
+     [
+      "northern Norman",
+      "destroyed",
+      "on_path"
+     ],
+     [
+      "Purcell",
+      "",
+      "none"
+     ]
+    ]
+   }
+  },
+  "role": {
+   "title": "Follow the words",
+   "rules": [
+    "Start and end mean the whole path. “Entered Jasper County” is on_path.",
+    "“Hit Moore” is on_path, even if Moore comes first in the article.",
+    "“Briefly touched down near Moore” is start.",
+    "“From … to …” said of the tornado gives a start and an end. If the text names another beginning or end, that place takes the role instead."
+   ],
+   "tracks": [
+    [
+     "tracked from Moore to Norman",
+     [
+      [
+       "Moore",
+       "start"
+      ],
+      [
+       "Norman",
+       "end"
+      ]
+     ]
+    ],
+    [
+     "touched down in Newcastle, then tracked from Moore to Norman",
+     [
+      [
+       "Newcastle",
+       "start"
+      ],
+      [
+       "Moore",
+       "on_path"
+      ],
+      [
+       "Norman",
+       "end"
+      ]
+     ]
+    ],
+    [
+     "tracked along I-44 from exit 4 to exit 6",
+     [
+      [
+       "I-44 from exit 4 to exit 6",
+       "start_and_end"
+      ]
+     ]
+    ]
+   ]
+  },
+  "check": {
+   "title": "What only you can check",
+   "rules": [
+    "Every relation is stated in the text, and none is missing.",
+    "The definition of the class fits, not only one of its examples.",
+    "“Two readings remain” is set only where that is really so, as in “N Joplin”."
+   ],
+   "name": [
+    "The marked words are about this place, not about another one in the sentence.",
+    "They say that it happened. A forecast or a direction of travel is not enough.",
+    "The role follows from these words, not from the order of the places in the article."
+   ]
+  }
+ }
+}

@@ -21,6 +21,7 @@ Sample and annotate disaster news, then run the same frozen release on it once.
 | steps 4–5 voting, agreement check (D6, D7) | `locref/vote.py`, `locref/calibration.py`; stacking: `locref/stacking.py` |
 | step 6 adjudicator (D7) | `locref/adjudicate.py`, `pipeline.adjudicate` |
 | step 7 role parser (D8), schema v3 with path roles (decision 43) | `locref/roles.py`, `resources/prompts/roles_v3.txt`, `resources/schemas/roles_v3.json`; annotator guidelines: [Spatial role annotation guidelines v3.0](https://claude.ai/artifact/9pp2Zd2g5U5a26BNgt2Dwc); reasoning and literature: the schema annex (v1 files kept for release `recog-v1.1`) |
+| annotation by hand: places (decision 48), roles (decision 45) | `scripts/annotate.py`, `locref/annotation.py` (storage, checks, comparison; roles), `locref/marking.py` (places), `viewer/annotate.py` (the form), `resources/annotation/` (help texts, practice, demo) |
 | D7/D8 option-probability readout, decision models | `locref/readout.py`, `llm.Client.option_probs`, `resources/prompts/*_readout_v1.txt` |
 | step 8 output (D9) | `locref/pipeline.records`, `resources/schemas/output_v1.json` |
 | D2 splits, Q8 | `locref/splits.py`, `[splits]` in the config |
@@ -220,18 +221,38 @@ can run `docker inspect`, which on a Docker host means root-equivalent users.)
 ```bash
 python scripts/61_build_locref_articles.py corpus                       # LexisNexis + Media Cloud, dedup
 python scripts/61_build_locref_articles.py sample-test --exclude <wikipedia validation ids> --role-dev 30
-#   → annotate blind (two annotators, ≥ 20 % double), adjudicate disagreements
-python scripts/66_score_locref.py agreement annotator_a.jsonl annotator_b.jsonl   # human ceiling
-#   → resolved gold in step-1 format at interim/locref/articles/test.jsonl (dataset "test", held out whole)
+#   → mark the places blind in the form (two annotators, ≥ 20 % double), decide the differences: see "Annotating by hand"
+python scripts/66_score_locref.py agreement data/annotation/<name>/export/<a>.jsonl data/annotation/<name>/export/<b>.jsonl   # human ceiling
+#   → export/gold.jsonl in step-1 format at interim/locref/articles/test.jsonl (dataset "test", held out whole)
 python scripts/69_run_locref.py --input interim/locref/articles/test.jsonl --test-set --out test --ner   # before the LLM server starts
 python scripts/69_run_locref.py --input interim/locref/articles/test.jsonl --test-set --out test
 python scripts/66_score_locref.py recognition --part test --datasets test \
     --systems frozen:test frozen-llm:test frozen-member:test:stanza --compare frozen:test:frozen-member:test:stanza
+#   → two results: "test" (names) and "test-descriptions" (location descriptions), decision 49
 python scripts/69_run_locref.py --input interim/locref/corpus/lexisnexis.jsonl --out corpus_ln   # corpus run
 ```
 
 The test-set annotation runs in parallel with Track A phases 3–7; it needs only the frozen
 guidelines. The same tagged release is used for both tracks.
+
+### Annotating by hand: first the places (decision 48), then the roles (decision 45)
+
+```bash
+python scripts/annotate.py demo places                                   # try it: made-up texts, two annotators
+python scripts/annotate.py demo roles
+python scripts/annotate.py new test --task places --articles <step-1 file> --annotators kai julian
+python scripts/annotate.py serve test                                    # prints a personal link for each person
+python scripts/annotate.py export test                                   # each person's marks and the final ones
+python scripts/annotate.py new test_roles --task roles --articles data/annotation/test/export/gold.jsonl --annotators kai julian
+```
+
+Everything about a project is in `data/annotation/<name>/`. For the places the form shows the plain text only. For the roles
+the articles need marked references (`gold`): the form asks about the roles of a place, not whether it is one; a wrong
+marking gets a tick in the last step. If only a part is marked by two people, make one project for that part with both
+names and one project per person for the rest; with one person, `export/<name>.jsonl` is the result. Two annotators on two
+computers: make the project once, copy the folder, let each use their own link, then copy `answers/<name>.jsonl` and
+`practice/<name>.jsonl` back into one folder. Do not open the same project on two computers with the same link.
+`export/gold.jsonl` holds the agreed and the decided answers, `export/<name>.jsonl` each person's own.
 
 ## What the data showed (30 Nov 2026, pinned copies)
 
@@ -1084,6 +1105,138 @@ for every article, so the development data cannot show whether a model uses the 
       asking for both in one pass weakens the relations.
     - *Checks*: self-test (210 checks); the trial records of decision 43 are unchanged and pass (35 relations).
 
+45. **The annotation form for the roles (22 Dec 2026, asked for by Kai).** A local web form, built before the pilot so that
+    the pilot tests guide and form together.
+    - *One question at a time*, only when it applies: how many relations, which words, the name behind "the city", the
+      class, how the relations work together, whether the tornado was there, its role, a last check. Each question has its own
+      rules and examples beside it. A place name gets only the path questions.
+    - *Taken over from GALLOC* (Sun et al. 2025, doi 10.1080/13658816.2025.2464643): it runs locally, annotators and
+      coordinator have different views, practice comes before the real task, differences are found by the computer and shown
+      side by side ("take this", "change it first"), progress and working time are recorded. *Not taken over*: automatic
+      pre-annotation, maps and online services, and all fields on one screen. GALLOC itself cannot hold our schema.
+    - *No suggested answers.* Pre-annotation saves time but can bias the labels (Fort & Sagot 2010; Beck et al. 2025). The
+      form only repeats rules of the guide: it offers to copy a direction word that the annotator has already marked, and the
+      last step names broken rules, such as OFFSET without a distance or direction. The rule baseline's class is not
+      shown. An answer that breaks a rule can be saved, but only with a note.
+    - *Same form for everyone.* Wording and order of the questions influence the labels (Kern et al. 2023). Each answer
+      records the form version, and a changed guideline text is reported. All seven classes are visible without scrolling
+      from 1280 × 800 for usual descriptions.
+    - *Practice*: four made-up articles with 15 places, solution and reason after each. The coordinator sees how many were
+      like the guide at the first try. No minimum score: with two annotators the pilot shows whether the guide works. Aflaki et al.
+      (2018) found only fair agreement for qualifiers and specifiers, so the help sets `qualifiers` and `part` apart.
+    - *Blind.* Each person has a personal link and never receives another's answers. The comparison opens when everyone has
+      finished; the first final decision closes the answers, so agreement rests on what each decided alone. The order of the
+      articles differs between annotators.
+    - *Safe.* Every change is saved at once as a new line and never overwritten; hourly copies; a save from an old window is
+      refused; without the server the browser keeps the answer and tries again. A copied text must stand at its place in the
+      article, and a changed article file stops the start. The page may load nothing from other addresses.
+    - *Triggers count as equal if they overlap* ("destroyed" and "destroyed homes in"), because the guide does not say how
+      long a trigger is. *To decide after the pilot.*
+    - *Checks*: self-test (4 new, 214 in all); all 15 practice solutions entered through the form are the same as the guide's;
+      four hard stops of the server while two people were saving (1,246 saves), no confirmed answer lost. *Not checked*: use by a
+      person who does not know the project, real articles, Safari, Firefox and Windows.
+
+46. **Indicator or qualifier: leave the word out (22 Dec 2026, found by Kai in the practice).** "Near" (in "near Canute") and
+    "close to" were put into `qualifiers`. The old definition invited this: a qualifier makes a relation "more or less exact",
+    and "near" does sound inexact.
+    - *Test.* Leave the word out. If the relation is still there, it is a qualifier ("just outside Moore" → "outside
+      Moore"). If only the landmark is left, it is the indicator ("near Moore" → "Moore"). The same words can be both: "close
+      to Moore" (indicator), "close to 5 miles north of Moore" (qualifier).
+    - *No label changes*: the solutions, the prompt examples and the 35 trial relations stay as they were. The test is in the
+      guide, the prompt, the form and the annotator page.
+    - *New check*: a qualifier cannot stand alone; it needs an indicator, distance, direction or part in the same relation.
+      `class_problems` records it, for people and models alike, and the form says so in the step "Words".
+    - *Practice*: if the two fields are swapped, the feedback now gives the reason.
+    - *Why it matters*: the class was right both times, but the rule baseline reads the indicator ("near" → NEAR), and both
+      fields are scored. Aflaki et al. (2018) also found only fair agreement for qualifiers, so the pilot reports this pair on its own.
+
+47. **IN or ALONG: is the landmark a line or an area? (22 Dec 2026, found by Kai in the practice).** "The east side of
+    Interstate 35" felt like IN, because "east side" is copied into `part`. "The landmark decides" (decision 44) was correct
+    but gave no test.
+    - *Test.* A side or part of a line, such as a road, river or border, is ALONG. A side or part of an area, such as a town,
+      county, lake or park, is IN. `part` is filled in both cases: it copies the words, the class says how the place lies
+      to the landmark.
+    - *Reason.* A line has no inside to cut a piece from; the geocoder draws a strip beside it. How wide the strip is, the text
+      does not say; geocoding decides.
+    - *No label changes*: all relations with a part in the practice, the demo, the guide, the prompt and the trial (7 IN, 2 ALONG)
+      already follow the test. It is now in the guide, the prompt, the form and the annotator page, and the practice explains
+      it when IN and ALONG are mixed up.
+    - *No automatic check*: whether a name is a line cannot be read from its words with certainty ("Fall River" is a town).
+
+48. **The marking of places by hand (22 Dec 2026, asked for by Kai).** The test set needs every place marked by people. The form of
+    decision 45 now has two tasks: `places` (mark every place of an article) and `roles` (label what is marked).
+    - *Nothing is suggested.* The form shows the plain text, without any system's marks: pre-annotation can bias the labels
+      (decision 45), here towards the system under test. Only the kind of a name is filled in when the same person has marked the
+      same name before; it can be changed.
+    - *Two passes*: first every name, then every location description, then a check. For a name two questions: its kind (the eight
+      categories) and what it stands for here: the place itself (literal), something else (associative), or a people, a
+      language or an adjective (associative, adjectival; as GeoWebNews' types Demonym and Language).
+    - *A description has no further question.* Its category is not asked, because step 7 records the relation class. Which names
+      stand inside it follows from the positions.
+    - *The check* stops what cannot be scored: overlaps, a description that cuts a name or is only a name, a missing label. It
+      points out what is worth a second look, for example a name that the same person marked elsewhere. It cannot find a place
+      that a person missed everywhere, and it knows no other person's marks.
+    - *Comparison place by place*: marks of one level that touch each other are one place. Differences are: marked or not, which words, kind,
+      what it stands for. `export/gold.jsonl` holds only articles in which every difference is decided.
+    - *Readings of the frozen guidelines v1.0 that people need, to be confirmed by Kai*: "counties" (plural) is not part of a name;
+      in "the Joplin tornado", "Joplin" is marked and stands for the place itself; the full stop of an abbreviation belongs to the
+      name ("Okla."); parks are sites; the Midwest or Tornado Alley are "other"; "the" at the start belongs to a description but not to a
+      name; datelines count. The prompts of `recog-v1.1` stay as they are.
+    - *Practice*: three made-up articles with 44 marks and reasons.
+    - *Checks*: self-test (3 new, 217 in all); the practice entered by clicks gives the guide's marks; two people, comparison, export,
+      agreement (66) and a project for the roles run in a row on made-up texts; emoji, umlauts and a text of 2,800 words keep their places;
+      a lost connection and two windows lose nothing that was confirmed. All 24 role answers of practice and demo still come out the same.
+      *Not checked*: real articles, a person who does not know the project, Safari, Firefox and Windows.
+
+49. **The new test set has two results: names and descriptions (22 Dec 2026, decided by Kai).** Before any test data exist.
+    - *Error.* `SCORING["test"]` compared predicted names only, without adjectival ones, with a gold of names, adjectival names and
+      descriptions. An answer without any mistake reached 79.1 % recall and 88.3 % F1 on the made-up articles.
+    - *Now.* `test`: every name counts, also inside a description, whatever it stands for, peoples and adjectives included, because
+      guidelines v1.0 mark them. `test-descriptions`: the whole phrase. Both with precision, recall and F1, strict and relaxed,
+      as in the guide's table of metrics and in the agreement of two people (66 `agreement`).
+    - *Primary result*: names, pipeline against the best single member. The NER members find no descriptions, so there the pipeline is
+      compared with the LLM alone. All comparisons of one run stay in one Holm family.
+    - *To watch*: articles hold fewer descriptions than names, so the same difference is harder to show there. The pilot gives the
+      number of descriptions per article.
+    - *Track A is unchanged*: no other scoring rule was touched, and the tables of five made-up datasets (LGL, TR-News, GeoVirus,
+      HumSet-467 and GANDR rules) are the same before and after.
+    - *Checks*: self-test (1 new, 218 in all); it fails with the old rule. Not yet run on real test data, because none exist.
+
+50. **Clearer help for marking places, with the rules unchanged (22 Dec 2026, decided by Kai).** Kai's first practice gave 39 of the 44
+    marks and one too many. Names: 35 of 36 found, none too many. Descriptions: 5 of 8 with the exact words, 7 of 8 overlapping.
+    - *Limit set by Kai*: nothing that affects the comparison with the models may change. The prompts, the schema, the pipeline, the
+      scoring and the guide's own marks in the practice are the same files or the same marks as before. Only help texts,
+      reasons and hints changed.
+    - *"At", "in" or "on" before a description stays outside.* This is a reading of guidelines v1.0, not a new rule: none of their 15
+      examples of a description starts with one of these words, and "in Joplin" and "at the airport" are none. People are now told so;
+      the models see only the examples. A model that takes "at" in is wrong under strict and right under relaxed matching, as it
+      was before. The pilot counts how often this is the only difference.
+    - *The third meaning is now called "Another form of the name"* (Texans, American). "Oklahoma officials" uses the plain name, so
+      it stands for something else, as the guidelines say.
+    - *Easy to confuse*: these cases now come first in the help and fit on one screen (1440 × 900).
+    - *Hints*: the form offers "Leave out 'at'" and "Take in 'the'" while a description is marked, and names both in the last check. For a
+      name of an organisation there is one hint instead of two contradicting ones. The hints look only at a person's own marks.
+      They never appear for the guide's own marks. They would have pointed at four of Kai's six differences; the other two
+      ("Oklahoma", the joined counties) can only be prevented by the help text.
+    - *Names before an authority (23 Dec 2026).* In three of three cases ("Oklahoma officials", "the Kay County sheriff", "Ponca City officials")
+      Kai did not choose "Something else", although "Joplin officials said" was in the help. The choice now reads "a government or its
+      officials, an organisation, a team", and the help asks: is the name right before an authority that acts or speaks? The guidelines
+      already decide these cases. The label does not change the scores on names; it matters for the usage score and for georeferencing.
+    - *"Where" or "what" (23 Dec 2026, approved by Kai).* The help now asks of a description: does it say where, or only what is there? "The
+      west side of Moore" says where; "the gym of the school" and "the airport" only say what, so at most the name in them is marked. This is a
+      reading of guidelines v1.0, not a new rule: they mark "northern Joplin" and "the centre of town", but in "a Joplin hospital"
+      only "Joplin". No mark of the guide changed.
+    - *All help texts compared, in both forms (23 Dec 2026).* Contradictions removed: the role help still showed "the basement of the school"
+      as a description and "in Moore and just west of Norman" as one description of two relations, but the marking form marks neither like this.
+      The row on the basement is also gone from the online role guidelines. Repeats removed: each rule and each example now stands
+      once per step. The reasons use only words that the forms themselves use (no "trigger").
+    - *Less on the screen*: rules and easily confused cases stay visible; further examples and unusual cases open with one click. The
+      longest help went from two screens to one (class step, 1440 × 900); no step needs scrolling for its rules.
+    - *Form versions*: 4 for marking places, 2 for roles. A project made with an older version says at its start that the questions
+      and texts have changed.
+    - *Checks*: self-test (218, with new cases for the hints); the form in the browser at 1440 and 400 pixels, light and dark. Not yet
+      tried by a second person.
+
 ## Pre-registered rules for phase 5 (decided by Kai, 2 Dec 2026, choice A)
 
 Fixed before any development-part F1 of an LLM exists. Nothing below changes after a result
@@ -1319,8 +1472,9 @@ text), with this rule:
 | 10 | `test_sample.min_pub_date`; Wikipedia loader after Julian's branch is merged | phase 8 |
 | 11 | ~~Guide corrections: GeoVirus has no duplicates; GeoWebNews comes from Gritta, not EUPEG~~ (done in the guide, 1 Dec) | — |
 | 12 | ~~Guidelines v1.0: names inside names~~ (settled 3 Dec, decision 21) | — |
-| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34); class reported against a rule baseline, easy and hard items apart (decision 40); path role (decision 42); schema v3 and annotator guidelines v3.0 (decision 43), pilot of about 50 descriptions open | next (Track A closed, decision 37) |
+| 13 | Role labelling (step 7) and decision-model readouts: tune and examine after the final test of recognition (decision 34); class reported against a rule baseline, easy and hard items apart (decision 40); path role (decision 42); schema v3 and annotator guidelines v3.0 (decision 43), annotation form (decisions 45, 48); open: draw the pilot of about 50 descriptions, agreement per field, length of a trigger | next (Track A closed, decision 37) |
 | 14 | Automatic GPU choice: `vllm.sh up` checks only the GPUs named in `LOCREF_GPUS` and refuses busy ones. Add `LOCREF_GPUS=auto` (two free GPUs of the same type) and let `screen_all.sh` wait for free GPUs instead of failing. Not before the final test: it would need a new commit and tag (8 Dec 2026) | after phase 10 |
+| 15 | ~~Scoring rule of the new test set~~ (names and descriptions scored apart, 22 Dec 2026: decision 49) | — |
 
 ## Not verified
 

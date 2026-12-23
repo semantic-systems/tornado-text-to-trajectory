@@ -232,9 +232,23 @@ SCORING: dict[str, Scoring] = {
                                  "description with one name and a marker inside FGLOCTweet's "
                                  "spans ('southbound I-91'). Gold is LORE "
                                  "output revised by hand, no agreement reported."),
-    "test": Scoring("toponyms", "all", adjectival=False,
-                    gold_levels=("toponym", "description")),
+    # The new news test set: names and descriptions are two results (decision 49).
+    "test": Scoring("toponyms", "all", adjectival=True,
+                    source="Recognition guidelines v1.0: every place name counts, also inside a "
+                           "description, whatever it stands for, peoples and adjectives included."),
+    "test-descriptions": Scoring("descriptions", "all", gold_levels=("description",),
+                                 source="Recognition guidelines v1.0: the whole phrase. The NER members "
+                                        "find names only, so they have no row here."),
 }
+
+# Results that are scored on the articles and outputs of another dataset, beside its main result.
+SAME_ARTICLES = {"test-descriptions": "test"}
+
+
+def results_of(dataset: str) -> list[str]:
+    """The keys of SCORING under which ``dataset`` is reported; one each, two for the new test set."""
+    return [dataset, *(k for k, v in SAME_ARTICLES.items() if v == dataset)]
+
 
 # Which part of each dataset is held out is set by ``[splits.mode]`` (splits.py, Q8).
 

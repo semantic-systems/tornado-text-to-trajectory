@@ -1771,6 +1771,34 @@ def locref_final_test_is_scored_by_each_dataset_s_definition() -> None:
     assert got("geovirus") == ["Conakry"] and got("trnews") == got("lgl") == ["American", "Conakry", "Donka Hospital"]
 
 
+def locref_new_test_set_has_two_results() -> None:
+    """Decision 49: names and descriptions are scored apart, and an answer without a mistake gets everything."""
+    from tornado_dataset.locref import datasets as ds, marking as mk, settings as ls
+    from tornado_dataset.locref.annotation import read_jsonl
+    from tornado_dataset.locref.experiments import score_system
+    from tornado_dataset.locref.pipeline import references
+    from tornado_dataset.locref.vote import Decision
+    assert ds.results_of("test") == ["test", "test-descriptions"]
+    assert all(ds.results_of(n) == [n] for n in ds.SCORING if n not in ("test", "test-descriptions"))
+    arts = read_jsonl(mk.PRACTICE) + read_jsonl(mk.DEMO)
+    gold = [g for a in arts for g in a["gold"]]
+    assert any(g["adjectival"] for g in gold) and any(g["usage"] == "associative" for g in gold)
+
+    def f1(keep):
+        refs = {a["doc_id"]: references([
+            Decision(g["level"], g["start"], g["end"], g["text"], True, usage=g["usage"], category=g["category"],
+                     adjectival=g["adjectival"], id=str(k)) for k, g in enumerate(a["gold"]) if keep(g)]) for a in arts}
+        got = [score_system(arts, refs, n, s, "strict") for n in ds.results_of("test")]
+        assert [r["gold"] for r in got] == [sum(g["level"] == lv for g in gold) for lv in ("toponym", "description")]
+        return [round(r["f1"], 3) for r in got]
+    s = ls.load().with_overrides({"evaluation.bootstrap_resamples": 10})
+    assert f1(lambda g: True) == [1, 1]
+    names, descriptions = f1(lambda g: g["text"] != "near the river")
+    assert names == 1 and 0 < descriptions < 1                       # a missed description costs no name …
+    names, descriptions = f1(lambda g: not g["adjectival"])
+    assert 0 < names < 1 and descriptions == 1                       # … and a missed name no description
+
+
 def locref_harvey_addresses_are_whole() -> None:
     from tornado_dataset.locref import datasets as ds
     from tornado_dataset.locref.pipeline import references, scored_spans
@@ -2181,6 +2209,345 @@ def locref_published_counting_rules_behave() -> None:
     assert protocol_counts(t, [r1], [ros], "cafferata_partial") == (1, 0, 0)
 
 
+def _annotation_project(tmp, names=("anna", "ben"), practice=False):
+    from tornado_dataset.locref import annotation as an
+    return an, an.Project.create(Path(tmp) / "p", an.DEMO, list(names), practice)
+
+
+def locref_annotation_help_and_practice_follow_the_schema() -> None:
+    """Every example, practice and demo answer passes the parser's own checks, and no practice phrase stands in the
+    guideline beside the form (it would give the answer away)."""
+    import json
+
+    from tornado_dataset.locref import annotation as an
+    from tornado_dataset.locref.roles import postprocess
+    for path in (an.PRACTICE, an.DEMO):
+        arts = an.read_jsonl(path)
+        an.check_articles(arts)
+        for a in arts:
+            for ref in a["gold"]:
+                sol, why = an.practice_solution(a, ref)
+                assert not an.problems(a, ref, sol) and not an.misplaced(a["text"], ref, sol), ref["text"]
+                assert not an.differences(sol, sol, ref["level"]) and (why or path == an.DEMO), ref["text"]
+    text = an.GUIDE.read_text(encoding="utf-8")
+    shown = [g["text"] for a in an.read_jsonl(an.PRACTICE) for g in a["gold"] if g["level"] == "description"]
+    assert not [t for t in shown if t in text]
+    guide = json.loads(text)
+    for step in guide["steps"].values():
+        for e in step.get("examples", []):
+            whole = e["pre"] + e["ref"]
+            rec = postprocess(whole, {"start": len(e["pre"]), "end": len(whole), "level": "description"},
+                              {"relations": e["relations"], "combine": e["combine"], "path_trigger": "",
+                               "path_role": "none"}, [])
+            assert not rec["violations"], (e["ref"], rec["violations"])
+    # "near" or "close to" put into qualifiers leaves a relation without an indicator (decision 46): said in plain words
+    arts = an.read_jsonl(an.PRACTICE)
+    a, ref = next((a, g) for a in arts for g in a["gold"] if g["text"].startswith("close to"))
+    sol, _ = an.practice_solution(a, ref)
+    r = sol["relations"][0]
+    r["qualifiers"], r["indicator"] = [r["indicator"]], None
+    assert ["never stands alone" in p["text"] for p in an.problems(a, ref, sol)] == [True]
+    enum = an.schema()["properties"]
+    assert list(guide["classes"]) == enum["relations"]["items"]["properties"]["class"]["enum"]
+    assert {*guide["roles"], "none"} == set(enum["path_role"]["enum"])
+
+
+def locref_annotation_answers_are_never_lost() -> None:
+    """Answer files only grow; a cut-off line, an old window, a wrong place and a changed article file are noticed."""
+    import copy
+    import json
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        an, p = _annotation_project(tmp)
+        key = "demo:1|1"
+        art, ref = p.find("main", key)
+        ans, _ = an.practice_solution(art, ref)
+        draft = {"relations": [], "combine": None, "path_trigger": None, "path_role": None}
+        assert p.save("main", "anna", key, 0, "draft", draft)["n"] == 1
+        assert p.save("main", "anna", key, 1, "done", ans)["n"] == 2
+        path = p.root / "answers/anna.jsonl"
+        assert [json.loads(l)["n"] for l in path.read_text().splitlines()] == [1, 2]
+        for base in (0, 1, 3):                                       # a window that has not seen the newest save
+            try:
+                p.save("main", "anna", key, base, "done", ans)
+                raise AssertionError("an old window overwrote a newer answer")
+            except an.Conflict:
+                pass
+        with open(path, "a") as f:                                   # the power fails in the middle of a line
+            f.write('{"key": "demo:1|1", "n": 3, "ans')
+        fresh = an.Project(p.root)
+        assert fresh.journal("main", "anna").latest()[key]["n"] == 2 and len(fresh.warnings()) == 1
+        assert fresh.save("main", "anna", key, 2, "done", ans)["n"] == 3
+        assert an.Project(p.root).journal("main", "anna").latest()[key]["n"] == 3
+
+        def refused(status="done", note="", **change):
+            bad = {**copy.deepcopy(ans), **change}
+            try:
+                fresh.save("main", "anna", key, 3, status, bad, note)
+            except an.ProjectError:
+                return True
+            return False
+        shifted = copy.deepcopy(ans["relations"])
+        shifted[0]["landmarks"][0]["span"] = [0, 4]
+        assert refused("draft", relations=shifted)                   # a text that is not at its place
+        assert refused(path_role=None) and refused(note="x", path_role=None)         # unfinished
+        nowhere = copy.deepcopy(ans["relations"])
+        nowhere[0].update({"direction": None})
+        assert refused(relations=nowhere)                            # OFFSET without distance or direction …
+        assert not refused(relations=nowhere, note="see the text")   # … only with a note
+        assert fresh.journal("main", "anna").latest()[key]["open"] == ["OFFSET needs a distance or a direction."]
+        (p.root / "answers/anna (conflict copy).jsonl").write_text("")
+        assert any("belongs to no annotator" in w for w in fresh.warnings())
+        assert fresh.backup() and list((p.root / "backups").rglob("anna.jsonl.gz"))
+        lock = an.only_one(p.root)
+        try:
+            an.only_one(p.root)
+            raise AssertionError("served twice")
+        except an.ProjectError:
+            lock.close()
+        an.only_one(p.root).close()
+        with open(p.root / "articles.jsonl", "a") as f:
+            f.write("\n")
+        try:
+            an.Project(p.root)
+            raise AssertionError("a changed article file was accepted")
+        except an.ProjectError:
+            pass
+
+
+def locref_annotation_is_compared_and_written_as_role_records() -> None:
+    """Relations are paired whatever their order, triggers by overlap; the export scores as step-7 records."""
+    import copy
+    import tempfile
+
+    from tornado_dataset.locref import scoring
+    with tempfile.TemporaryDirectory() as tmp:
+        an, p = _annotation_project(tmp)
+        sol = {k: an.practice_solution(*p.find("main", k))[0] for k in p.keys("main")}
+        two, trig, cls = "demo:2|1", "demo:1|4", "demo:1|1"
+        other = copy.deepcopy(sol)
+        other[two]["relations"].reverse()
+        art = p.articles["main"]["demo:1"]["text"]
+        at = art.index("damaged a school")
+        other[trig]["path_trigger"] = {"text": "damaged a school", "span": [at, at + 16]}
+        assert not an.differences(sol[two], other[two], "description")
+        assert not an.differences(sol[trig], other[trig], "description")
+        other[cls]["relations"][0]["class"] = "NEAR"
+        assert [d["field"] for d in an.differences(sol[cls], other[cls], "description")] == ["class"]
+        short = {**sol[two], "relations": sol[two]["relations"][1:]}
+        assert [(d["field"], d["b"]) for d in an.differences(sol[two], short, "description")] == [("relation", "")]
+        for k in p.keys("main"):
+            p.save("main", "anna", k, 0, "done", sol[k])
+            assert not p.all_done()
+            p.save("main", "ben", k, 0, "done", other[k], "I read it as near" if k == cls else "")
+        assert p.all_done() and [c["key"] for c in p.compared() if not c["agreed"]] == [cls]
+        assert p.export()["gold"] == {"agreed": 8, "resolved": 0, "open": 1}
+        p.save("resolved", "", cls, 0, "done", sol[cls], origin="anna")
+        try:
+            p.save("main", "ben", cls, 1, "done", sol[cls])
+            raise AssertionError("an answer was changed after the comparison had started")
+        except an.ProjectError:
+            pass
+        assert p.export()["gold"] == {"agreed": 8, "resolved": 1, "open": 0}
+        gold = an.read_jsonl(p.root / "export/gold.jsonl")
+        anna = an.read_jsonl(p.root / "export/anna.jsonl")
+        assert len(gold) == len(anna) == 9
+        for g, a in zip(gold, anna):
+            assert not g["violations"] and g["status"] == "ok"
+            if g["level"] == "description":
+                core = scoring.roles_vs_gold(a, g)["relations"]["core"]
+                assert core[0] == len(g["relations"]) and core[1:] == [0, 0]
+        first = next(g for g in gold if g["text"] == "2 miles east and 3 miles north of Salina")
+        assert first["relations"][0]["distance"]["value"] == 2 and first["relations"][0]["direction"]["degrees"] == 90
+        ben = next(r for r in an.read_jsonl(p.root / "export/ben.jsonl") if r["text"] == "just east of Enid")
+        assert ben["note"] == "I read it as near" and ben["violations"] == ["r1: NEAR with a direction"]
+
+
+def locref_annotators_stay_blind_and_nothing_leaves_the_computer() -> None:
+    """Personal links: no answers of others, no comparison before everyone has finished, no outside address."""
+    import tempfile
+
+    from tornado_dataset.viewer.annotate import create_annotation_app
+    with tempfile.TemporaryDirectory() as tmp:
+        an, p = _annotation_project(tmp, practice=True)
+        web = create_annotation_app(p).test_client()
+        anna, ben, both = p.meta["annotators"]["anna"], p.meta["annotators"]["ben"], p.meta["coordinator"]
+        assert web.get("/a/wrong/").status_code == web.get("/a/wrong/api/me").status_code == web.get("/").status_code == 404
+        page = web.get(f"/a/{anna}/")
+        policy = page.headers["Content-Security-Policy"]
+        assert page.status_code == 200 and "default-src 'none'" in policy and "http" not in policy
+        assert web.get(f"/a/{anna}/api/set/main").status_code == 403           # the practice comes first
+        assert web.get(f"/a/{both}/api/compare").status_code == 403            # nobody has finished
+        for kind in ("practice", "main"):
+            for k in p.keys(kind):
+                art, ref = p.find(kind, k)
+                sol = an.practice_solution(art, ref)[0]
+                r = web.post(f"/a/{anna}/api/save/{kind}", json={"key": k, "base": 0, "status": "done", "answer": sol})
+                assert r.status_code == 200 and (kind == "main" or r.json["differences"] == []), r.json
+        r = web.post(f"/a/{anna}/api/save/main", json={"key": k, "base": 0, "status": "done", "answer": sol})
+        assert r.status_code == 409
+        mine = web.get(f"/a/{ben}/api/me").get_data(as_text=True) + web.get(f"/a/{ben}/api/set/practice").get_data(as_text=True)
+        assert '"anna"' not in mine and '"saved":null' in mine.replace(" ", "") and '"status"' not in mine
+        assert '"solutions"' not in mine and '"why"' not in mine
+        assert web.get(f"/a/{ben}/api/compare").status_code == 404
+        assert web.post(f"/a/{ben}/api/save/resolved", json={}).status_code == 403
+        assert p.order("main", "anna") != p.order("main", "ben") or len(p.articles["main"]) < 2
+    static = Path(an.__file__).parents[1] / "viewer"
+    for f in ("static/annotate.js", "static/annotate_roles.js", "static/annotate_places.js", "static/annotate_art.js",
+              "static/annotate.css", "templates/annotate.html",
+              "templates/annotate_nolink.html"):
+        body = (static / f).read_text(encoding="utf-8").replace("http://www.w3.org/2000/svg", "")
+        assert "http://" not in body and "https://" not in body, f
+
+
+def _marks(art, *skip):
+    """The guide's marks of a practice or demo article, in the shape in which the form sends them."""
+    return [{k: m[k] for k in ("start", "end", "text", "level", "usage", "category", "adjectival")}
+            for m in art["gold"] if m["text"] not in skip]
+
+
+def locref_marking_help_and_practice_follow_the_rules() -> None:
+    """Practice and demo marks pass the form's own checks and carry a reason; no practice phrase stands in the help."""
+    import json
+
+    from tornado_dataset.locref import marking as mk
+    from tornado_dataset.locref.annotation import read_jsonl
+    from tornado_dataset.locref.datasets import TOPONYM_CATEGORIES, verify
+    text = mk.GUIDE.read_text(encoding="utf-8")
+    for path in (mk.PRACTICE, mk.DEMO):
+        arts = read_jsonl(path)
+        mk.MarkProject.check_articles(arts)
+        for a in arts:
+            assert not verify(a) and not mk.check_marks(a["text"], a["gold"]), a["doc_id"]
+            for m in a["gold"] + a["not"]:
+                assert a["text"][m["start"]:m["end"]] == m["text"] and (m["why"] or path == mk.DEMO), m["text"]
+            assert path == mk.DEMO or not [m for m in a["gold"] if m["level"] == "description" and m["text"] in text]
+    guide = json.loads(text)
+    assert set(guide["kinds"]) == set(TOPONYM_CATEGORIES) and set(guide["stands"]) == set(mk.STANDS)
+    # what the check says about each kind of mistake; only the first group stops an answer
+    t = "The Joplin, Missouri, police met in Joplin near the Joplin High School in Moore. People. They hid at the west side of Moore."
+
+    def m(words, level="toponym", nth=0, **k):
+        at = -1
+        for _ in range(nth + 1):
+            at = t.index(words, at + 1)
+        return {"start": at, "end": at + len(words), "text": words, "level": level, "adjectival": False,
+                "usage": "literal" if level == "toponym" else None,
+                "category": "admin_unit" if level == "toponym" else None, **k}
+
+    def said(*marks):
+        return [(p["look"], p["text"]) for p in mk.check_marks(t, list(marks))]
+    school = m("Joplin High School", category="poi")
+    for marks, look, words in (
+            ([m("Joplin", nth=2), school], False, "overlap"),
+            ([m("Joplin", category=None)], False, "no kind"),
+            ([m("Joplin", usage="literal", adjectival=True)], False, "no kind or no meaning"),
+            ([school, m("near the Joplin", "description")], False, "cuts the name"),
+            ([m("Moore"), m("Moore", "description")], False, "only a name"),
+            ([m(",")], False, "no letter"),
+            ([], True, "Nothing is marked"),
+            ([m("Joplin"), school], True, "“Joplin” is not marked here"),
+            ([m("The Joplin")], True, "starts with"),
+            ([m("People.")], True, "full stop"),
+            ([m("Moore"), m("in Moore", "description")], True, "says no more than"),
+            ([m("Moore", nth=1), m("at the west side of Moore", "description")], True, "starts with “at”"),
+            ([m("Moore", nth=1), m("west side of Moore", "description")], True, "starts after “the”")):
+        got = said(*marks)
+        assert [x for x in got if x[0] is look and words in x[1]], (words, got)
+        assert look or not [x for x in got if x[0]], got
+    right = said(m("Moore"), m("Moore", nth=1), m("the west side of Moore", "description"))
+    assert not right, right
+    enid = next(a for a in read_jsonl(mk.PRACTICE) if a["text"].startswith("The Enid"))        # one clear hint, not two
+    hints = mk.check_marks(enid["text"], [g for g in enid["gold"] if g["start"] != 4])
+    assert len(hints) == 1 and "If the organisation acts" in hints[0]["text"], hints
+    assert not mk.unmarked_again("a mobile home in MOBILE", [{"text": "Mobile", "start": 17, "end": 23}])
+
+
+def locref_marks_are_compared_and_written_as_gold() -> None:
+    """Two people's marks meet spot by spot; the export is scored for agreement and starts the project for the roles."""
+    import copy
+    import tempfile
+
+    from tornado_dataset.locref import annotation as an
+    from tornado_dataset.locref import marking as mk
+    from tornado_dataset.locref.datasets import verify
+    with tempfile.TemporaryDirectory() as tmp:
+        p = mk.MarkProject.create(Path(tmp) / "p", mk.DEMO, ["anna", "ben"], False)
+        assert isinstance(an.open_project(p.root), mk.MarkProject)
+        try:
+            an.Project(p.root)
+            raise AssertionError("a project for marks was opened as one for roles")
+        except an.ProjectError:
+            pass
+        one, two = p.keys("main")
+        A = {d: _marks(p.articles["main"][d]) for d in (one, two)}
+        B = copy.deepcopy(A)
+        B[one] = [m for m in B[one] if m["text"] != "U.S. 60"]
+        next(m for m in B[one] if m["text"] == "Lake Ponca")["category"] = "poi"
+        next(m for m in B[one] if m["text"] == "Kay County")["usage"] = "literal"
+        long = next(m for m in B[two] if m["text"].startswith("along the"))
+        cut = long["text"].index(" south")
+        long.update(end=long["start"] + cut, text=long["text"][:cut])
+        for bad in ([{**A[one][0], "start": 1}], [{**A[one][0], "category": None}]):
+            try:
+                p.save("main", "anna", one, 0, "done", {"marks": bad, "passed": []})
+                raise AssertionError("a wrong mark was accepted")
+            except an.ProjectError:
+                pass
+        for d in (one, two):
+            p.save("main", "anna", d, 0, "done", {"marks": A[d], "passed": []})
+            p.save("main", "ben", d, 0, "done", {"marks": B[d], "passed": []})
+        open_ = {c["key"]: c["differences"]["ben"] for c in p.compared() if not c["agreed"]}
+        assert sorted(x for v in open_.values() for x in v) == ["found", "kind", "stands", "words"]
+        assert p.export()["articles"] == 0
+        for key in open_:
+            _, spot = p.find("resolved", key)
+            p.save("resolved", "", key, 0, "done", {"marks": spot["marks"]["anna"]}, origin="anna")
+        far = next(m for m in A[two] if m["text"] == "Kansas")
+        try:
+            p.save("resolved", "", key, 1, "done", {"marks": [far]}, origin="marked again")
+            raise AssertionError("a final mark somewhere else was accepted")
+        except an.ProjectError:
+            pass
+        rep = p.export()
+        assert rep["articles"] == 2 and rep["gold"]["open"] == 0 and rep["gold"]["resolved"] == 4 and not rep["problems"]
+        gold = an.read_jsonl(p.root / "export/gold.jsonl")
+        want = [(m["start"], m["end"], m["level"], m["category"], m["usage"]) for d in (one, two) for m in mk.ordered(A[d])]
+        assert [(m["start"], m["end"], m["level"], m["category"], m["usage"]) for a in gold for m in a["gold"]] == want
+        assert not [x for a in gold for x in verify(a)]
+        roles = an.Project.create(Path(tmp) / "r", p.root / "export/gold.jsonl", ["anna"], False)
+        assert len(roles.keys("main")) == sum(len(an.references_to_parse(a["gold"], True)) for a in gold) > 0
+
+
+def locref_markers_see_no_marks_but_their_own() -> None:
+    """Marks that come with the articles, the solutions and other people's marks never reach the page."""
+    import tempfile
+
+    from tornado_dataset.locref import marking as mk
+    from tornado_dataset.viewer.annotate import create_annotation_app
+    with tempfile.TemporaryDirectory() as tmp:
+        p = mk.MarkProject.create(Path(tmp) / "p", mk.DEMO, ["anna", "ben"], True)
+        web = create_annotation_app(p).test_client()
+        anna, ben = p.meta["annotators"]["anna"], p.meta["annotators"]["ben"]
+        def answer(link, kind):
+            for d in p.keys(kind):
+                r = web.post(f"/a/{link}/api/save/{kind}", json={"key": d, "base": 0, "status": "done", "answer": {
+                    "marks": _marks(p.articles[kind][d]), "passed": ["names", "descriptions"]}})
+                assert r.status_code == 200 and (kind == "main" or r.json["differences"] == []), r.json
+        assert web.get(f"/a/{ben}/api/set/main").status_code == 403            # the practice comes first
+        answer(anna, "practice")
+        answer(anna, "main")
+        for kind in ("practice", "main"):
+            r = web.get(f"/a/{ben}/api/set/{kind}")
+            seen = r.get_data(as_text=True) + web.get(f"/a/{ben}/api/me").get_data(as_text=True).replace('"not":[["', "")
+            assert r.status_code == 200 and all(set(a) == {"title", "date", "text", "doc", "refs"} for a in r.json["articles"])
+            assert not [w for w in ('"gold"', '"why"', '"not"', '"marks"', '"anna"') if w in seen]
+            if kind == "practice":
+                answer(ben, "practice")
+        assert p.practice_score("anna")["same"] == p.practice_score("anna")["marks"] == 44
+        assert web.get(f"/a/{p.meta['coordinator']}/api/compare").status_code == 403
+
+
 for name, fn in [
     ("locref: published counting rules behave", locref_published_counting_rules_behave),
     ("locref: step table and runs without examples follow decision 35", locref_step_table_and_runs_follow_decision_35),
@@ -2215,6 +2582,7 @@ for name, fn in [
     ("locref: names follow the guidelines", locref_names_follow_the_guidelines),
     ("locref: the final test follows each dataset's definition",
      locref_final_test_is_scored_by_each_dataset_s_definition),
+    ("locref: the new test set has two results", locref_new_test_set_has_two_results),
     ("locref: Harvey2017 addresses are whole", locref_harvey_addresses_are_whole),
     ("locref: confidence comes from the text tokens", locref_confidence_comes_from_the_text_tokens),
     ("locref: matching is one-to-one", locref_matching_is_one_to_one),
@@ -2227,6 +2595,15 @@ for name, fn in [
     ("locref: role prompt examples pass the checks", locref_role_prompt_examples_pass_the_checks),
     ("locref: role rule baseline and scores follow decisions 40, 43", locref_role_rule_baseline_and_scores_follow_decisions_40_43),
     ("locref: path roles follow decision 42", locref_path_roles_follow_decision_42),
+    ("locref: annotation help and practice follow the schema", locref_annotation_help_and_practice_follow_the_schema),
+    ("locref: annotation answers are never lost", locref_annotation_answers_are_never_lost),
+    ("locref: annotations are compared and written as role records",
+     locref_annotation_is_compared_and_written_as_role_records),
+    ("locref: annotators stay blind, nothing leaves the computer",
+     locref_annotators_stay_blind_and_nothing_leaves_the_computer),
+    ("locref: marking help and practice follow the rules", locref_marking_help_and_practice_follow_the_rules),
+    ("locref: marks are compared and written as gold", locref_marks_are_compared_and_written_as_gold),
+    ("locref: markers see no marks but their own", locref_markers_see_no_marks_but_their_own),
 ]:
     check(name, fn)
 

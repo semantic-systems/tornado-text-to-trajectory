@@ -1,0 +1,121 @@
+{
+ "guide": "Recognition guidelines v1.0",
+ "kinds": {
+  "admin_unit": {"name": "Area", "is": "country, state, county, town, neighbourhood"},
+  "traffic_way": {"name": "Road", "is": "road, street, highway"},
+  "natural_feature": {"name": "Nature", "is": "river, lake, mountain, valley"},
+  "poi": {"name": "Site", "is": "building, facility, park"},
+  "address": {"name": "Address", "is": "house number and street"},
+  "postal_code": {"name": "Postal code", "is": "the number alone"},
+  "highway_exit": {"name": "Highway exit", "is": "the exit with its number"},
+  "other": {"name": "Other", "is": "none of these, such as the Midwest"}
+ },
+ "stands": {
+  "place": {"name": "The place itself", "is": "something is or happens there"},
+  "other": {"name": "Something else", "is": "a government or its officials, an organisation, a team"},
+  "people": {"name": "Another form of the name", "is": "a people, a language or an adjective, such as Texans"}
+ },
+ "steps": {
+  "names": {
+   "title": "What is a place name?",
+   "rules": [
+    "**The name of a place**: a state, county or town, a road, a river, a building, an address, a postal code or a highway exit. Short forms count too.",
+    "**The full name, once.** Nothing inside it is marked again.",
+    "**Every time it appears**, also when it stands for something else.",
+    "Leave out “the” and “’s” if they do not belong to the name."
+   ],
+   "confuse": [
+    ["the [Joplin] Fire Department said", "it acts: only the place"],
+    ["a fire at the [Joplin Fire Department]", "the building: the full name"],
+    ["the [Joplin] tornado", "only the place"],
+    ["Hurricane Andrew", "the name of a storm: no mark"],
+    ["at the airport", "no name: no mark"]
+   ],
+   "examples": [
+    ["[Joplin Regional Airport]", "the full name"],
+    ["a [Joplin] hospital", "“hospital” is no name"],
+    ["[Joplin]’s [Memorial Hall]", "two names"],
+    ["[Joplin], [Missouri]", "two names"],
+    ["[1935 Orchard St.], [Joplin], [MO] [64801]", "four names"],
+    ["[Texas]-based", "only the place"],
+    ["[Texans]", "a people counts"]
+   ]
+  },
+  "kind": {
+   "title": "Which kind of name?",
+   "rules": [
+    "Choose what the name itself is, not what happens there.",
+    "For another form of a name, choose the kind of the place behind it."
+   ],
+   "examples": [
+    ["[Main St]", "Road"],
+    ["[1935 Main St]", "Address"],
+    ["[Texans]", "Area, like Texas"],
+    ["[Tornado Alley]", "Other"]
+   ]
+  },
+  "stands": {
+   "title": "The place, or something else?",
+   "rules": [
+    "Look at the sentence, not only at the name.",
+    "**Is the name right before an authority that acts or speaks?** Officials, a sheriff, the police: then it is something else.",
+    "**If both readings fit, choose the place itself.**"
+   ],
+   "groups": [
+    [
+     "place",
+     [
+      ["a [Joplin] hospital", "the hospital is there"],
+      ["[Florida] braces for the storm", "both readings fit"]
+     ]
+    ],
+    [
+     "other",
+     [
+      ["[Joplin] officials said", "the government"],
+      ["the [Joplin] Fire Department said", "the organisation"],
+      ["[Kansas City] won", "the team"]
+     ]
+    ],
+    [
+     "people",
+     [
+      ["[Texans]", "a people"],
+      ["[American]", "an adjective"]
+     ]
+    ]
+   ]
+  },
+  "descriptions": {
+   "title": "What is a description?",
+   "rules": [
+    "**A phrase that says where something is, seen from one or more places**, with or without a name: “2 km north of Joplin”, “near the dam”.",
+    "**Does it say where, or only what is there?** Only “where” counts: “the west side of Moore”, but not “the gym of the school” or “the airport”.",
+    "**Mark the whole phrase**, with the “the” at its start, but without an “at”, “in” or “on” before it.",
+    "**One place, one phrase**: “2 miles north of Moore near I-35”."
+   ],
+   "confuse": [
+    ["in [Joplin]", "only the name"],
+    ["at {the corner of [Main St] and [3rd Ave]}", "“at” stays outside"],
+    ["{2 km west of [Joplin]}, [Missouri]", "the state stays outside"],
+    ["{[Harris], [Fort Bend] and [Brazoria] counties}", "“counties” joins them"],
+    ["[Joplin] and [Moore]", "a plain list: only names"]
+   ],
+   "examples": [
+    ["{2 km NNW of [Joplin]}", "distance, direction"],
+    ["{outside [Moore]}", "nearness"],
+    ["{northern [Joplin]}", "a part"],
+    ["{between [Moore] and [Norman]}", "between"],
+    ["{[Main St] between [3rd] and [5th Ave]}", "a piece of a road"],
+    ["{southbound [I-44] near [exit 4]}", "along a road"]
+   ]
+  },
+  "check": {
+   "title": "Before you save",
+   "rules": [
+    "Read the article once more from the top. The automatic checks cannot find a place you missed.",
+    "Blue is a name, pink is a description. Click a mark to change it."
+   ]
+  }
+ }
+}

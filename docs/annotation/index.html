@@ -65,7 +65,7 @@ figcaption strong{font-size:21px;font-weight:800}
 .cls q,.pair q{display:block;color:var(--ink);font-weight:600;margin-top:4px}
 .cls .say{background:var(--ink);color:var(--bg);padding:20px;display:flex;flex-direction:column;justify-content:flex-end;align-self:start;aspect-ratio:300/190;font-size:20px;line-height:1.25;font-weight:800}
 .pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px clamp(24px,3.5vw,48px);margin-top:26px}
-.pair>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
+.pair p{margin-top:8px}.pair>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:10px}
 .pair strong{font-weight:800}.pair figcaption{line-height:1.3;margin-top:6px}
 h3.big{font-size:clamp(23px,2.6vw,30px);margin-top:64px;max-width:1240px}
 /* path */
@@ -212,7 +212,8 @@ $('rows').innerHTML=[
  [[['northern','part','p'],['Joplin','landmark','b']],'IN','A part of the landmark. This relation has no indicator.'],
  [[ind('southbound'),['I-44','landmark','b']],'ALONG','A travel direction on a road is an indicator, not a direction.'],
  [[ind('within'),['10 km','distance','p'],['of'],['Moore','landmark','b']],'NEAR','The number with its unit, exactly as written.'],
- [[['just','qualifiers','p'],ind('outside'),['the'],['city','landmark','b']],'NEAR','In an article about Moore, refers_to is Moore.'],
+ [[['just','qualifiers','p'],ind('outside'),['the'],['city','landmark','b']],'NEAR','In an article about Moore, refers_to is Moore. Without “just”, “outside the city” is still a relation: a qualifier.'],
+ [[ind('near'),['Moore','landmark','b']],'NEAR','Without “near”, only “Moore” is left: the indicator.'],
  [[['the corner of'],['Main St','landmark','b'],['and'],['3rd Ave','landmark','b']],'IN','junction is yes. The words “corner of” are not copied.'],
  [[['midway','qualifiers','p'],ind('between'),['Moore','landmark','b'],['and'],['Norman','landmark','b']],'BETWEEN','Two landmarks, one relation.']
 ].map(([g,c,n])=>`<div><div class="gl">${gloss(g)}</div><strong>${c}</strong><p>${n}</p></div>`).join('');
@@ -234,8 +235,8 @@ $('pairs').innerHTML=[
  ['Inside or outside',['northern Joplin','IN',51,town(120,112,60,'',{part:[-1.1,-1.1,2.2,1.05]})+tx(114,140,'Joplin','in')],['north of Joplin','OFFSET',52,`<path d="${sector(120,142,-26,26,40,132)}" ${PK}/>`+town(120,146,40,'Joplin')]],
  ['Up to or at a distance',['within 10 km of Moore','NEAR',53,`<circle cx="120" cy="100" r="84" ${PK}/>`+town(120,100,32,'Moore')],['10 km from Moore','OFFSET',54,`<circle cx="120" cy="100" r="84" fill="none" stroke="var(--pink)" stroke-width="16"/><circle cx="120" cy="100" r="84" fill="none" stroke="var(--pinks)" stroke-width="3"/>`+dash('M120 100L194 60')+town(120,100,32,'Moore')]],
  ['Through the air or by road',['10 miles from Moore','OFFSET',55,road('M52 160C52 100 150 170 142 96S196 96 196 40',8)+dash('M52 156L192 44')+town(54,154,32,'Moore')+spot(196,40,11)],['10 miles by road from Moore','OFFSET_ALONG',55,road('M52 160C52 100 150 170 142 96S196 96 196 40',8)+dash('M52 160C52 100 150 170 142 96S196 96 196 40')+town(54,154,32,'Moore')+spot(196,40,11)]],
- ['Side of a town or side of a road',['the west side of Moore','IN',56,town(120,100,66,'',{part:[-1.1,-1.1,1.05,2.2]})+tx(154,106,'Moore','in')],['the west side of Highway 69','ALONG',57,`<path d="M108 -6C96 64 136 124 122 206H70C84 124 44 64 56 -6Z" ${PK}/>`+broad('M114 -6C102 64 142 124 128 206',13)+tx(146,86,'Highway','b','start')+tx(146,107,'69','b','start')]]
-].map(([t,...x])=>`<div class="pair"><h3>${t}</h3><div>${x.map(([e,c,s,b])=>`<figure>${D(s,b,`${c}: ${e}`)}<figcaption><q>${e}</q><strong>${c}</strong></figcaption></figure>`).join('')}</div></div>`).join('');
+ ['Side of a town or side of a road',['the west side of Moore','IN',56,town(120,100,66,'',{part:[-1.1,-1.1,1.05,2.2]})+tx(154,106,'Moore','in')],['the west side of Highway 69','ALONG',57,`<path d="M108 -6C96 64 136 124 122 206H70C84 124 44 64 56 -6Z" ${PK}/>`+broad('M114 -6C102 64 142 124 128 206',13)+tx(146,86,'Highway','b','start')+tx(146,107,'69','b','start')],'Is the landmark a line or an area? A town is an area: IN. A road, river or border is a line: ALONG.']
+].map(([t,a,b,n])=>`<div class="pair"><h3>${t}</h3><div>${[a,b].map(([e,c,s,b])=>`<figure>${D(s,b,`${c}: ${e}`)}<figcaption><q>${e}</q><strong>${c}</strong></figcaption></figure>`).join('')}</div>${n?`<p>${n}</p>`:''}</div>`).join('');
 
 /* ---- path ---- */
 $('no').innerHTML=[['a warning for Tulsa','only a forecast'],['could hit Tulsa','it may not happen'],['moved toward Tulsa','no word that it arrived'],['missed Tulsa','it was not there'],['a shelter in Purcell','not damage'],['the Joplin tornado','only a name']].map(([a,b])=>`<li><b>“${a}”</b><span>none: ${b}</span></li>`).join('');
